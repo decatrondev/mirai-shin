@@ -1,0 +1,47 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Backend } from './backend'
+import { StoreContext, useDaemon } from './store'
+import { TitleBar } from './TitleBar'
+import { StatusBar } from './StatusBar'
+import { Explore } from './sections/Explore'
+import { Library } from './sections/Library'
+import { Lists } from './sections/Lists'
+import { Monitors } from './sections/Monitors'
+import { Settings } from './sections/Settings'
+import type { Section } from './types'
+
+const SECTIONS: Section[] = ['explore', 'library', 'lists', 'monitors', 'settings']
+
+export function App({ backend }: { backend: Backend }) {
+  const { t } = useTranslation()
+  const store = useDaemon(backend)
+  const [section, setSection] = useState<Section>('library')
+  const [search, setSearch] = useState('')
+
+  // Buscar siempre muestra la biblioteca, que es donde se busca.
+  const onSearch = (text: string) => { setSearch(text); if (text) setSection('library') }
+
+  return (
+    <StoreContext value={store}>
+      <div className="app">
+        <TitleBar search={search} onSearch={onSearch} />
+        <nav className="nav" aria-label={t('nav.label')}>
+          {SECTIONS.map(s => (
+            <button key={s} type="button" aria-current={s === section ? 'page' : undefined} onClick={() => setSection(s)}>
+              {t(`nav.${s}`)}
+            </button>
+          ))}
+        </nav>
+        <main className="main" key={section}>
+          {section === 'explore' && <Explore onGo={setSection} />}
+          {section === 'library' && <Library search={search} onClear={() => setSearch('')} />}
+          {section === 'lists' && <Lists />}
+          {section === 'monitors' && <Monitors />}
+          {section === 'settings' && <Settings />}
+        </main>
+        <StatusBar />
+      </div>
+    </StoreContext>
+  )
+}

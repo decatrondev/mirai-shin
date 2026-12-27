@@ -1,0 +1,96 @@
+//! La app de escritorio (fase 4). Solo ventana: habla con el daemon por `app-bridge` y no
+//! toca la base ni los archivos. Al cerrarla, el fondo sigue: lo pone el daemon.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use miraishin_app_bridge::{start_daemon, Bridge, LaunchError, Notice, State, Timing};
+use miraishin_ipc::Endpoint;
+use serde_json::Value;
+use tauri::webview::Color;
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+/// Avisos hacia la interfaz (`src/backend.ts`).
+const EVENT_STATE: &str = "daemon-state";
+const EVENT_DAEMON: &str = "daemon-event";
+
+#[tauri::command]
+fn daemon_state(bridge: tauri::State<'_, Bridge>) -> State {
+    bridge.state()
+}
+
+#[tauri::command]
+async fn daemon_call(
+    bridge: tauri::State<'_, Bridge>,
+    method: String,
+    params: Option<Value>,
+) -> Result<Value, String> {
+    bridge.call(&method, params.unwrap_or_default()).await
+}
+
+/// Enciende el daemon que vino con la app. La conexión llega sola por `daemon-state`.
+#[tauri::command]
+async fn daemon_start(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|_| LaunchError::Failed.code())?;
+    start_daemon(&exe).map_err(LaunchError::code)?;
+    bridge.retry().await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn daemon_retry(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    bridge.retry().await;
+    Ok(())
+}
+
+fn main() {
+    let app = tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            daemon_state,
+            daemon_call,
+            daemon_start,
+            daemon_retry
+        ])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let (bridge, link) = Bridge::new(
+                Endpoint::default_for_user()?,
+                Timing::default(),
+                move |notice| {
+                    // Falla solo si la ventana ya se cerró: no hay a quién avisar.
+                    let _ = match notice {
+                        Notice::State(s) => handle.emit(EVENT_STATE, s),
+                        Notice::Event(e) => handle.emit(EVENT_DAEMON, e.event),
+                    };
+                },
+            );
+            app.manage(bridge);
+            tauri::async_runtime::spawn(link);
+
+            // La ventana se arma aquí y no en `tauri.conf.json` porque su título sale de
+            // `brand.json`. Sin el marco del sistema: lo dibuja la interfaz.
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                .title(&miraishin_brand::get().name)
+                .inner_size(1300.0, 860.0)
+                .min_inner_size(720.0, 480.0)
+                .decorations(false)
+                // El color de la ventana, para que no destelle en blanco al abrir.
+                .background_color(Color(29, 32, 38, 255))
+                .center()
+                .build()?;
+            Ok(())
+        })
+        .run(tauri::generate_context!());
+    if let Err(e) = app {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn el_identificador_es_el_de_la_marca() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["identifier"], miraishin_brand::get().app_id);
+    }
+}

@@ -20,6 +20,40 @@ jobs:
       - run: npm run check:brand
       - run: npm run typecheck
       - run: npm run build
+      - run: npm run build:app
+
+  # La ventana de la app va fuera del workspace de Rust porque necesita WebKitGTK en Linux.
+  app:
+    name: App (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/app/src-tauri
+      - name: WebKitGTK
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev
+      - run: npm ci
+      # La interfaz va dentro del ejecutable: tiene que estar compilada antes.
+      - run: npm run build:app
+      - run: cargo fmt --check
+        working-directory: apps/app/src-tauri
+      - run: cargo clippy --all-targets --locked -- -D warnings
+        working-directory: apps/app/src-tauri
+      - run: cargo test --locked
+        working-directory: apps/app/src-tauri
 
   rust:
     name: Rust (${{ matrix.os }})

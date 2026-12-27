@@ -1,0 +1,10 @@
+import type { TFunction } from 'i18next'
+import type { LibraryItem } from './types'
+
+/** El texto de un código del daemon (`error.*`, `pause.*`, `problem.*`, `surface.*`), o el genérico si es uno que esta versión no conoce. */
+export const codeText = (t: TFunction, group: 'error' | 'pause' | 'problem' | 'surface', code: string) =>
+  t([`${group}.${code}`, `${group}.other`], { code })
+
+/** El título de un fondo por su carpeta; si no está en la biblioteca o no tiene título, la carpeta. */
+export const titleOf = (library: LibraryItem[] | undefined, folder: string | null) =>
+  library?.find(i => i.folder === folder)?.title || folder

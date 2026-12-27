@@ -1,0 +1,79 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import type { Backend } from './backend'
+import type { DaemonState, LibraryItem, Outputs, Status } from './types'
+
+/** Un dato del daemon: `undefined` mientras llega la primera vez. */
+export type Loaded<T> = { data?: T; error?: string }
+
+export type Store = {
+  backend: Backend
+  daemon: DaemonState
+  status: Loaded<Status>
+  library: Loaded<LibraryItem[]>
+  outputs: Loaded<Outputs>
+  /** Vuelve a pedir todo. */
+  reload: () => void
+}
+
+export const StoreContext = createContext<Store | null>(null)
+
+export function useStore(): Store {
+  const s = useContext(StoreContext)
+  if (!s) throw new Error('fuera de StoreContext')
+  return s
+}
+
+/** Pide un dato al conectarse y cada vez que `load` se llama (por un aviso del daemon). Nunca por reloj. */
+function useData<T>(backend: Backend, method: string, pick: (v: never) => T) {
+  const [value, setValue] = useState<Loaded<T>>({})
+  const turn = useRef(0)
+  const pickRef = useRef(pick)
+  const load = useCallback(async () => {
+    const mine = ++turn.current
+    try {
+      const data = pickRef.current(await backend.call<never>(method))
+      if (mine === turn.current) setValue({ data })
+    } catch (e) {
+      // Lo último que se sabía sigue a la vista; el error se muestra aparte.
+      if (mine === turn.current) setValue(v => ({ data: v.data, error: String(e) }))
+    }
+  }, [backend, method])
+  return [value, load] as const
+}
+
+export function useDaemon(backend: Backend): Store {
+  const [daemon, setDaemon] = useState<DaemonState>({ state: 'connecting' })
+  const [status, loadStatus] = useData<Status>(backend, 'status', v => v)
+  const [library, loadLibrary] = useData<LibraryItem[]>(backend, 'library.list', (v: { items: LibraryItem[] }) => v.items)
+  const [outputs, loadOutputs] = useData<Outputs>(backend, 'outputs.list', v => v)
+
+  useEffect(() => {
+    // Primero escuchar y después preguntar: así no se pierde un cambio entre las dos cosas.
+    let heard = false
+    const off = backend.onState(s => { heard = true; setDaemon(s) })
+    void backend.state().then(s => { if (!heard) setDaemon(s) })
+    return off
+  }, [backend])
+
+  const reload = useCallback(() => {
+    void loadStatus(); void loadLibrary(); void loadOutputs()
+  }, [loadStatus, loadLibrary, loadOutputs])
+
+  const on = daemon.state === 'on'
+  useEffect(() => { if (on) reload() }, [on, reload])
+
+  useEffect(() => backend.onEvent(name => {
+    if (name === 'library_changed') { void loadLibrary(); void loadStatus() }
+    if (name === 'outputs_changed') { void loadOutputs(); void loadStatus() }
+  }), [backend, loadLibrary, loadOutputs, loadStatus])
+
+  // Al volver a la ventana se intenta en el momento, sin esperar el turno del puente.
+  useEffect(() => {
+    if (daemon.state === 'on') return
+    const retry = () => void backend.retry()
+    window.addEventListener('focus', retry)
+    return () => window.removeEventListener('focus', retry)
+  }, [backend, daemon.state])
+
+  return { backend, daemon, status, library, outputs, reload }
+}

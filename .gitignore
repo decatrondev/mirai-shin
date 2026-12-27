@@ -11,6 +11,8 @@ dist/
 # Rust
 /target
 **/target
+# Lo genera Tauri al compilar
+/apps/app/src-tauri/gen/
 
 # Env & secrets
 .env

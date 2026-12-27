@@ -8,6 +8,8 @@ import interfazEs from '../locales/es/interfaz.json'
 import interfazEn from '../locales/en/interfaz.json'
 import logoEs from '../locales/es/logo.json'
 import logoEn from '../locales/en/logo.json'
+import appEs from '../locales/es/app.json'
+import appEn from '../locales/en/app.json'
 
 // Hoy salen es y en; sumar un idioma es una carpeta más en locales/ y una línea aquí.
 export const LANGS = { es: 'Español', en: 'English' } as const
@@ -18,3 +20,4 @@ export const admin = { es: adminEs, en: adminEn } satisfies Record<Lang, unknown
 export const marca = { es: marcaEs, en: marcaEn } satisfies Record<Lang, unknown>
 export const interfaz = { es: interfazEs, en: interfazEn } satisfies Record<Lang, unknown>
 export const logo = { es: logoEs, en: logoEn } satisfies Record<Lang, unknown>
+export const app = { es: appEs, en: appEn } satisfies Record<Lang, unknown>
