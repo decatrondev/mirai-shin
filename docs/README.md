@@ -6,3 +6,4 @@ Pages are added as each feature is built:
 
 - [Wallpaper format](wallpaper-format.md)
 - [Daemon and `miraishin-ctl`](daemon.md)
+- [Desktop app](app.md)
