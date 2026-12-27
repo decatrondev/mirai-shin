@@ -61,7 +61,7 @@ pub fn redact(path: &Path) -> String {
 fn redact_with_home(path: &Path, home: Option<&Path>) -> String {
     match home.and_then(|h| path.strip_prefix(h).ok()) {
         Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
-        Some(rest) => format!("~/{}", rest.display()),
+        Some(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
         None => path.display().to_string(),
     }
 }
@@ -75,7 +75,7 @@ mod tests {
         let home = Path::new("/home/ana");
         assert_eq!(
             redact_with_home(Path::new("/home/ana/fondos"), Some(home)),
-            "~/fondos"
+            format!("~{}fondos", std::path::MAIN_SEPARATOR)
         );
         assert_eq!(redact_with_home(Path::new("/home/ana"), Some(home)), "~");
         assert_eq!(redact_with_home(Path::new("/srv/x"), Some(home)), "/srv/x");
