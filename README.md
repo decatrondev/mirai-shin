@@ -23,6 +23,7 @@ brand.json          product identity (name, kanji, motto, links)
 apps/landing/       website (React, Vite, TypeScript)        in progress
 apps/daemon/        background process that draws the wallpaper   phase 1
 apps/ctl/           console tool to talk to the daemon       phase 1
+apps/app/           desktop app (Tauri and React)            phase 4, in progress
 crates/core/        pure rules: wallpaper format, surface contract, framing
 crates/surface-wayland/  wallpaper on Sway/Hyprland (wlr-layer-shell)
 crates/surface-plasma/   wallpaper on KDE Plasma (own wallpaper add-on)
@@ -31,6 +32,7 @@ crates/render-image/     still image: decode and fit to each monitor
 crates/render-video/     video with libmpv (loaded at start; LGPL build)
 crates/store/       local library (SQLite), settings (TOML), paths
 crates/ipc/         app <-> daemon protocol (Unix socket / named pipe)
+crates/app-bridge/  connects the app to the daemon
 crates/logging/     log files with daily rotation
 crates/license/     license interface (real checks come later)
 crates/brand/       reads brand.json

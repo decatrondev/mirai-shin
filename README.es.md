@@ -23,6 +23,7 @@ brand.json          identidad del producto (nombre, kanji, lema, enlaces)
 apps/landing/       sitio web (React, Vite, TypeScript)       en curso
 apps/daemon/        proceso de fondo que dibuja el fondo     fase 1
 apps/ctl/           consola para hablar con el daemon        fase 1
+apps/app/           app de escritorio (Tauri y React)           fase 4, en curso
 crates/core/        reglas puras: formato de fondo, contrato de superficie, encuadre
 crates/surface-wayland/  fondo en Sway/Hyprland (wlr-layer-shell)
 crates/surface-plasma/   fondo en KDE Plasma (complemento de fondo propio)
@@ -31,6 +32,7 @@ crates/render-image/     imagen fija: decodificar y encuadrar a cada monitor
 crates/render-video/     video con libmpv (se carga al arrancar; compilación LGPL)
 crates/store/       biblioteca local (SQLite), ajustes (TOML), rutas
 crates/ipc/         protocolo app <-> daemon (socket Unix / named pipe)
+crates/app-bridge/  conexión de la app con el daemon
 crates/logging/     logs a archivo con rotación diaria
 crates/license/     interfaz de licencias (la verificación real llega después)
 crates/brand/       lee brand.json
