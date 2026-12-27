@@ -13,10 +13,11 @@ type Props = {
 /** Un monitor dibujado a escala, con su pie. */
 export function Screen({ width, height, scale = 9, off, children }: Props) {
   const h = (scale * height) / 1440
+  // Ancho y alto fijos: con `aspect-ratio`, WebKitGTK calcula mal el ancho del marco.
   return (
     <div className="ms-screen" data-off={off || undefined}>
       <div className="ms-screen-bezel">
-        <div className="ms-screen-view" style={{ height: `${h}rem`, aspectRatio: `${width} / ${height}` }}>{children}</div>
+        <div className="ms-screen-view" style={{ width: `${(h * width) / height}rem`, height: `${h}rem` }}>{children}</div>
       </div>
       <i className="ms-screen-neck" /><i className="ms-screen-foot" />
     </div>
