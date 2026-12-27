@@ -83,6 +83,7 @@ h1 { font: 600 2rem/1.1 var(--head); font-stretch: 80%; margin: 0 0 1.2rem; }
 @media (max-width: 560px) {
   .title-brand > span { display: none; }
   .title-buttons button { width: 2.3rem; }
+  .nav { gap: 0; padding: .4rem .3rem; } .nav button { flex: 1 0 auto; text-align: center; padding: .5rem .3rem; font-size: .88rem; }
   .tools { flex-direction: column; align-items: flex-start; }
   .rows li { grid-template-columns: minmax(0, 1fr) auto; gap: .1rem 1rem; } .rows li > span:not(.used) { grid-row: 2; }
   .facts > div { grid-template-columns: minmax(0, 1fr); gap: 0; } .facts { gap: .8rem; }
