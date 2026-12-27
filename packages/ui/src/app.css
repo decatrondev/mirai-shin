@@ -21,6 +21,9 @@
 .ms-notice-text p { margin: 0; text-wrap: pretty; }
 .ms-notice-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .4rem; }
 
+/* Ventana baja: sin el dibujo, para que el botón quede a la vista. */
+@media (max-height: 560px) { .ms-notice { padding: 0; gap: .6rem; } .ms-notice .ms-logo { display: none; } }
+
 .ms-seg { border: 0; margin: 0; padding: 0; min-width: 0; }
 .ms-seg legend { padding: 0; margin-bottom: .5rem; font-weight: 600; }
 .ms-seg > div { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-app); }

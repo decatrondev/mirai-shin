@@ -46,7 +46,8 @@ function Monitor({ output: o, number }: { output: Output; number: number }) {
     <li>
       <Screen width={o.width} height={o.height} off={!o.wallpaper}>{title ?? t('monitors.none')}</Screen>
       <b>{t('monitors.number', { number })}</b>
-      <span>{o.description || o.name}</span>
+      {/* Windows los llama «\\.\DISPLAY1». */}
+      <span>{o.description || o.name.replace('\\\\.\\', '')}</span>
       <span>{t('monitors.size', { width: o.pixel_width || o.width, height: o.pixel_height || o.height, scale: o.scale_percent })}</span>
       {/* El renglón está siempre: así los monitores quedan parados a la misma altura. */}
       <span className={o.problem ? 'is-bad' : 'is-warn'}>{note ?? '\u00a0'}</span>
