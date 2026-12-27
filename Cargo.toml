@@ -6,6 +6,7 @@ members = [
     "crates/core",
     "crates/store",
     "crates/ipc",
+    "crates/app-bridge",
     "crates/logging",
     "crates/license",
     "crates/surface-wayland",
