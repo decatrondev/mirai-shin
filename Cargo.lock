@@ -1415,6 +1415,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "miraishin-app-bridge"
+version = "0.1.0"
+dependencies = [
+ "miraishin-ipc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "miraishin-brand"
 version = "0.1.0"
 dependencies = [
