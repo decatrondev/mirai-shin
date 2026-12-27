@@ -42,6 +42,11 @@ async fn daemon_retry(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
 }
 
 fn main() {
+    // En Wayland, el escritorio busca el nombre y el ícono de la ventana en
+    // `<app_id>.desktop`, y GTK toma ese `app_id` del nombre del programa.
+    #[cfg(target_os = "linux")]
+    glib::set_prgname(Some(miraishin_brand::get().app_id.as_str()));
+
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             daemon_state,
