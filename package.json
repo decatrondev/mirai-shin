@@ -7,10 +7,12 @@
   ],
   "scripts": {
     "dev": "npm run dev -w @mirai-shin/landing",
+    "dev:app": "npm run dev -w @mirai-shin/app",
     "build": "npm run build -w @mirai-shin/landing",
-    "typecheck": "npm run typecheck -w @mirai-shin/landing",
+    "build:app": "npm run build -w @mirai-shin/app",
+    "typecheck": "npm run typecheck -w @mirai-shin/landing && npm run typecheck -w @mirai-shin/app",
     "check:i18n": "node packages/i18n/scripts/check.mjs",
     "check:brand": "node scripts/check-brand.mjs",
-    "check": "npm run check:i18n && npm run check:brand && npm run typecheck && npm run build"
+    "check": "npm run check:i18n && npm run check:brand && npm run typecheck && npm run build && npm run build:app"
   }
 }

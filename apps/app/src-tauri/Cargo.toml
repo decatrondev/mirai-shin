@@ -1,0 +1,28 @@
+[package]
+name = "miraishin-app"
+description = "La app de escritorio: ventana Tauri que maneja al daemon"
+version = "0.1.0"
+edition = "2021"
+# AGPL-3.0 con la excepción para el Steamworks SDK de LICENSE-EXCEPTION.md
+license = "AGPL-3.0-only"
+repository = "https://github.com/decatrondev/mirai-shin"
+publish = false
+
+# Fuera del workspace de la raíz: así el CI de siempre, el servidor y el Flatpak del daemon no
+# necesitan WebKitGTK. Lo que no es ventana vive en `crates/app-bridge`, que sí está dentro.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+miraishin-app-bridge = { path = "../../../crates/app-bridge" }
+miraishin-brand = { path = "../../../crates/brand" }
+miraishin-ipc = { path = "../../../crates/ipc" }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
