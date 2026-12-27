@@ -1,0 +1,39 @@
+/* Componentes de la app de escritorio. Medidas en rem: la base crece con la ventana (ver la app). */
+.ms-logo { display: block; flex: none; }
+
+.ms-action {
+  font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
+  background: var(--accent); color: var(--on-accent); border: 1px solid transparent;
+  border-radius: var(--radius-app); padding: .6rem 1.1rem;
+}
+.ms-action:hover { filter: brightness(1.07); }
+.ms-action:disabled { opacity: .6; cursor: default; filter: none; }
+.ms-ghost {
+  font: inherit; color: var(--fg); cursor: pointer; white-space: nowrap;
+  background: none; border: 1px solid var(--line); border-radius: var(--radius-app); padding: .55rem 1.05rem;
+}
+.ms-ghost:hover { background: var(--hover); }
+.ms-ghost:disabled { opacity: .6; cursor: default; background: none; }
+
+.ms-notice { display: grid; justify-items: start; align-content: center; gap: .9rem; max-width: 34rem; margin: auto; padding: 1.5rem 0; }
+.ms-notice h2 { font: 600 1.8rem/1.1 var(--head); font-stretch: 80%; margin: 0; text-wrap: balance; }
+.ms-notice-text { color: var(--muted); display: grid; gap: .6rem; }
+.ms-notice-text p { margin: 0; text-wrap: pretty; }
+.ms-notice-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .4rem; }
+
+.ms-seg { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ms-seg legend { padding: 0; margin-bottom: .5rem; font-weight: 600; }
+.ms-seg > div { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-app); }
+.ms-seg label { position: relative; cursor: pointer; }
+.ms-seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ms-seg span { display: block; padding: .4rem .95rem; border-radius: calc(var(--radius-app) - 3px); color: var(--muted); }
+.ms-seg label:hover span { color: var(--fg); }
+.ms-seg input:checked + span { background: var(--win-bar); color: var(--fg); box-shadow: 0 0 0 1px var(--line); font-weight: 600; }
+.ms-seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.ms-screen { display: grid; justify-items: center; }
+.ms-screen-bezel { background: var(--bezel); padding: .4rem; border-radius: .6rem; box-shadow: 0 0 0 1px var(--line), var(--lift); }
+.ms-screen-view { border-radius: .25rem; overflow: hidden; display: grid; place-items: center; background: var(--win-bar); color: var(--fg); text-align: center; padding: .5rem; box-sizing: border-box; }
+.ms-screen[data-off] .ms-screen-view { background: var(--bg); color: var(--muted); }
+.ms-screen-neck { width: 1rem; height: .9rem; background: var(--stand); }
+.ms-screen-foot { width: 4.6rem; height: .4rem; border-radius: .25rem; background: var(--stand); }

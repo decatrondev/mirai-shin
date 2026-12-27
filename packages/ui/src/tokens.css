@@ -1,5 +1,5 @@
 /* Tokens del sistema de diseño, compartidos por la landing y la app de escritorio.
-   Oscuro por defecto; el claro se activa con data-theme="light" en <html>. Colores provisionales. */
+   Oscuro por defecto; el claro se activa con data-theme="light" en <html>. Paleta «Grafito y verde agua», confirmada en 2026-12. */
 :root {
   color-scheme: dark;
   --bg: #121419;
@@ -30,6 +30,14 @@
 
   --radius-win: 8px;
   --radius-control: 6px;
+
+  /* solo la app: al pasar el ratón, en pausa, problema, y esquinas más suaves que la landing */
+  --hover: #2a2f38;
+  --pause: #e0a84f;
+  --danger: #f0857d;
+  --lift: 0 10px 26px rgba(0, 0, 0, .32);
+  --radius-app: 9px;
+  --radius-thumb: 7px;
 }
 
 :root[data-theme="light"] {
@@ -51,4 +59,8 @@
   --w3: #fbf3e2;
   --bezel: #20232a;
   --stand: #b9bec7;
+  --hover: #e4e8ed;
+  --pause: #8a5a10;
+  --danger: #b3261e;
+  --lift: 0 10px 26px rgba(30, 40, 60, .14);
 }
