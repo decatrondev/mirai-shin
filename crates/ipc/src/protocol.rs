@@ -26,6 +26,8 @@ pub mod methods {
     pub const OUTPUTS_LIST: &str = "outputs.list";
     pub const WALLPAPER_SET: &str = "wallpaper.set";
     pub const WALLPAPER_CLEAR: &str = "wallpaper.clear";
+    /// Cambia cómo se acomoda el fondo elegido, sin tocar el fondo ni la lista (fase 4.5).
+    pub const WALLPAPER_MODE: &str = "wallpaper.mode";
     /// Pausa a mano el video (fase 3): de todos los monitores o de uno.
     pub const PLAYBACK_PAUSE: &str = "playback.pause";
     pub const PLAYBACK_RESUME: &str = "playback.resume";
@@ -375,6 +377,15 @@ pub struct ThumbnailResult {
     pub problem: Option<String>,
 }
 
+/// Dónde está un monitor respecto de los demás (todos en la misma unidad).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct OutputPlace {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
 /// Un monitor y lo que muestra.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct OutputItem {
@@ -419,6 +430,9 @@ pub struct OutputItem {
     /// La lista que cambia su fondo (fase 4.4): la suya o la de todos.
     #[serde(default)]
     pub playlist: Option<i64>,
+    /// `None` si el sistema no lo dice.
+    #[serde(default)]
+    pub place: Option<OutputPlace>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -539,6 +553,15 @@ pub struct WallpaperSetParams {
     /// `fill` (por defecto), `fit`, `stretch`, `center`.
     #[serde(default)]
     pub mode: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct WallpaperModeParams {
+    /// `fill`, `fit`, `stretch`, `center`.
+    pub mode: String,
+    /// Sin monitor: en todos.
+    #[serde(default)]
+    pub output: Option<String>,
 }
 
 /// Para `playback.pause` y `playback.resume`.

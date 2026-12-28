@@ -33,6 +33,8 @@ pub const ALLOWED: &[&str] = &[
     methods::LIBRARY_THUMBNAIL,
     methods::OUTPUTS_LIST,
     methods::WALLPAPER_SET,
+    methods::WALLPAPER_CLEAR,
+    methods::WALLPAPER_MODE,
     methods::PLAYBACK_SET,
     methods::PAUSE_SET,
     methods::PLAYLISTS_LIST,

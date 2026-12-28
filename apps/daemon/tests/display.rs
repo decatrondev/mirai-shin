@@ -3,7 +3,8 @@
 use miraishin_core::fit::FitMode;
 use miraishin_core::playback::PlaybackSettings;
 use miraishin_core::surface::{
-    check_frame, EventSink, Frame, OutputInfo, Scale, Size, Surface, SurfaceError, SurfaceEvent,
+    check_frame, EventSink, Frame, OutputInfo, Place, Scale, Size, Surface, SurfaceError,
+    SurfaceEvent,
 };
 use miraishin_daemon::display::{SurfaceFactory, FALLBACK};
 use miraishin_daemon::{run, RunConfig};
@@ -126,6 +127,7 @@ fn out(name: &str, w: u32, h: u32, scale: u32) -> OutputInfo {
         description: format!("Monitor {name}"),
         logical: Size::new(w, h),
         scale: Scale(scale),
+        place: None,
     }
 }
 
@@ -370,6 +372,86 @@ async fn fondos_por_monitor() {
     wait_for(|| color(&screen, "DP-1") == Some(FALLBACK)).await;
     let list = c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap();
     assert_eq!(list["items"][0]["problem"], json!("wallpaper_invalid"));
+
+    stop(c, task).await;
+}
+
+#[tokio::test]
+async fn encuadre_y_lugar_de_los_monitores() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    image_wallpaper(&paths.default_wallpapers_dir(), "rojo", RED);
+    let at = |mut o: OutputInfo, x: i32| {
+        o.place = Some(Place {
+            x,
+            y: -40,
+            width: o.logical.width,
+            height: o.logical.height,
+        });
+        o
+    };
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![at(out("DP-1", 40, 40, 120), 0), out("DP-2", 40, 40, 120)],
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+
+    let list = c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(
+        list["items"][0]["place"],
+        json!({"x": 0, "y": -40, "width": 40, "height": 40})
+    );
+    assert_eq!(list["items"][1]["place"], Value::Null, "no se sabe");
+
+    let mode = |mode: &str, output: Option<&str>| json!({"mode": mode, "output": output});
+    let r = c.call(methods::WALLPAPER_MODE, mode("fit", None)).await;
+    assert_eq!(code(r), codes::WALLPAPER_NOT_FOUND, "nada elegido");
+    c.call(methods::WALLPAPER_SET, json!({"folder": "rojo"}))
+        .await
+        .unwrap();
+    for (params, want) in [
+        (mode("zoom", None), codes::INVALID_MODE),
+        (mode("fit", Some("DP-9")), codes::UNKNOWN_OUTPUT),
+    ] {
+        assert_eq!(code(c.call(methods::WALLPAPER_MODE, params).await), want);
+    }
+
+    // «Ajustar» deja orillas arriba y abajo, solo en ese monitor.
+    let corner = |o: &str| -> [u8; 4] {
+        screen.lock().unwrap().frames[o].rgba[..4]
+            .try_into()
+            .unwrap()
+    };
+    let r = c
+        .call(methods::WALLPAPER_MODE, mode("fit", Some("DP-2")))
+        .await
+        .unwrap();
+    assert_eq!(
+        (&r["items"][0]["mode"], &r["items"][1]["mode"]),
+        (&json!("fill"), &json!("fit"))
+    );
+    assert_eq!((corner("DP-1"), corner("DP-2")), (RED, FALLBACK));
+    assert_eq!(color(&screen, "DP-2"), Some(RED));
+
+    // Moverlo de lugar no lo vuelve a dibujar, pero se avisa.
+    while tokio::time::timeout(Duration::from_millis(200), c.next_event())
+        .await
+        .is_ok()
+    {}
+    {
+        let mut s = screen.lock().unwrap();
+        let o = at(out("DP-2", 40, 40, 120), 40);
+        s.outputs[1] = o.clone();
+        (s.sink.as_mut().unwrap())(SurfaceEvent::OutputChanged(o));
+    }
+    let e = tokio::time::timeout(Duration::from_secs(5), c.next_event())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(e.event, events::OUTPUTS_CHANGED);
+    assert_eq!(e.data["items"][1]["place"]["x"], json!(40));
 
     stop(c, task).await;
 }

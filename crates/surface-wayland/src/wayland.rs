@@ -12,7 +12,7 @@ use miraishin_core::fit::FitMode;
 use miraishin_core::pause::{self, Cover, Window};
 use miraishin_core::playback::PlaybackSettings;
 use miraishin_core::surface::{
-    check_frame, EventSink, Frame, OutputInfo, Size, Surface, SurfaceError, SurfaceEvent,
+    check_frame, EventSink, Frame, OutputInfo, Place, Size, Surface, SurfaceError, SurfaceEvent,
 };
 use miraishin_render_video::Player;
 use smithay_client_toolkit::{
@@ -589,6 +589,14 @@ impl State {
                 | wl_output::Transform::Flipped90
                 | wl_output::Transform::Flipped270
         );
+        // Sin tamaño no se puede ubicar.
+        let (x, y) = i.logical_position.unwrap_or(i.location);
+        let place = (!logical.is_empty()).then_some(Place {
+            x,
+            y,
+            width: logical.width,
+            height: logical.height,
+        });
         Some(OutputInfo {
             name: i
                 .name
@@ -598,6 +606,7 @@ impl State {
             description: i.description.clone().unwrap_or_default(),
             logical,
             scale: scale_from_mode(mode, logical, rotated, integer),
+            place,
         })
     }
 
