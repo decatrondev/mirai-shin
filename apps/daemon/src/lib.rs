@@ -82,6 +82,8 @@ pub struct RunConfig {
     pub console_logs: bool,
     /// Cómo se pone el fondo. `None` = la de este escritorio (`display::auto_surface`).
     pub surface: Option<SurfaceFactory>,
+    /// Cuánto se espera al escritorio si todavía se está abriendo (al arrancar con la sesión).
+    pub desktop_patience: std::time::Duration,
     /// Para pruebas: GPU, `ffmpeg` y tiempos de las copias de video. `None` = los de este
     /// equipo (`copies::no_real_gpu`, `copies::find_ffmpeg`).
     pub video_env: Option<VideoEnv>,
@@ -206,10 +208,11 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
     let (events_tx, _) = broadcast::channel(64);
     let shutdown = Arc::new(Notify::new());
     let library = Arc::new(Mutex::new(library));
+    let surface = config
+        .surface
+        .unwrap_or_else(|| display::auto_surface(config.paths.data_dir.clone()));
     let screen = Display::start(
-        config
-            .surface
-            .unwrap_or_else(|| display::auto_surface(config.paths.data_dir.clone())),
+        (surface, config.desktop_patience),
         library.clone(),
         wallpapers_dir.clone(),
         events_tx.clone(),
@@ -229,12 +232,6 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         },
         settings.pause,
         settings.playback,
-    );
-    let (surface_name, surface_ok) = screen.surface();
-    tracing::info!(
-        surface = surface_name,
-        available = surface_ok,
-        "wallpaper surface"
     );
     let power = Arc::new(Mutex::new(PowerState::Unavailable));
     {
@@ -556,7 +553,7 @@ impl Daemon {
             valid: valid as u64,
             invalid: invalid as u64,
             license: self.license.kind().to_string(),
-            surface: self.display.surface().0.to_string(),
+            surface: self.display.surface().0,
             surface_available: self.display.surface().1,
             desktop: desktop_name(),
             session: env_text("XDG_SESSION_TYPE"),

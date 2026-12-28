@@ -26,9 +26,9 @@ use tokio::sync::{broadcast, oneshot, watch};
 use crate::copies;
 
 /// Crea la superficie. Devuelve el nombre de la forma usada (`layer_shell`, …) o el código
-/// de por qué no hay.
+/// de por qué no hay. Se vuelve a llamar si el escritorio todavía no estaba listo.
 pub type SurfaceFactory =
-    Box<dyn FnOnce(EventSink) -> Result<(Box<dyn Surface>, &'static str), String> + Send>;
+    Box<dyn FnMut(EventSink) -> Result<(Box<dyn Surface>, &'static str), String> + Send>;
 
 /// Color de respaldo cuando lo elegido no se puede mostrar (grafito del sistema de diseño).
 pub const FALLBACK: [u8; 4] = [0x1c, 0x1d, 0x21, 0xff];
@@ -59,6 +59,8 @@ enum Msg {
     Saver(VideoSaver, oneshot::Sender<()>),
     /// Otra carpeta de fondos (fase 4.6). Lo que se ve cambia con el próximo `Apply`.
     Folder(PathBuf, oneshot::Sender<()>),
+    /// El escritorio ya está listo, o se dejó de esperar (código).
+    Desktop(Result<(Box<dyn Surface>, &'static str), String>),
     Stop,
 }
 
@@ -89,23 +91,35 @@ impl VideoOptions {
 #[derive(Clone)]
 pub struct Display {
     tx: mpsc::Sender<Msg>,
-    surface: String,
-    available: bool,
+    state: Arc<Mutex<State>>,
     /// Avisa cuando el hilo terminó y soltó la superficie (ver `stop`).
     finished: Arc<Mutex<mpsc::Receiver<()>>>,
-    /// La superficie sabe cambiar velocidad y brillo (fase 3.5).
+    watched: watch::Receiver<Vec<String>>,
+}
+
+/// Lo que se sabe de la superficie. Cambia una sola vez: si al arrancar hubo que esperar al
+/// escritorio.
+#[derive(Debug, Clone, Default)]
+struct State {
+    /// La forma usada, o el código de por qué no hay.
+    surface: String,
+    available: bool,
+    /// Sabe cambiar velocidad y brillo (fase 3.5).
     playback_supported: bool,
     /// El límite de cuadros lo hace el daemon con una copia del video (KDE).
     fps_by_copy: bool,
-    watched: watch::Receiver<Vec<String>>,
 }
+
+/// Mientras se espera a que el escritorio termine de abrir.
+const WAITING: &str = "desktop_waiting";
 
 /// Cuánto espera `stop` a que el hilo suelte la superficie.
 const STOP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 
 impl Display {
+    /// `patience`: cuánto se espera al escritorio si todavía se está abriendo.
     pub fn start(
-        factory: SurfaceFactory,
+        (mut factory, patience): (SurfaceFactory, Duration),
         library: Arc<Mutex<Library>>,
         wallpapers_dir: PathBuf,
         events: broadcast::Sender<Event>,
@@ -114,34 +128,19 @@ impl Display {
         playback: PlaybackSettings,
     ) -> Self {
         let (tx, rx) = mpsc::channel();
-        let sink_tx = tx.clone();
-        let sink: EventSink = Box::new(move |e| {
-            let _ = sink_tx.send(Msg::Surface(e));
-        });
-        let (mut surface, name, available) = match factory(sink) {
-            Ok((s, name)) => (Some(s), name.to_string(), true),
-            Err(code) => {
-                tracing::warn!(code = %code, "no wallpaper surface on this desktop");
-                (None, code, false)
+        let desktop = match factory(sink(&tx)) {
+            // Se espera aparte: mientras tanto, el daemon ya contesta.
+            Err(code) if worth_waiting(&code) && !patience.is_zero() => {
+                tracing::info!(code = %code, "waiting for the desktop");
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    let found = insist(patience, Duration::from_secs(1), || factory(sink(&tx)));
+                    let _ = tx.send(Msg::Desktop(found));
+                });
+                Err(WAITING.to_string())
             }
+            other => other,
         };
-        let (playback_supported, fps_by_copy) = match surface.as_mut() {
-            Some(s) => (
-                !matches!(
-                    s.set_playback(&playback),
-                    Err(SurfaceError::PlaybackUnsupported)
-                ),
-                s.fps_limit_by_copy(),
-            ),
-            None => (false, false),
-        };
-        if surface.is_some() {
-            // Copias de fondos que ya no existen y copias a medias de otra sesión.
-            copies::cleanup(&video.copies_dir, |folder| {
-                let lib = library.lock().unwrap_or_else(|p| p.into_inner());
-                lib.get(folder).ok().flatten().is_some()
-            });
-        }
         tracing::info!(
             saver = video.saver.as_str(),
             no_real_gpu = video.no_real_gpu,
@@ -149,7 +148,8 @@ impl Display {
             "video copies"
         );
         let (watched_tx, watched) = watch::channel(Vec::new());
-        let worker = Worker {
+        let state = Arc::new(Mutex::new(State::default()));
+        let mut worker = Worker {
             watched: watched_tx,
             tx: tx.clone(),
             video,
@@ -161,9 +161,8 @@ impl Display {
             copy_label: HashMap::new(),
             checks: Vec::new(),
             problems: HashMap::new(),
-            surface,
-            surface_name: name.clone(),
-            available,
+            surface: None,
+            state: state.clone(),
             library,
             wallpapers_dir,
             events,
@@ -178,10 +177,10 @@ impl Display {
             paused: HashMap::new(),
             pause_unsupported: HashSet::new(),
             playback,
-            fps_by_copy,
             infos: HashMap::new(),
             fps_copy: HashMap::new(),
         };
+        worker.use_desktop(desktop);
         let (finished_tx, finished) = mpsc::channel();
         let started = std::thread::Builder::new()
             .name("display".into())
@@ -191,22 +190,21 @@ impl Display {
             });
         if started.is_err() {
             tracing::error!("could not start the display thread");
+            lock(&state).available = false;
         }
         let display = Self {
             tx,
-            surface: name,
-            available: available && started.is_ok(),
+            state,
             finished: Arc::new(Mutex::new(finished)),
-            playback_supported,
-            fps_by_copy,
             watched,
         };
         display.apply_nowait();
         display
     }
 
-    pub fn surface(&self) -> (&str, bool) {
-        (&self.surface, self.available)
+    pub fn surface(&self) -> (String, bool) {
+        let s = lock(&self.state);
+        (s.surface.clone(), s.available)
     }
 
     /// Los monitores que alguien puede estar mirando: conectados y encendidos, con la sesión
@@ -245,7 +243,8 @@ impl Display {
 
     /// (sabe cambiar velocidad y brillo, el límite de cuadros va con copia)
     pub fn playback_support(&self) -> (bool, bool) {
-        (self.playback_supported, self.fps_by_copy)
+        let s = lock(&self.state);
+        (s.playback_supported, s.fps_by_copy)
     }
 
     /// Velocidad, brillo y límite nuevos; espera a que se apliquen (en KDE, si cambió el
@@ -340,8 +339,7 @@ struct Worker {
     /// El problema que tenía cada video la última vez que se preguntó: si cambia, se avisa.
     problems: HashMap<String, String>,
     surface: Option<Box<dyn Surface>>,
-    surface_name: String,
-    available: bool,
+    state: Arc<Mutex<State>>,
     library: Arc<Mutex<Library>>,
     wallpapers_dir: PathBuf,
     events: broadcast::Sender<Event>,
@@ -371,8 +369,6 @@ struct Worker {
     pause_unsupported: HashSet<String>,
     // ---- Velocidad, brillo y límite de cuadros (fase 3.5)
     playback: PlaybackSettings,
-    /// El límite lo hace una copia del video (KDE).
-    fps_by_copy: bool,
     /// Cabecera de cada video (carpeta, versión), leída una vez con `ffmpeg`.
     infos: HashMap<(String, String), Option<VideoInfo>>,
     /// Monitores cuya copia (hecha o en curso) es por el límite, y a cuántos cuadros.
@@ -380,10 +376,44 @@ struct Worker {
 }
 
 impl Worker {
+    /// La superficie, o por qué no hay.
+    fn use_desktop(&mut self, desktop: Result<(Box<dyn Surface>, &'static str), String>) {
+        let now = match desktop {
+            Ok((mut surface, name)) => {
+                let playback_supported = !matches!(
+                    surface.set_playback(&self.playback),
+                    Err(SurfaceError::PlaybackUnsupported)
+                );
+                surface.set_window_rules(&self.pause_settings);
+                let now = State {
+                    surface: name.to_string(),
+                    available: true,
+                    playback_supported,
+                    fps_by_copy: surface.fps_limit_by_copy(),
+                };
+                self.surface = Some(surface);
+                // Copias de fondos que ya no existen y copias a medias de otra sesión.
+                copies::cleanup(&self.video.copies_dir, |folder| {
+                    let lib = self.library.lock().unwrap_or_else(|p| p.into_inner());
+                    lib.get(folder).ok().flatten().is_some()
+                });
+                now
+            }
+            Err(code) => {
+                if code != WAITING {
+                    tracing::warn!(code = %code, "no wallpaper surface on this desktop");
+                }
+                State {
+                    surface: code,
+                    ..State::default()
+                }
+            }
+        };
+        tracing::info!(surface = %now.surface, available = now.available, "wallpaper surface");
+        *lock(&self.state) = now;
+    }
+
     fn run(mut self, rx: mpsc::Receiver<Msg>) {
-        if let Some(s) = self.surface.as_mut() {
-            s.set_window_rules(&self.pause_settings);
-        }
         loop {
             let next = self.checks.iter().map(|c| c.0).min();
             let msg = match next {
@@ -450,6 +480,12 @@ impl Worker {
                         tracing::info!(event = ?e, "monitor changed");
                     }
                     self.apply();
+                }
+                Msg::Desktop(desktop) => {
+                    self.use_desktop(desktop);
+                    self.apply();
+                    // También hace que la app vuelva a pedir el estado.
+                    self.send_outputs();
                 }
                 Msg::Outputs(reply) => {
                     let _ = reply.send(self.list());
@@ -618,7 +654,7 @@ impl Worker {
                     );
                     // Límite de cuadros donde el reproductor no lo hace (KDE): con una copia.
                     let base = level.target(largest);
-                    let limit = if self.fps_by_copy {
+                    let limit = if lock(&self.state).fps_by_copy {
                         self.playback.fps_limit
                     } else {
                         0
@@ -816,7 +852,7 @@ impl Worker {
                 }
             }
         }
-        if self.fps_by_copy && old.fps_limit != p.fps_limit {
+        if lock(&self.state).fps_by_copy && old.fps_limit != p.fps_limit {
             self.put_videos_again();
         }
     }
@@ -1032,6 +1068,10 @@ impl Worker {
             let lib = self.library.lock().unwrap_or_else(|p| p.into_inner());
             lib.playlist_uses().unwrap_or_default()
         };
+        let (surface, surface_available) = {
+            let s = lock(&self.state);
+            (s.surface.clone(), s.available)
+        };
         OutputsList {
             items: outputs
                 .iter()
@@ -1086,8 +1126,8 @@ impl Worker {
                     }
                 })
                 .collect(),
-            surface: self.surface_name.clone(),
-            surface_available: self.available,
+            surface,
+            surface_available,
             all: all.and_then(|a| a.folder.clone()),
             all_mode: all.map(|a| a.mode.clone()),
             all_playlist: uses
@@ -1281,7 +1321,7 @@ pub fn auto_surface(data_dir: PathBuf) -> SurfaceFactory {
         }
         #[cfg(windows)]
         {
-            drop(data_dir);
+            let _ = &data_dir;
             miraishin_surface_windows::WindowsSurface::connect(sink)
                 .map(|s| {
                     let name = s.surface_name();
@@ -1291,44 +1331,38 @@ pub fn auto_surface(data_dir: PathBuf) -> SurfaceFactory {
         }
         #[cfg(not(any(target_os = "linux", windows)))]
         {
-            drop((sink, data_dir));
+            let _ = (sink, &data_dir);
             Err("platform_pending".into())
         }
     })
 }
 
-/// La de `auto_surface`, para cuando el daemon arranca con la sesión: si el escritorio todavía
-/// no está listo, insiste hasta `patience`.
-pub fn patient_surface(data_dir: PathBuf, patience: Duration) -> SurfaceFactory {
-    Box::new(move |sink| {
-        insist(sink, patience, Duration::from_secs(1), |sink| {
-            auto_surface(data_dir.clone())(sink)
-        })
+fn lock(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
+    state.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn sink(tx: &mpsc::Sender<Msg>) -> EventSink {
+    let tx = tx.clone();
+    Box::new(move |e| {
+        let _ = tx.send(Msg::Surface(e));
     })
 }
 
+/// Si puede arreglarse solo: el escritorio todavía se está abriendo.
+fn worth_waiting(code: &str) -> bool {
+    matches!(code, "kde_plasma_unavailable" | "windows_no_desktop")
+}
+
 fn insist<T>(
-    sink: EventSink,
     patience: Duration,
     pause: Duration,
-    connect: impl Fn(EventSink) -> Result<T, String>,
+    mut connect: impl FnMut() -> Result<T, String>,
 ) -> Result<T, String> {
-    let sink = Arc::new(Mutex::new(sink));
     let start = Instant::now();
     loop {
-        let shared = sink.clone();
-        let result = connect(Box::new(move |e| {
-            (shared.lock().unwrap_or_else(|p| p.into_inner()))(e)
-        }));
-        match result {
-            Err(code)
-                if matches!(
-                    code.as_str(),
-                    "kde_plasma_unavailable" | "windows_no_desktop"
-                ) && start.elapsed() < patience =>
-            {
-                std::thread::sleep(pause);
-            }
+        std::thread::sleep(pause);
+        match connect() {
+            Err(code) if worth_waiting(&code) && start.elapsed() < patience => {}
             other => return other,
         }
     }
@@ -1364,7 +1398,7 @@ mod tests {
         let tries = std::cell::Cell::new(0);
         let run = |code: &'static str, ready_at: u32, patience| {
             tries.set(0);
-            insist(Box::new(|_| ()), patience, Duration::ZERO, |_| {
+            insist(patience, Duration::ZERO, || {
                 tries.set(tries.get() + 1);
                 if tries.get() < ready_at {
                     Err(code.to_string())

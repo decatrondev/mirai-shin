@@ -2,7 +2,7 @@
 // su archivo.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use miraishin_daemon::{autostart, display, run, thumbs, RunConfig, RunError};
+use miraishin_daemon::{autostart, run, thumbs, RunConfig, RunError};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -39,8 +39,12 @@ fn main() -> ExitCode {
     };
     let with_session = first.is_some_and(|a| a == autostart::ARG);
     let config = RunConfig {
-        surface: with_session
-            .then(|| display::patient_surface(paths.data_dir.clone(), DESKTOP_PATIENCE)),
+        surface: None,
+        desktop_patience: if with_session {
+            DESKTOP_PATIENCE
+        } else {
+            std::time::Duration::ZERO
+        },
         paths,
         endpoint,
         init_logging: true,
