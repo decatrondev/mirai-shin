@@ -64,6 +64,7 @@ miraishin-logging = { path = "crates/logging" }
 miraishin-license = { path = "crates/license" }
 miraishin-surface-wayland = { path = "crates/surface-wayland" }
 miraishin-render-video = { path = "crates/render-video" }
+base64 = "0.22"
 miraishin-render-image = { path = "crates/render-image" }
 miraishin-surface-plasma = { path = "crates/surface-plasma" }
 miraishin-surface-windows = { path = "crates/surface-windows" }

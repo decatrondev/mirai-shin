@@ -11,6 +11,11 @@ use std::process::{Command, Stdio};
 
 use miraishin_core::copies::{self, CopyTarget, VideoInfo};
 
+/// La carpeta de copias de un fondo.
+pub fn folder_dir(copies_dir: &Path, folder: &str) -> PathBuf {
+    copies_dir.join(copies::folder_dir_name(folder))
+}
+
 /// Dónde está la copia de un fondo para un destino.
 pub fn copy_path(copies_dir: &Path, folder: &str, version: &str, target: &CopyTarget) -> PathBuf {
     copies_dir

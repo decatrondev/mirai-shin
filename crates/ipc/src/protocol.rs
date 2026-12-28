@@ -14,6 +14,14 @@ pub mod methods {
     pub const STATUS: &str = "status";
     pub const LIBRARY_LIST: &str = "library.list";
     pub const LIBRARY_RESCAN: &str = "library.rescan";
+    /// Copia un archivo a la biblioteca (fase 4.2). Responde enseguida; el avance va por
+    /// `import_changed`.
+    pub const LIBRARY_IMPORT: &str = "library.import";
+    /// Borra un fondo de la biblioteca, con su carpeta (fase 4.2).
+    pub const LIBRARY_REMOVE: &str = "library.remove";
+    /// La miniatura de un fondo (fase 4.2). Si todavía no está, se prepara y avisa
+    /// `thumbnail_ready`.
+    pub const LIBRARY_THUMBNAIL: &str = "library.thumbnail";
     pub const SHUTDOWN: &str = "shutdown";
     pub const OUTPUTS_LIST: &str = "outputs.list";
     pub const WALLPAPER_SET: &str = "wallpaper.set";
@@ -30,6 +38,10 @@ pub mod events {
     pub const LIBRARY_CHANGED: &str = "library_changed";
     /// Se conectó, desconectó o cambió un monitor, o cambió lo que muestra.
     pub const OUTPUTS_CHANGED: &str = "outputs_changed";
+    /// Avance o final de una importación (`ImportStatus`).
+    pub const IMPORT_CHANGED: &str = "import_changed";
+    /// Ya se puede pedir la miniatura de ese fondo (`FolderParams`), o se sabe por qué no.
+    pub const THUMBNAIL_READY: &str = "thumbnail_ready";
 }
 
 /// Códigos de error. Nunca se manda el mensaje interno, solo el código.
@@ -50,6 +62,17 @@ pub mod codes {
     pub const INVALID_MODE: &str = "invalid_mode";
     /// Un valor fuera de su rango (velocidad, brillo o límite de cuadros).
     pub const OUT_OF_RANGE: &str = "out_of_range";
+    /// Al importar: el archivo no existe o no se puede leer.
+    pub const IMPORT_NOT_FOUND: &str = "import_not_found";
+    /// Al importar: es una carpeta, no un archivo.
+    pub const IMPORT_IS_FOLDER: &str = "import_is_folder";
+    /// Al importar: no es uno de los formatos de imagen o video que se usan como fondo.
+    pub const IMPORT_UNSUPPORTED: &str = "import_unsupported";
+    /// Al quitar: la carpeta no tiene `manifest.json`, así que puede no ser un fondo sino
+    /// archivos de la persona. No se borra.
+    pub const REMOVE_NOT_A_WALLPAPER: &str = "remove_not_a_wallpaper";
+    /// Al quitar: el sistema no dejó borrar la carpeta (otro programa la está usando).
+    pub const REMOVE_FAILED: &str = "remove_failed";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -232,6 +255,57 @@ pub struct RescanResult {
     pub invalid: u64,
     #[serde(default)]
     pub removed: u64,
+}
+
+/// Para `library.import`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct ImportParams {
+    /// Ruta completa del archivo. Se copia: el original no se toca.
+    pub path: String,
+}
+
+/// Una importación: respuesta de `library.import` y datos de `import_changed`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct ImportStatus {
+    pub job: u64,
+    #[serde(default)]
+    pub title: String,
+    /// `waiting`, `copying`, `done` o `failed`.
+    #[serde(default)]
+    pub state: String,
+    #[serde(default)]
+    pub percent: u8,
+    /// Con `done`: la carpeta del fondo nuevo.
+    #[serde(default)]
+    pub folder: Option<String>,
+    /// Con `failed`: `file_damaged`, `image_too_large`, `no_space` o `copy_failed`.
+    #[serde(default)]
+    pub problem: Option<String>,
+}
+
+/// Para `library.remove` y `library.thumbnail`, y datos de `thumbnail_ready`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FolderParams {
+    pub folder: String,
+}
+
+/// Respuesta de `library.thumbnail`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct ThumbnailResult {
+    /// `ready`, `pending` (avisa `thumbnail_ready`) o `failed`.
+    #[serde(default)]
+    pub state: String,
+    /// La imagen, en JPEG y base64.
+    #[serde(default)]
+    pub jpeg: Option<String>,
+    /// Tamaño del fondo original, si se sabe.
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
+    /// Por qué no se pudo leer el fondo (`file_damaged`, `mpv_unavailable`…).
+    #[serde(default)]
+    pub problem: Option<String>,
 }
 
 /// Un monitor y lo que muestra.

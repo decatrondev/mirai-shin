@@ -28,6 +28,9 @@ pub const ALLOWED: &[&str] = &[
     methods::STATUS,
     methods::LIBRARY_LIST,
     methods::LIBRARY_RESCAN,
+    methods::LIBRARY_IMPORT,
+    methods::LIBRARY_REMOVE,
+    methods::LIBRARY_THUMBNAIL,
     methods::OUTPUTS_LIST,
 ];
 

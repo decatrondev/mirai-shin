@@ -73,7 +73,12 @@ pub const RENDER_PARAM_OPENGL_INIT_PARAMS: c_int = 2;
 pub const RENDER_PARAM_OPENGL_FBO: c_int = 3;
 pub const RENDER_PARAM_FLIP_Y: c_int = 4;
 pub const RENDER_PARAM_BLOCK_FOR_TARGET_TIME: c_int = 12;
+pub const RENDER_PARAM_SW_SIZE: c_int = 17;
+pub const RENDER_PARAM_SW_FORMAT: c_int = 18;
+pub const RENDER_PARAM_SW_STRIDE: c_int = 19;
+pub const RENDER_PARAM_SW_POINTER: c_int = 20;
 pub const RENDER_API_TYPE_OPENGL: &[u8] = b"opengl\0";
+pub const RENDER_API_TYPE_SW: &[u8] = b"sw\0";
 pub const RENDER_UPDATE_FRAME: u64 = 1;
 
 type Callback = unsafe extern "C" fn(*mut c_void);
@@ -86,6 +91,8 @@ pub struct Api {
     pub terminate_destroy: unsafe extern "C" fn(*mut Handle),
     pub set_option_string: unsafe extern "C" fn(*mut Handle, *const c_char, *const c_char) -> c_int,
     pub command: unsafe extern "C" fn(*mut Handle, *mut *const c_char) -> c_int,
+    pub get_property_string: unsafe extern "C" fn(*mut Handle, *const c_char) -> *mut c_char,
+    pub free: unsafe extern "C" fn(*mut c_void),
     pub wait_event: unsafe extern "C" fn(*mut Handle, c_double) -> *mut Event,
     pub request_log_messages: unsafe extern "C" fn(*mut Handle, *const c_char) -> c_int,
     pub set_wakeup_callback: unsafe extern "C" fn(*mut Handle, Option<Callback>, *mut c_void),
@@ -131,6 +138,8 @@ fn load() -> Option<Api> {
         terminate_destroy: sym!("mpv_terminate_destroy"),
         set_option_string: sym!("mpv_set_option_string"),
         command: sym!("mpv_command"),
+        get_property_string: sym!("mpv_get_property_string"),
+        free: sym!("mpv_free"),
         wait_event: sym!("mpv_wait_event"),
         request_log_messages: sym!("mpv_request_log_messages"),
         set_wakeup_callback: sym!("mpv_set_wakeup_callback"),

@@ -97,6 +97,42 @@ pub fn render_bytes(bytes: &[u8], target: Size, opts: &Options) -> Result<Frame,
     compose(&load_bytes(bytes, opts.max_pixels)?, target, opts)
 }
 
+/// Una miniatura en JPEG: cubre `cover` sin deformarse (nunca agranda), sobre el grafito del
+/// sistema de diseño si la imagen tiene transparencia, y con un peso máximo.
+pub fn thumbnail(image: &RgbaImage, cover: Size) -> Option<Vec<u8>> {
+    /// Tope de una miniatura: viaja en un solo mensaje del IPC (1 MiB, en base64).
+    const MAX_BYTES: usize = 512 * 1024;
+    const MAX_SIDE: f64 = 1280.0;
+
+    let (w, h) = (f64::from(image.width()), f64::from(image.height()));
+    let scale = (f64::from(cover.width) / w)
+        .max(f64::from(cover.height) / h)
+        .min(MAX_SIDE / w.max(h))
+        .min(1.0);
+    let side = |n: f64| (n * scale).round().max(1.0) as u32;
+    let small = if scale < 1.0 {
+        // Promedia: al achicar mucho, Catmull-Rom es más lento y no se nota.
+        imageops::thumbnail(image, side(w), side(h))
+    } else {
+        image.clone()
+    };
+    let back = Options::default().background;
+    let rgb = image::RgbImage::from_fn(small.width(), small.height(), |x, y| {
+        let p = small.get_pixel(x, y).0;
+        let a = u32::from(p[3]);
+        image::Rgb(std::array::from_fn(|i| {
+            ((u32::from(p[i]) * a + u32::from(back[i]) * (255 - a)) / 255) as u8
+        }))
+    });
+    [82, 60, 30].into_iter().find_map(|quality| {
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
+            .encode_image(&rgb)
+            .ok()?;
+        (out.len() <= MAX_BYTES).then_some(out)
+    })
+}
+
 fn decode<R: BufRead + Seek>(
     reader: ImageReader<R>,
     max_pixels: u64,

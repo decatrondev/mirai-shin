@@ -162,3 +162,22 @@ fn codigos() {
     assert_eq!(RenderError::TooLarge.as_str(), "image_too_large");
     assert_eq!(RenderError::Corrupt.to_string(), "image_corrupt");
 }
+
+#[test]
+fn miniatura() {
+    let cover = Size::new(64, 36);
+    let read = |b: &[u8]| load_bytes(b, DEFAULT_MAX_PIXELS).unwrap();
+    // Cubre el destino sin deformar, con los colores en su lugar.
+    let t = read(&thumbnail(&halves(400, 100), cover).unwrap());
+    assert_eq!((t.width(), t.height()), (144, 36));
+    assert!(t.get_pixel(5, 18).0[0] > 200 && t.get_pixel(138, 18).0[2] > 200);
+    // Una imagen chica no se agranda.
+    let t = read(&thumbnail(&halves(20, 10), cover).unwrap());
+    assert_eq!((t.width(), t.height()), (20, 10));
+    // Lo transparente se ve sobre grafito, no negro ni blanco.
+    let clear = RgbaImage::from_pixel(20, 10, Rgba([255, 255, 255, 0]));
+    let t = read(&thumbnail(&clear, cover).unwrap());
+    assert!(t.get_pixel(5, 5).0[..3]
+        .iter()
+        .all(|c| (20..=45).contains(c)));
+}

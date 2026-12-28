@@ -2,6 +2,7 @@
 
 pub mod copies;
 pub mod fit;
+pub mod import;
 pub mod manifest;
 pub mod pause;
 pub mod playback;

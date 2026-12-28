@@ -72,6 +72,19 @@ unsafe extern "C" fn trampoline(ctx: *mut c_void) {
     f();
 }
 
+/// Un cuadro de un video, para su miniatura (`Player::still`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Still {
+    /// Tamaño del cuadro entregado.
+    pub width: u32,
+    pub height: u32,
+    /// Tamaño con que se ve el video original.
+    pub source_width: u32,
+    pub source_height: u32,
+    /// `width × height × 4` bytes, opaco.
+    pub rgba: Vec<u8>,
+}
+
 /// `get_proc_address` de OpenGL que da la superficie (por ejemplo `eglGetProcAddress`).
 pub type GetProcAddress = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void;
 
@@ -161,6 +174,134 @@ impl Player {
     pub fn check(path: &Path, timeout: Duration) -> Result<(), VideoError> {
         let p = Self::start(&[("vo", "null")], Box::new(|| {}))?;
         p.load(path, timeout)
+    }
+
+    /// Un cuadro del video, achicado para cubrir `cover` píxeles, sin pantalla ni tarjeta
+    /// gráfica (dibujo por CPU de libmpv). Con un archivo raro libmpv puede abortar el proceso:
+    /// el daemon lo llama en uno aparte. Se toma un poco después del comienzo: muchos
+    /// videos arrancan en negro. Bloquea: se llama desde un hilo propio.
+    ///
+    /// A diferencia de `load`, un archivo que no es de ningún formato conocido da
+    /// `Unplayable`: aquí se distingue «no es un video» de «falta el decodificador».
+    pub fn still(path: &Path, cover: (u32, u32), timeout: Duration) -> Result<Still, VideoError> {
+        let end = Instant::now() + timeout;
+        let mut p = Self::start(options::STILL, Box::new(|| {}))?;
+        p.attach_software()?;
+        let file = path.to_str().ok_or(VideoError::Unplayable)?;
+        p.command(&["loadfile", file])?;
+        loop {
+            if Instant::now() >= end {
+                return Err(VideoError::Unplayable);
+            }
+            // SAFETY: `handle` es válido; el evento vale hasta la próxima llamada.
+            let ev = unsafe { &*(p.api.wait_event)(p.handle, 0.02) };
+            match ev.event_id {
+                ffi::EVENT_END_FILE => {
+                    return Err(match end_file_error(ev) {
+                        Some(options::ERROR_NOTHING_TO_PLAY) => VideoError::NoDecoder,
+                        _ => VideoError::Unplayable,
+                    });
+                }
+                ffi::EVENT_SHUTDOWN => return Err(VideoError::Unplayable),
+                _ => {}
+            }
+            if !p.needs_frame() {
+                continue;
+            }
+            let (Some(w), Some(h)) = (p.number("dwidth"), p.number("dheight")) else {
+                continue;
+            };
+            let degrees = p.number("current-tracks/video/demux-rotation").unwrap_or(0);
+            let sideways = degrees == 90 || degrees == 270;
+            let turn = |(a, b)| if sideways { (b, a) } else { (a, b) };
+            // `cover` y el tamaño del original son como se ve el video, ya girado.
+            let (source_width, source_height) = turn((w, h));
+            let size = turn(options::still_size((source_width, source_height), cover));
+            let rgba = p.render_software(size.0, size.1)?;
+            let (rgba, (width, height)) = options::rotate(rgba, size, degrees);
+            return Ok(Still {
+                width,
+                height,
+                source_width,
+                source_height,
+                rgba,
+            });
+        }
+    }
+
+    /// Una propiedad de mpv que es un número mayor que 0.
+    fn number(&self, name: &str) -> Option<u32> {
+        let name = CString::new(name).ok()?;
+        // SAFETY: cadena terminada en 0; lo que devuelve mpv se copia y se suelta con `free`.
+        let text = unsafe {
+            let p = (self.api.get_property_string)(self.handle, name.as_ptr());
+            if p.is_null() {
+                return None;
+            }
+            let text = std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned();
+            (self.api.free)(p as *mut c_void);
+            text
+        };
+        text.parse().ok().filter(|n| *n > 0)
+    }
+
+    /// Prepara el dibujo por CPU, en memoria (en vez de `attach_gl`).
+    fn attach_software(&mut self) -> Result<(), VideoError> {
+        let mut params = [
+            ffi::RenderParam {
+                kind: ffi::RENDER_PARAM_API_TYPE,
+                data: ffi::RENDER_API_TYPE_SW.as_ptr() as *mut c_void,
+            },
+            ffi::RenderParam {
+                kind: ffi::RENDER_PARAM_INVALID,
+                data: std::ptr::null_mut(),
+            },
+        ];
+        let mut render = std::ptr::null_mut();
+        // SAFETY: parámetros según `render.h`, terminados en INVALID; viven durante la llamada.
+        let r = unsafe {
+            (self.api.render_context_create)(&mut render, self.handle, params.as_mut_ptr())
+        };
+        if r < 0 || render.is_null() {
+            return Err(VideoError::GlFailed);
+        }
+        self.render = render;
+        Ok(())
+    }
+
+    fn render_software(&self, width: u32, height: u32) -> Result<Vec<u8>, VideoError> {
+        let mut size = [width as i32, height as i32];
+        let mut stride = width as usize * 4;
+        let mut pixels = vec![0u8; stride * height as usize];
+        let mut params = [
+            ffi::RenderParam {
+                kind: ffi::RENDER_PARAM_SW_SIZE,
+                data: size.as_mut_ptr() as *mut c_void,
+            },
+            ffi::RenderParam {
+                kind: ffi::RENDER_PARAM_SW_FORMAT,
+                data: c"rgb0".as_ptr() as *mut c_void,
+            },
+            ffi::RenderParam {
+                kind: ffi::RENDER_PARAM_SW_STRIDE,
+                data: &mut stride as *mut _ as *mut c_void,
+            },
+            ffi::RenderParam {
+                kind: ffi::RENDER_PARAM_SW_POINTER,
+                data: pixels.as_mut_ptr() as *mut c_void,
+            },
+            ffi::RenderParam {
+                kind: ffi::RENDER_PARAM_INVALID,
+                data: std::ptr::null_mut(),
+            },
+        ];
+        // SAFETY: según `render.h`; `pixels` mide `stride × height` y vive durante la llamada.
+        if unsafe { (self.api.render_context_render)(self.render, params.as_mut_ptr()) } < 0 {
+            return Err(VideoError::Unplayable);
+        }
+        // mpv deja el cuarto byte sin definir.
+        pixels.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255);
+        Ok(pixels)
     }
 
     /// Pausa (`true`) o reanuda. En pausa mpv deja de decodificar y queda el último cuadro.
@@ -390,6 +531,15 @@ fn end_file(ev: &ffi::Event) -> Option<&'static str> {
     // SAFETY: para END_FILE, `data` apunta a `mpv_event_end_file`.
     let ef = unsafe { &*(ev.data as *const ffi::EventEndFile) };
     options::end_file_code(ef.reason, ef.error)
+}
+
+/// El error de mpv con que terminó el archivo, sin traducir.
+fn end_file_error(ev: &ffi::Event) -> Option<i32> {
+    if ev.data.is_null() {
+        return None;
+    }
+    // SAFETY: como en `end_file`.
+    Some(unsafe { &*(ev.data as *const ffi::EventEndFile) }.error)
 }
 
 impl Drop for Player {

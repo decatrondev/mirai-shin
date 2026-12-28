@@ -254,6 +254,7 @@ fn start_full(
         video_env: Some(env),
         power: Some(power),
         session: Some(session),
+        program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
     };
     tokio::spawn(async move {
         run(config).await.unwrap();
@@ -413,6 +414,7 @@ async fn sin_superficie_se_guarda_igual() {
         video_env: Some(test_video_env()),
         power: Some(miraishin_daemon::power::none()),
         session: Some(miraishin_daemon::session::none()),
+        program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     let mut c = connect(&ep).await;
@@ -1260,5 +1262,49 @@ async fn velocidad_brillo_y_cuadros() {
     assert!(std::fs::read_to_string(paths.settings_file())
         .unwrap()
         .contains("speed = 2"));
+    stop(c, task).await;
+}
+
+#[tokio::test]
+async fn quitar_un_fondo_puesto() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    let wall = paths.default_wallpapers_dir();
+    image_wallpaper(&wall, "rojo", RED);
+    image_wallpaper(&wall, "azul", BLUE);
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120), out("HDMI-A-1", 40, 40, 120)],
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    c.call(methods::WALLPAPER_SET, json!({ "folder": "rojo" }))
+        .await
+        .unwrap();
+    c.call(
+        methods::WALLPAPER_SET,
+        json!({ "folder": "azul", "output": "DP-1" }),
+    )
+    .await
+    .unwrap();
+
+    // El monitor que lo tenía queda sin fondo (no hereda el de «todos»); el otro no cambia.
+    c.call(methods::LIBRARY_REMOVE, json!({ "folder": "azul" }))
+        .await
+        .unwrap();
+    assert!(!wall.join("azul").exists());
+    let list = c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(list["items"][0]["wallpaper"], Value::Null, "{list}");
+    assert_eq!(list["items"][0]["problem"], Value::Null, "{list}");
+    assert_eq!(list["items"][1]["wallpaper"], json!("rojo"));
+
+    // Y el de todos.
+    c.call(methods::LIBRARY_REMOVE, json!({ "folder": "rojo" }))
+        .await
+        .unwrap();
+    let list = c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(list["items"][1]["wallpaper"], Value::Null, "{list}");
+    assert_eq!(list["all"], Value::Null);
     stop(c, task).await;
 }

@@ -1,7 +1,15 @@
-use miraishin_daemon::{run, RunConfig, RunError};
+use miraishin_daemon::{run, thumbs, RunConfig, RunError};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|a| a == thumbs::STILL_ARG) {
+        let file = args.next().unwrap_or_default();
+        return match thumbs::still_command(file.as_ref()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
     let Some(paths) = miraishin_store::Paths::system() else {
         eprintln!("no user data directory available (HOME is not set)");
         return ExitCode::FAILURE;
@@ -29,6 +37,7 @@ fn main() -> ExitCode {
         video_env: None,
         power: None,
         session: None,
+        program: thumbs::own_program(),
     };
     match runtime.block_on(run(config)) {
         Ok(()) => ExitCode::SUCCESS,
