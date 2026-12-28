@@ -19,6 +19,9 @@ tauri-build = { version = "2", features = [] }
 miraishin-app-bridge = { path = "../../../crates/app-bridge" }
 miraishin-brand = { path = "../../../crates/brand" }
 miraishin-ipc = { path = "../../../crates/ipc" }
+# Selector de archivos: el del sistema en Windows; en Linux, el portal del escritorio (también
+# dentro del Flatpak).
+rfd = "0.17"
 serde_json = "1"
 tauri = { version = "2", features = [] }
 

@@ -24,7 +24,30 @@ export type LibraryItem = {
   kind: string | null
   valid: boolean
   newer_schema: boolean
+  /** Qué le pasa si no es válido: `código` o `código:campo`. */
+  issues: string[]
 }
+
+export type Thumbnail = {
+  state: 'ready' | 'pending' | 'failed'
+  /** Base64. */
+  jpeg: string | null
+  width: number | null
+  height: number | null
+  problem: string | null
+}
+
+export type Import = {
+  job: number | string
+  title: string
+  state: 'waiting' | 'copying' | 'done' | 'failed'
+  percent: number
+  folder: string | null
+  problem: string | null
+}
+
+/** Archivos que se arrastran sobre la ventana; `paths` solo viene al soltar. */
+export type DraggedFiles = { state: 'over' | 'drop' | 'leave'; paths: string[] }
 
 export type Output = {
   name: string

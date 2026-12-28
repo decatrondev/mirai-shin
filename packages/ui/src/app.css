@@ -15,6 +15,14 @@
 .ms-ghost:hover { background: var(--hover); }
 .ms-ghost:disabled { opacity: .6; cursor: default; background: none; }
 
+/* Solo para lo que borra algo. */
+.ms-danger {
+  font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
+  background: #c42b1c; color: #fff; border: 1px solid transparent; border-radius: var(--radius-app); padding: .55rem 1.05rem;
+}
+.ms-danger:hover { filter: brightness(1.1); }
+.ms-danger:disabled { opacity: .6; cursor: default; filter: none; }
+
 .ms-notice { display: grid; justify-items: start; align-content: center; gap: .9rem; max-width: 34rem; margin: auto; padding: 1.5rem 0; }
 .ms-notice h2 { font: 600 1.8rem/1.1 var(--head); font-stretch: 80%; margin: 0; text-wrap: balance; }
 .ms-notice-text { color: var(--muted); display: grid; gap: .6rem; }

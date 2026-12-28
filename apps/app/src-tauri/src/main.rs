@@ -2,15 +2,19 @@
 //! toca la base ni los archivos. Al cerrarla, el fondo sigue: lo pone el daemon.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use miraishin_app_bridge::{start_daemon, Bridge, LaunchError, Notice, State, Timing};
+use miraishin_app_bridge::{
+    start_daemon, Bridge, LaunchError, Notice, State, Timing, IMPORT_EXTENSIONS,
+};
 use miraishin_ipc::Endpoint;
-use serde_json::Value;
+use serde_json::{json, Value};
+use std::path::PathBuf;
 use tauri::webview::Color;
-use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{DragDropEvent, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// Avisos hacia la interfaz (`src/backend.ts`).
 const EVENT_STATE: &str = "daemon-state";
 const EVENT_DAEMON: &str = "daemon-event";
+const EVENT_FILES: &str = "files-dragged";
 
 #[tauri::command]
 fn daemon_state(bridge: tauri::State<'_, Bridge>) -> State {
@@ -41,6 +45,36 @@ async fn daemon_retry(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
     Ok(())
 }
 
+/// Abre el selector de archivos del sistema. Vacío si la persona lo cierra sin elegir.
+/// `label` es el nombre del filtro, ya traducido.
+#[tauri::command]
+async fn pick_files(window: tauri::WebviewWindow, label: String) -> Vec<PathBuf> {
+    let mut extensions: Vec<String> = IMPORT_EXTENSIONS.iter().map(|e| e.to_string()).collect();
+    // El selector de Linux distingue mayúsculas: `FOTO.JPG` también cuenta.
+    if cfg!(target_os = "linux") {
+        extensions.extend(IMPORT_EXTENSIONS.iter().map(|e| e.to_uppercase()));
+    }
+    rfd::AsyncFileDialog::new()
+        .set_parent(&window)
+        .add_filter(label, &extensions)
+        .pick_files()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .map(|f| f.path().to_path_buf())
+        .collect()
+}
+
+/// Archivos que se arrastran sobre la ventana: la interfaz lo muestra y los importa al soltar.
+fn dragged(event: &DragDropEvent) -> Option<Value> {
+    Some(match event {
+        DragDropEvent::Enter { .. } => json!({ "state": "over", "paths": [] }),
+        DragDropEvent::Drop { paths, .. } => json!({ "state": "drop", "paths": paths }),
+        DragDropEvent::Leave => json!({ "state": "leave", "paths": [] }),
+        _ => return None,
+    })
+}
+
 fn main() {
     // En Wayland, el escritorio busca el nombre y el ícono de la ventana en
     // `<app_id>.desktop`, y GTK toma ese `app_id` del nombre del programa.
@@ -52,8 +86,16 @@ fn main() {
             daemon_state,
             daemon_call,
             daemon_start,
-            daemon_retry
+            daemon_retry,
+            pick_files
         ])
+        .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(event) = event {
+                if let Some(data) = dragged(event) {
+                    let _ = window.emit(EVENT_FILES, data);
+                }
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             let (bridge, link) = Bridge::new(
@@ -63,7 +105,7 @@ fn main() {
                     // Falla solo si la ventana ya se cerró: no hay a quién avisar.
                     let _ = match notice {
                         Notice::State(s) => handle.emit(EVENT_STATE, s),
-                        Notice::Event(e) => handle.emit(EVENT_DAEMON, e.event),
+                        Notice::Event(e) => handle.emit(EVENT_DAEMON, e),
                     };
                 },
             );

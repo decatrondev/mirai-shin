@@ -2,8 +2,14 @@ import type { TFunction } from 'i18next'
 import type { LibraryItem } from './types'
 
 /** El texto de un código del daemon (`error.*`, `pause.*`, `problem.*`, `surface.*`), o el genérico si es uno que esta versión no conoce. */
-export const codeText = (t: TFunction, group: 'error' | 'pause' | 'problem' | 'surface', code: string) =>
+export const codeText = (t: TFunction, group: 'error' | 'pause' | 'problem' | 'surface' | 'thumbnail', code: string) =>
   t([`${group}.${code}`, `${group}.other`], { code })
+
+/** Qué le pasa a un fondo: `código` o `código:campo` (docs/wallpaper-format.md). */
+export const issueText = (t: TFunction, issue: string) => {
+  const [code, field = ''] = issue.split(':')
+  return t([`issue.${code}`, 'issue.other'], { code: issue, field })
+}
 
 /** El título de un fondo por su carpeta; si no está en la biblioteca o no tiene título, la carpeta. */
 export const titleOf = (library: LibraryItem[] | undefined, folder: string | null) =>

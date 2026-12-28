@@ -1,10 +1,11 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff */
 import type { Backend } from './backend'
-import type { DaemonState, LibraryItem, Output, Outputs, Status } from './types'
+import { drawThumb } from './demo-thumbs'
+import type { DaemonState, DraggedFiles, Import, LibraryItem, Output, Outputs, Status, Thumbnail } from './types'
 
 const item = (folder: string, title: string | null, kind: string | null, extra: Partial<LibraryItem> = {}): LibraryItem =>
-  ({ folder, title, kind, valid: true, newer_schema: false, ...extra })
+  ({ folder, title, kind, valid: true, newer_schema: false, issues: [], ...extra })
 const output = (name: string, width: number, height: number, extra: Partial<Output> = {}): Output => ({
   name, width, height, description: '', scale_percent: 100, pixel_width: width, pixel_height: height,
   wallpaper: null, problem: null, copy_progress: null, paused: null, ...extra,
@@ -15,8 +16,11 @@ const library = [
   item('atardecer', 'Atardecer pixel art', 'image'), item('bosque', 'Bosque con niebla', 'video'),
   item('orbita', 'Órbita lunar', 'video'), item('mar', 'Mar de invierno', 'image'),
   item('largo', 'Un nombre larguísimo que alguien puso sin pensar en cuánto espacio iba a ocupar en la lista', 'image'),
-  item('roto', null, 'video', { valid: false }), item('nuevo', 'Partículas', 'shader', { valid: false, newer_schema: true }),
+  item('cortado', 'Video cortado', 'video'),
+  item('roto', null, null, { valid: false, issues: ['missing_field:title', 'file_not_found:file'] }),
+  item('fotos-del-viaje', null, null, { valid: false, issues: ['missing_manifest'] }),
 ]
+const SIZES = [[3840, 2160], [2560, 1440], [1920, 1080], [1080, 1920], [3440, 1440], [5120, 2880]]
 const outputs: Output[] = [
   output('DP-1', 2560, 1440, { wallpaper: 'aurora', description: 'Dell U2723QE' }),
   output('HDMI-A-1', 3440, 1440, { wallpaper: 'lluvia', paused: 'fullscreen' }),
@@ -25,7 +29,7 @@ const outputs: Output[] = [
 
 export function demo(): Backend {
   const scene = new URLSearchParams(location.search).get('demo') ?? 'on'
-  const items = scene === 'empty' || scene === 'nofolder' ? []
+  let items = scene === 'empty' || scene === 'nofolder' ? []
     : scene === 'many' ? Array.from({ length: 60 }, (_, i) => ({ ...library[i % 7], folder: `f${i}` })) : library
   const screens = scene === 'nosurface' ? []
     : scene === 'problem' ? [{ ...outputs[0], problem: 'video_no_frames' }, { ...outputs[1], paused: null, copy_progress: 40 }] : outputs
@@ -40,17 +44,65 @@ export function demo(): Backend {
     'library.rescan': {},
     'outputs.list': { items: screens, surface, surface_available: scene !== 'nosurface' } satisfies Outputs,
   }
-  let state: DaemonState = scene === 'off' || scene === 'connecting' ? { state: scene }
+  let state: DaemonState = scene === 'off' || scene === 'connecting' ? { state: scene } : scene === 'dropoff' ? { state: 'off' }
     : scene === 'incompatible' ? { state: scene, version: '2.0.0' } : { state: 'on', version: '0.1.0' }
   const listeners = new Set<(s: DaemonState) => void>()
+  const onEvent = new Set<(name: string, data: unknown) => void>()
+  const send = (name: string, data: unknown) => onEvent.forEach(f => f(name, data))
+  let jobs = 0
+  let example = 0
   let maximized = false
   const onMax = new Set<(m: boolean) => void>()
   const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
   return {
     state: async () => state,
     onState: fn => { listeners.add(fn); return () => listeners.delete(fn) },
-    onEvent: () => () => {},
-    call: async <T,>(method: string) => {
+    onEvent: fn => {
+      onEvent.add(fn)
+      clearTimeout(example)
+      if (scene === 'import') example = window.setTimeout(() => {
+        const one = (i: Partial<Import>) => send('import_changed', { job: ++jobs, title: 'Calle de neón', state: 'copying', percent: 0, folder: null, problem: null, ...i })
+        one({ percent: 42 }); one({ state: 'waiting', title: 'Dunas al mediodía' }); one({ state: 'done', title: 'Bosque con niebla', folder: 'bosque' })
+        one({ state: 'failed', title: 'descarga a medias', problem: 'file_damaged' })
+      }, 50)
+      return () => onEvent.delete(fn)
+    },
+    pickFiles: async () => ['/home/ana/Descargas/Calle de neón.mp4', '/home/ana/Descargas/animado.gif'],
+    onFiles: fn => {
+      const show = (state: DraggedFiles['state']) => () => fn({ state, paths: [] })
+      if (scene === 'drop' || scene === 'dropoff') show('over')()
+      return () => {}
+    },
+    call: async <T,>(method: string, params?: unknown) => {
+      const { folder = '', path = '' } = (params ?? {}) as { folder?: string; path?: string }
+      if (method === 'library.thumbnail') {
+        await wait(60)
+        const n = items.findIndex(i => i.folder === folder)
+        if (folder === 'cortado') return { state: 'failed', jpeg: null, width: null, height: null, problem: 'file_damaged' } satisfies Thumbnail as T
+        const [width, height] = SIZES[n % SIZES.length]
+        return { state: 'ready', jpeg: drawThumb(n, width, height), width, height, problem: null } satisfies Thumbnail as T
+      }
+      if (method === 'library.remove') {
+        await wait(500)
+        if (new URLSearchParams(location.search).has('fail')) throw 'remove_failed'
+        items = items.filter(i => i.folder !== folder)
+        data['library.list'] = { items }
+        send('library_changed', {})
+        return {} as T
+      }
+      if (method === 'library.import') {
+        const title = path.split('/').pop()!.replace(/\.\w+$/, '')
+        if (path.endsWith('.gif')) throw 'import_unsupported'
+        const job: Import = { job: ++jobs, title, state: 'waiting', percent: 0, folder: null, problem: null }
+        void (async () => {
+          for (let percent = 0; percent < 100; percent += 20) { await wait(300); send('import_changed', { ...job, state: 'copying', percent }) }
+          items = [...items, item(`nuevo-${job.job}`, title, 'video')]
+          data['library.list'] = { items }
+          send('library_changed', {})
+          send('import_changed', { ...job, state: 'done', percent: 100, folder: `nuevo-${job.job}` })
+        })()
+        return job as T
+      }
       if (method === 'library.rescan') await wait(400)
       if (method === 'library.rescan' && scene === 'nofolder') throw 'wallpapers_dir_missing'
       return data[method] as T
