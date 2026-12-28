@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Backend } from './backend'
 import { useImports, type Imports } from './imports'
 import { Thumbnails } from './thumbnails'
-import type { DaemonState, LibraryItem, Outputs, Status } from './types'
+import type { DaemonState, LibraryItem, Outputs, Playlist, Status } from './types'
 
 /** Lo que tarda el escritorio en decidir la pausa después de mover una ventana. */
 const LOOK_MS = 800
@@ -16,12 +16,15 @@ export type Store = {
   status: Loaded<Status>
   library: Loaded<LibraryItem[]>
   outputs: Loaded<Outputs>
+  playlists: Loaded<Playlist[]>
   thumbnails: Thumbnails
   imports: Imports
   /** Vuelve a pedir todo. */
   reload: () => void
   /** Vuelve a pedir solo los monitores. */
   reloadOutputs: () => void
+  /** Vuelve a pedir las listas y dónde se usan. */
+  reloadPlaylists: () => Promise<void>
 }
 
 export const StoreContext = createContext<Store | null>(null)
@@ -55,6 +58,7 @@ export function useDaemon(backend: Backend): Store {
   const [status, loadStatus] = useData<Status>(backend, 'status', v => v)
   const [library, loadLibrary] = useData<LibraryItem[]>(backend, 'library.list', (v: { items: LibraryItem[] }) => v.items)
   const [outputs, loadOutputs] = useData<Outputs>(backend, 'outputs.list', v => v)
+  const [playlists, loadPlaylists] = useData<Playlist[]>(backend, 'playlists.list', (v: { items: Playlist[] }) => v.items)
 
   const thumbnails = useMemo(() => new Thumbnails(backend), [backend])
   const imports = useImports(backend, daemon)
@@ -68,8 +72,9 @@ export function useDaemon(backend: Backend): Store {
   }, [backend])
 
   const reload = useCallback(() => {
-    void loadStatus(); void loadLibrary(); void loadOutputs()
-  }, [loadStatus, loadLibrary, loadOutputs])
+    void loadStatus(); void loadLibrary(); void loadOutputs(); void loadPlaylists()
+  }, [loadStatus, loadLibrary, loadOutputs, loadPlaylists])
+  const reloadPlaylists = useCallback(async () => { await Promise.all([loadPlaylists(), loadOutputs()]) }, [loadPlaylists, loadOutputs])
 
   const on = daemon.state === 'on'
   useEffect(() => { if (on) { reload(); thumbnails.refresh() } }, [on, reload, thumbnails])
@@ -79,14 +84,15 @@ export function useDaemon(backend: Backend): Store {
     if (name === 'thumbnail_ready') thumbnails.ready((data as { folder: string }).folder)
     if (name === 'outputs_changed') { void loadOutputs(); void loadStatus() }
     if (name === 'settings_changed') void loadStatus()
-  }), [backend, loadLibrary, loadOutputs, loadStatus, thumbnails])
+    if (name === 'playlists_changed') void reloadPlaylists()
+  }), [backend, loadLibrary, loadOutputs, loadStatus, reloadPlaylists, thumbnails])
 
   // En KDE la pausa por una ventana encima la decide el escritorio, sin avisar: se mira al volver
   // a esta ventana y cuando cambia de tamaño (maximizada, también tapa el fondo).
   useEffect(() => {
     if (!on) return
     let timer = 0
-    const look = () => { clearTimeout(timer); timer = window.setTimeout(() => void loadOutputs(), LOOK_MS) }
+    const look = () => { clearTimeout(timer); timer = window.setTimeout(() => void reloadPlaylists(), LOOK_MS) }
     window.addEventListener('focus', look)
     window.addEventListener('resize', look)
     return () => {
@@ -94,7 +100,7 @@ export function useDaemon(backend: Backend): Store {
       window.removeEventListener('focus', look)
       window.removeEventListener('resize', look)
     }
-  }, [on, loadOutputs])
+  }, [on, reloadPlaylists])
 
   // Al volver a la ventana se intenta en el momento, sin esperar el turno del puente.
   useEffect(() => {
@@ -104,5 +110,5 @@ export function useDaemon(backend: Backend): Store {
     return () => window.removeEventListener('focus', retry)
   }, [backend, daemon.state])
 
-  return { backend, daemon, status, library, outputs, thumbnails, imports, reload, reloadOutputs: loadOutputs }
+  return { backend, daemon, status, library, outputs, playlists, thumbnails, imports, reload, reloadOutputs: loadOutputs, reloadPlaylists }
 }

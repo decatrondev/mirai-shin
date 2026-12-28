@@ -37,7 +37,8 @@ function Loaded() {
 
 function Monitor({ output: o, number }: { output: Output; number: number }) {
   const { t } = useTranslation()
-  const { library } = useStore()
+  const { library, playlists } = useStore()
+  const list = playlists.data?.find(l => l.id === o.playlist)
   const title = titleOf(library.data, o.wallpaper)
   const note = o.copy_progress != null ? t('monitors.copying', { percent: o.copy_progress })
     : o.problem ? t('monitors.problem')
@@ -49,6 +50,7 @@ function Monitor({ output: o, number }: { output: Output; number: number }) {
       {/* Windows los llama «\\.\DISPLAY1». */}
       <span>{o.description || o.name.replace('\\\\.\\', '')}</span>
       <span>{t('monitors.size', { width: o.pixel_width || o.width, height: o.pixel_height || o.height, scale: o.scale_percent })}</span>
+      {list && <span>{t('lists.inMonitor', { name: list.name })}</span>}
       {/* El renglón está siempre: así los monitores quedan parados a la misma altura. */}
       <span className={o.problem ? 'is-bad' : 'is-warn'}>{note ?? '\u00a0'}</span>
     </li>

@@ -9,7 +9,7 @@ import { PauseFields, PlaybackFields, usePlayback } from './Fields'
 import type { Selection } from './selection'
 
 /** Lo más ancho que entra en la ventana angosta, y lo más alto sin comerse el panel. En `rem`. */
-const PREVIEW: [number, number] = [16.8, 12.6]
+export const PREVIEW: [number, number] = [16.8, 12.6]
 
 /** El fondo elegido: cómo queda en el monitor, sus datos y sus controles. «Aplicar» queda fijo al pie. */
 export function Panel({ selection, onAim }: { selection: Selection; onAim: (output: string) => void }) {
@@ -56,16 +56,21 @@ function Preview({ selection: { item, output }, brightness, ref }: { selection: 
 /** Si ese fondo ya está en ese monitor y algo pasa con él, se dice aquí. */
 function State({ selection: { item, output } }: { selection: Selection }) {
   const { t } = useTranslation()
-  if (!output || output.wallpaper !== item.folder) return null
+  const { playlists } = useStore()
+  const list = playlists.data?.find(l => l.id === output?.playlist)
+  if (!output) return null
+  // Aplicar otro corta la lista: se dice antes.
+  const listed = list && <p className="panel-state" data-calm>{t('lists.willStop', { name: list.name })}</p>
+  if (output.wallpaper !== item.folder) return listed
   if (output.copy_progress != null) return <p className="panel-state" role="status">{t('panel.copying')}</p>
   if (output.problem) return <p className="panel-state" data-bad role="status">{codeText(t, 'problem', output.problem)}</p>
   if (output.paused) return <p className="panel-state" role="status">{t('monitors.paused', { reason: codeText(t, 'pause', output.paused) })}</p>
-  return null
+  return listed
 }
 
 function Facts({ selection: { item } }: { selection: Selection }) {
   const { t, i18n } = useTranslation()
-  const { thumbnails, outputs } = useStore()
+  const { thumbnails, outputs, playlists } = useStore()
   const thumb = useThumbnailOf(thumbnails, item.folder)
   const screens = (outputs.data?.items ?? []).flatMap((o, n) => o.wallpaper === item.folder ? [n + 1] : [])
   // Mientras se lee el archivo no se dice «no se sabe».
@@ -76,6 +81,8 @@ function Facts({ selection: { item } }: { selection: Selection }) {
     [t('panel.weight'), thumb?.bytes != null ? weight(thumb.bytes, i18n.language) : unknown],
     [t('panel.usedIn'), screens.length ? t('panel.usedScreens', { count: screens.length, screens: screens.join(', ') }) : t('panel.usedNone')],
   ]
+  const lists = (playlists.data ?? []).filter(l => l.folders.includes(item.folder)).map(l => l.name)
+  if (lists.length) rows.push([t('lists.title'), lists.join(', ')])
   return <dl className="panel-facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
 }
 

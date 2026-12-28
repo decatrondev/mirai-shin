@@ -1,8 +1,8 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists */
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
-import type { DaemonState, DraggedFiles, Import, LibraryItem, Output, Outputs, Pauses, Playback, Status, Thumbnail } from './types'
+import type { DaemonState, DraggedFiles, Import, LibraryItem, Output, Outputs, Pauses, Playback, Playlist, Status, Thumbnail } from './types'
 
 const item = (folder: string, title: string | null, kind: string | null, extra: Partial<LibraryItem> = {}): LibraryItem =>
   ({ folder, title, kind, valid: true, newer_schema: false, issues: [], ...extra })
@@ -38,6 +38,13 @@ export function demo(): Backend {
     : scene === 'problem' ? [{ ...outputs[0], problem: 'video_no_frames' }, { ...outputs[1], paused: null, copy_progress: 40 }] : outputs
   const surface = scene === 'nosurface' ? 'no_layer_shell' : 'plasma'
   let all: string | null = null
+  const soon = (min: number) => new Date(Date.now() + min * 60_000).toISOString()
+  let lists: Playlist[] = scene === 'nolists' || scene === 'empty' ? [] : [
+    { id: 1, name: 'Noche', every_secs: 1800, shuffle: false, folders: ['aurora', 'lluvia', 'bosque', 'orbita', 'mar', 'largo'], uses: scene === 'lists' ? [{ output: 'DP-1', next_at: soon(12), waiting: false }] : [] },
+    { id: 2, name: 'Trabajo', every_secs: 86400, shuffle: true, folders: ['mar', 'atardecer', 'roto', 'ya-no-esta'], uses: [] },
+    { id: 3, name: 'Fines de semana en la montaña', every_secs: 5400, shuffle: false, folders: [], uses: [] },
+  ]
+  if (scene === 'lists') screens = screens.map((o, i) => i === 0 ? { ...o, playlist: 1 } : o)
   let playback: Playback = { speed: 1, brightness: 0, supported: scene !== 'nosurface' }
   let pause: Pauses = { on_fullscreen: true, on_maximized: true, on_battery: true, on_lock: true, on_screen_off: true }
   const data: Record<string, unknown> = {
@@ -49,6 +56,7 @@ export function demo(): Backend {
     } satisfies Status,
     'library.list': { items },
     'library.rescan': {},
+    'playlists.list': { items: lists },
     'outputs.list': { items: screens, surface, surface_available: scene !== 'nosurface' } satisfies Outputs,
   }
   let state: DaemonState = scene === 'off' || scene === 'connecting' ? { state: scene } : scene === 'dropoff' ? { state: 'off' }
@@ -82,6 +90,31 @@ export function demo(): Backend {
     },
     call: async <T,>(method: string, params?: unknown) => {
       const { folder = '', path = '' } = (params ?? {}) as { folder?: string; path?: string }
+      if (scene === 'old' && method.startsWith('playlists.')) throw 'unknown_method'
+      if (method.startsWith('playlists.') && method !== 'playlists.list') {
+        await wait(80)
+        if (new URLSearchParams(location.search).has('fail')) throw 'playlist_not_found'
+        const p = params as { id: number; output?: string | null; folders?: string[] } & Partial<Playlist>
+        const list = lists.find(l => l.id === p.id)
+        const stop = (output: string | null | undefined) => { lists = lists.map(l => ({ ...l, uses: l.uses.filter(u => output ? u.output !== output : output === undefined && l.id !== p.id) })) }
+        let made: Playlist | undefined
+        if (method === 'playlists.create') lists = [...lists, made = { id: Date.now(), name: p.name ?? '', every_secs: 1800, shuffle: false, folders: p.folders ?? [], uses: [] }]
+        if (method === 'playlists.update') lists = lists.map(l => l.id === p.id ? { ...l, ...p } as Playlist : l)
+        if (method === 'playlists.add') lists = lists.map(l => l.id === p.id ? { ...l, folders: [...l.folders, folder] } : l)
+        if (method === 'playlists.delete') lists = lists.filter(l => l.id !== p.id)
+        if (method === 'playlists.stop') stop(p.output ?? undefined)
+        if (method === 'playlists.play' && list) {
+          stop(p.output ?? null)
+          lists = lists.map(l => l.id === p.id ? { ...l, uses: [...l.uses, { output: p.output ?? null, next_at: soon(l.every_secs / 60), waiting: false }] } : l)
+          screens = screens.map(o => !p.output || o.name === p.output ? { ...o, wallpaper: list.folders[0], paused: null } : o)
+        }
+        const everywhere = lists.find(l => l.uses.some(u => u.output === null))
+        screens = screens.map(o => ({ ...o, playlist: (lists.find(l => l.uses.some(u => u.output === o.name)) ?? everywhere)?.id ?? null }))
+        data['playlists.list'] = { items: lists }
+        data['outputs.list'] = { items: screens, surface, surface_available: scene !== 'nosurface', all, all_playlist: everywhere?.id ?? null }
+        send('playlists_changed', {})
+        return made as T
+      }
       if (method === 'library.thumbnail') {
         await wait(60)
         const n = items.findIndex(i => i.folder === folder)

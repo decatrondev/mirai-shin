@@ -470,6 +470,13 @@ impl Library {
         Ok(gone > 0)
     }
 
+    /// Deja de usar una lista en todos lados; queda el fondo que se ve.
+    pub fn stop_using(&mut self, id: i64) -> Result<(), StoreError> {
+        self.conn
+            .execute("DELETE FROM playlist_outputs WHERE playlist_id = ?1", [id])?;
+        Ok(())
+    }
+
     /// Saca un fondo de todas las listas (se quitó de la biblioteca).
     pub fn forget_in_playlists(&mut self, folder: &str) -> Result<bool, StoreError> {
         let gone = self
@@ -1048,6 +1055,12 @@ mod tests {
         lib.play("DP-2", other, "x", "fill", &[], at(6)).unwrap();
         lib.unassign("DP-2", at(6)).unwrap();
         assert_eq!(lib.playlist_uses().unwrap().len(), 1);
+
+        // Dejar una no toca a la otra.
+        lib.play("DP-1", other, "x", "fill", &[], at(6)).unwrap();
+        lib.stop_using(other).unwrap();
+        let uses = lib.playlist_uses().unwrap();
+        assert_eq!((uses.len(), uses[0].playlist), (1, id));
 
         // Un fondo que ya no existe sale de las listas, y borrar una deja el fondo puesto.
         assert!(lib.forget_in_playlists("mar").unwrap());

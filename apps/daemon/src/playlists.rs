@@ -253,10 +253,15 @@ impl Playlists {
         Ok(())
     }
 
-    pub fn stop(&self, output: &str) -> Result<(), RpcError> {
-        self.lock()
-            .stop_playlist(output, Utc::now())
-            .map_err(internal)?;
+    /// En un monitor o en todos; con `only` y todos, solo donde se use esa lista.
+    pub fn stop(&self, output: &str, only: Option<i64>) -> Result<(), RpcError> {
+        let mut lib = self.lock();
+        match only {
+            Some(id) if output == ALL_OUTPUTS => lib.stop_using(id),
+            _ => lib.stop_playlist(output, Utc::now()),
+        }
+        .map_err(internal)?;
+        drop(lib);
         self.changed();
         Ok(())
     }
