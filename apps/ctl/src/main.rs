@@ -437,6 +437,7 @@ fn print_surface(lang: Language, surface: &str, available: bool) {
     }
     let key = match surface {
         "kde_plugin_needs_restart" => "surface_kde_restart",
+        "desktop_waiting" => "surface_waiting",
         "kde_plasma_unavailable" => "surface_kde_unavailable",
         "kde_plugin_install_failed" => "surface_kde_install_failed",
         "no_wayland" => "surface_no_wayland",

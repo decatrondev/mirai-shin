@@ -39,6 +39,7 @@ async fn start() -> Daemon {
         endpoint: ep.clone(),
         init_logging: false,
         console_logs: false,
+        desktop_patience: Duration::ZERO,
         surface: Some(Box::new(|_| Err("test_no_surface".into()))),
         video_env: Some(miraishin_daemon::VideoEnv {
             no_real_gpu: false,

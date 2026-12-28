@@ -288,6 +288,7 @@
     "title": "Wallpapers cannot be seen on this desktop yet",
     "saved": "What you choose is saved, and shows as soon as it can.",
     "kde_plugin_needs_restart": "One step left on KDE Plasma: log out and back in. The wallpaper add-on was installed, and Plasma sees it after restarting. This is not an error.",
+    "desktop_waiting": "Your desktop is still opening. Your wallpapers will show up on their own in a moment.",
     "kde_plasma_unavailable": "Could not talk to KDE Plasma. If your desktop is working, log out and back in.",
     "kde_plugin_install_failed": "The KDE Plasma wallpaper add-on could not be installed. Check that the folder ~/.local/share/plasma/wallpapers is writable.",
     "no_wayland": "Your session does not use Wayland, and wallpapers on X11 come in an upcoming version. This is not an error. If your login screen offers a “Wayland” session, choose it.",
@@ -350,7 +351,7 @@
     "unknown": "unknown",
     "folder": "Wallpapers folder",
     "wallpapers": "Wallpapers",
-    "wallpapersValue": "{{valid}} ready, {{invalid}} with problems",
+    "wallpapersValue": "Ready: {{valid}}. With problems: {{invalid}}.",
     "power": "Power",
     "power_ac": "plugged in",
     "power_battery": "on battery"

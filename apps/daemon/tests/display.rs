@@ -134,7 +134,10 @@ fn out(name: &str, w: u32, h: u32, scale: u32) -> OutputInfo {
 fn factory(screen: Shared) -> SurfaceFactory {
     Box::new(move |sink| {
         screen.lock().unwrap().sink = Some(sink);
-        Ok((Box::new(FakeSurface(screen)) as Box<dyn Surface>, "fake"))
+        Ok((
+            Box::new(FakeSurface(screen.clone())) as Box<dyn Surface>,
+            "fake",
+        ))
     })
 }
 
@@ -252,6 +255,7 @@ fn start_full(
         endpoint: ep.clone(),
         init_logging: false,
         console_logs: false,
+        desktop_patience: Duration::ZERO,
         surface: Some(factory(screen.clone())),
         video_env: Some(env),
         power: Some(power),
@@ -493,6 +497,7 @@ async fn sin_superficie_se_guarda_igual() {
         endpoint: ep.clone(),
         init_logging: false,
         console_logs: false,
+        desktop_patience: Duration::ZERO,
         surface: Some(Box::new(|_| Err("kde_plugin_needs_restart".into()))),
         video_env: Some(test_video_env()),
         power: Some(miraishin_daemon::power::none()),
@@ -1897,4 +1902,65 @@ async fn copia_de_ahorro_en_vivo() {
         .unwrap();
     wait_for(|| ends("v.mp4")).await;
     stop(c, task).await;
+}
+
+#[tokio::test]
+async fn contesta_mientras_espera_al_escritorio() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    image_wallpaper(&paths.default_wallpapers_dir(), "rojo", RED);
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 40, 40, 120)],
+        knows_playback: true,
+        ..Screen::default()
+    }));
+    let ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut real = factory(screen.clone());
+    let opened = ready.clone();
+    let config = RunConfig {
+        paths: paths.clone(),
+        endpoint: ep.clone(),
+        init_logging: false,
+        console_logs: false,
+        desktop_patience: Duration::from_secs(60),
+        surface: Some(Box::new(move |sink| {
+            if opened.load(std::sync::atomic::Ordering::SeqCst) {
+                real(sink)
+            } else {
+                Err("kde_plasma_unavailable".into())
+            }
+        })),
+        video_env: Some(test_video_env()),
+        power: Some(miraishin_daemon::power::none()),
+        session: Some(miraishin_daemon::session::none()),
+        program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
+        autostart: miraishin_daemon::autostart::Place::Nowhere,
+    };
+    let task = tokio::spawn(async move { run(config).await.unwrap() });
+    let mut c = connect(&ep).await;
+    let status = c.call(methods::STATUS, Value::Null).await.unwrap();
+    assert_eq!(status["surface"], json!("desktop_waiting"));
+    // Lo elegido mientras tanto se guarda, y se pone cuando el escritorio está.
+    c.call(methods::WALLPAPER_SET, json!({"folder": "rojo"}))
+        .await
+        .unwrap();
+    assert_eq!(color(&screen, "DP-1"), None);
+    ready.store(true, std::sync::atomic::Ordering::SeqCst);
+    wait_for_long(|| color(&screen, "DP-1") == Some(RED)).await;
+    let status = c.call(methods::STATUS, Value::Null).await.unwrap();
+    assert_eq!(status["surface"], json!("fake"));
+    assert_eq!(status["surface_available"], json!(true));
+    assert_eq!(status["playback"]["supported"], json!(true));
+    stop(c, task).await;
+}
+
+async fn wait_for_long(mut f: impl FnMut() -> bool) {
+    for _ in 0..500 {
+        if f() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("no pasó a tiempo");
 }

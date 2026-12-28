@@ -28,6 +28,7 @@ async fn start(root: &Path, autostart: Place) -> (Client, tokio::task::JoinHandl
         endpoint: ep.clone(),
         init_logging: false,
         console_logs: false,
+        desktop_patience: Duration::ZERO,
         surface: Some(Box::new(|_| Err("test_no_surface".into()))),
         video_env: Some(VideoEnv {
             no_real_gpu: false,

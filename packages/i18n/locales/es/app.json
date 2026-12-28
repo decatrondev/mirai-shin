@@ -288,6 +288,7 @@
     "title": "Los fondos todavía no se ven en este escritorio",
     "saved": "Lo que elijas queda guardado y se ve en cuanto se pueda.",
     "kde_plugin_needs_restart": "Falta un paso en KDE Plasma: cierra tu sesión y vuelve a entrar. Se instaló el complemento de fondos y Plasma lo ve después de reiniciarse. No es un error.",
+    "desktop_waiting": "Tu escritorio todavía se está abriendo. Los fondos aparecen solos en un momento.",
     "kde_plasma_unavailable": "No se pudo hablar con KDE Plasma. Si tu escritorio está funcionando, cierra tu sesión y vuelve a entrar.",
     "kde_plugin_install_failed": "No se pudo instalar el complemento de fondos de KDE Plasma. Revisa que la carpeta ~/.local/share/plasma/wallpapers se pueda escribir.",
     "no_wayland": "Tu sesión no usa Wayland, y en X11 los fondos llegan en una próxima versión. No es un error. Si tu pantalla de inicio de sesión ofrece una sesión «Wayland», elígela.",
@@ -350,7 +351,7 @@
     "unknown": "no se sabe",
     "folder": "Carpeta de fondos",
     "wallpapers": "Fondos",
-    "wallpapersValue": "{{valid}} listos, {{invalid}} con problemas",
+    "wallpapersValue": "Listos: {{valid}}. Con problemas: {{invalid}}.",
     "power": "Energía",
     "power_ac": "con cargador",
     "power_battery": "con batería"
