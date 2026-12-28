@@ -163,7 +163,7 @@
     "pickTitle": "Wallpapers in “{{name}}”",
     "chosen_one": "{{count}} chosen",
     "chosen_other": "{{count}} chosen",
-    "gridOrdered": "They change in this order. Drag a thumbnail to move it.",
+    "gridOrdered": "They change in this order. To move one, drag it or use its arrows.",
     "gridShuffle": "They come up at random, so the order here does not matter.",
     "before": "Move “{{title}}” one place earlier",
     "after": "Move “{{title}}” one place later",

@@ -163,7 +163,7 @@
     "pickTitle": "Fondos de «{{name}}»",
     "chosen_one": "{{count}} elegido",
     "chosen_other": "{{count}} elegidos",
-    "gridOrdered": "Cambian en este orden. Arrastra una miniatura para moverla.",
+    "gridOrdered": "Cambian en este orden. Para mover una, arrástrala o usa sus flechas.",
     "gridShuffle": "Salen al azar, así que aquí el orden no importa.",
     "before": "Mover «{{title}}» un lugar antes",
     "after": "Mover «{{title}}» un lugar después",
