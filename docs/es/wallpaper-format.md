@@ -1,6 +1,6 @@
 # Formato de fondo (v1)
 
-> En desarrollo: la app todavía no dibuja fondos. Este formato es el que hoy lee la biblioteca.
+> Al [importar un archivo](app.md#importar-un-archivo) la app arma esta carpeta sola. Esto sirve para hacerla a mano.
 
 Un fondo es una **carpeta** dentro de la carpeta de fondos, con un `manifest.json` y sus archivos.
 
