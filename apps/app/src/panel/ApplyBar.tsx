@@ -51,8 +51,8 @@ export function ApplyBar({ selection: { item, output, all, number }, onAim, prev
     } catch (e) {
       setFailed({ key, code: String(e) })
     }
-    // Sin escritorio donde mostrarlo no hay aviso: se pide.
-    reloadOutputs()
+    // Sin escritorio donde mostrarlo no hay aviso: se pide. El botón espera a saber cómo quedó.
+    await reloadOutputs()
     setBusy(false)
   }
 
