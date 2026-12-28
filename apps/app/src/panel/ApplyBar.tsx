@@ -1,10 +1,11 @@
-import { useRef, useState, type RefObject } from 'react'
+import { useId, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
 import { codeText, titleOf } from '../text'
 import { useThumbnailOf } from '../thumbnails'
 import type { Output } from '../types'
 import type { Selection } from './selection'
+import { AddToList } from '../lists/AddToList'
 
 /** Alto en `rem` del monitor más alto; los demás salen a escala. */
 const TALL = 3.4
@@ -18,14 +19,16 @@ export function ApplyBar({ selection: { item, output, number }, onAim, preview }
   const [busy, setBusy] = useState(false)
   // El error es de ese fondo en ese monitor: al elegir otro, no se muestra.
   const [failed, setFailed] = useState<{ key: string; code: string }>()
+  const [adding, setAdding] = useState(false)
   const row = useRef<HTMLDivElement>(null)
   const screens = outputs.data?.items ?? []
-  const tallest = Math.max(...screens.map(o => o.height), 1)
   const key = `${item.folder}\n${output?.name ?? ''}`
 
   const here = output ? output.wallpaper === item.folder : outputs.data?.all === item.folder
   const copying = here && output?.copy_progress != null
-  const done = here && !output?.problem
+  // Si lo puso una lista, aplicarlo lo deja fijo.
+  const listed = (output ? output.playlist : outputs.data?.all_playlist) != null
+  const done = here && !output?.problem && !listed
   const idle = !busy && !done && outputs.data !== undefined
   const text = busy ? t('panel.applying')
     : copying ? t('monitors.copying', { percent: output.copy_progress })
@@ -55,22 +58,50 @@ export function ApplyBar({ selection: { item, output, number }, onAim, preview }
         {output && <span>{t('monitors.number', { number })}{output.description && `, ${output.description}`}</span>}
       </div>
       {screens.length > 0
-        ? (
-          <div className="apply-screens" role="radiogroup" aria-labelledby="apply-in" ref={row}>
-            {screens.map((o, i) => (
-              <Mini key={o.name} output={o} number={i + 1} height={TALL * o.height / tallest} checked={o.name === output?.name} onAim={() => onAim(o.name)} />
-            ))}
-          </div>
-        )
+        ? <Screens labelledBy="apply-in" aimed={output?.name} onAim={name => name && onAim(name)} ref={row} />
         : outputs.data && <p className="muted">{t('panel.noScreens')}</p>}
       {failed?.key === key && <p className="is-bad" role="alert">{codeText(t, 'error', failed.code)}</p>}
       {/* `aria-disabled` y no `disabled`: así el foco no se pierde al aplicar. */}
       <button type="button" className="ms-action" aria-disabled={!idle} onClick={() => void apply()}><span role="status">{text}</span></button>
+      <button type="button" className="ms-ghost" onClick={() => setAdding(true)}>{t('lists.addTo')}</button>
+      {adding && <AddToList item={item} onClose={() => setAdding(false)} />}
     </div>
   )
 }
 
-function Mini({ output: o, number, height, checked, onAim }: { output: Output; number: number; height: number; checked: boolean; onAim: () => void }) {
+type ScreensProps = {
+  labelledBy: string
+  /** El monitor elegido; `null` = todos. */
+  aimed: string | null | undefined
+  onAim: (output: string | null) => void
+  /** Se puede elegir «todos». */
+  all?: boolean
+  ref?: RefObject<HTMLDivElement | null>
+}
+
+/** Los monitores, dibujados a escala, para elegir uno. */
+export function Screens({ labelledBy, aimed, onAim, all, ref }: ScreensProps) {
+  const { t } = useTranslation()
+  const { outputs } = useStore()
+  const name = useId()
+  const screens = outputs.data?.items ?? []
+  const tallest = Math.max(...screens.map(o => o.height), 1)
+  return (
+    <div className="apply-screens" role="radiogroup" aria-labelledby={labelledBy} ref={ref}>
+      {all && (
+        <label>
+          <input type="radio" name={name} checked={aimed === null} onChange={() => onAim(null)} />
+          <span className="mini-all">{t('lists.all')}</span>
+        </label>
+      )}
+      {screens.map((o, i) => (
+        <Mini key={o.name} name={name} output={o} number={i + 1} height={TALL * o.height / tallest} checked={o.name === aimed} onAim={() => onAim(o.name)} />
+      ))}
+    </div>
+  )
+}
+
+function Mini({ name, output: o, number, height, checked, onAim }: { name: string; output: Output; number: number; height: number; checked: boolean; onAim: () => void }) {
   const { t } = useTranslation()
   const { library, thumbnails } = useStore()
   const usable = library.data?.some(i => i.valid && i.folder === o.wallpaper)
@@ -79,7 +110,7 @@ function Mini({ output: o, number, height, checked, onAim }: { output: Output; n
   const label = `${t('monitors.number', { number })}: ${title}${o.paused ? `. ${t('monitors.paused', { reason: codeText(t, 'pause', o.paused) })}` : ''}`
   return (
     <label title={label}>
-      <input type="radio" name="apply-in" checked={checked} onChange={onAim} aria-label={label} />
+      <input type="radio" name={name} checked={checked} onChange={onAim} aria-label={label} />
       <span className="mini" data-paused={o.paused ? true : undefined} style={{ width: `${height * o.width / o.height}rem`, height: `${height}rem` }}>
         {thumb?.jpeg && <img src={`data:image/jpeg;base64,${thumb.jpeg}`} alt="" draggable={false} />}
         <b>{number}</b>

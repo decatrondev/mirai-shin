@@ -3,14 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { Notice } from '@mirai-shin/ui'
 import { DaemonGate, LoadError, SurfaceNote } from '../DaemonGate'
 import { useStore } from '../store'
-import { codeText, issueText } from '../text'
+import { codeText, issueText, plain } from '../text'
 import { useThumbnail } from '../thumbnails'
 import type { Selection } from '../panel/selection'
 import type { Import, LibraryItem } from '../types'
 import { RemoveDialog } from './RemoveDialog'
-
-/** Sin tildes ni mayúsculas: «orbita» encuentra «Órbita». */
-const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 const FILTERS = ['all', 'video', 'image'] as const
 type Filter = typeof FILTERS[number]
@@ -29,7 +26,7 @@ export function Library(props: Props) {
 
 function Loaded({ search, onClear, selection, onPick }: Props) {
   const { t } = useTranslation()
-  const { backend, status, library, outputs, imports, reload } = useStore()
+  const { backend, status, library, outputs, playlists, imports, reload } = useStore()
   const [filter, setFilter] = useState<Filter>('all')
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string>()
@@ -79,6 +76,12 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
   const fresh = new Set(imports.list.filter(i => i.state === 'done').map(i => i.folder))
   const screensOf = (i: LibraryItem) => (outputs.data?.items ?? []).flatMap((o, n) => o.wallpaper === i.folder ? [n + 1] : [])
 
+  // Los que se quedarían sin fondo al quitarlo: con una lista, pasan al siguiente.
+  const losing = (i: LibraryItem) => screensOf(i).filter(n => {
+    const list = playlists.data?.find(l => l.id === outputs.data?.items[n - 1].playlist)
+    return !list?.folders.some(f => f !== i.folder && library.data?.some(w => w.valid && w.folder === f))
+  })
+
   // Las miniaturas toman la forma del monitor elegido: se recortan como va a quedar.
   const { width, height } = selection?.output ?? { width: 16, height: 9 }
 
@@ -121,7 +124,7 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
 
       {bad.length > 0 && <Problems items={bad} onRemove={setRemoving} />}
       <div className="tools"><span className="wrap">{t('library.folder', { folder })}</span>{rescanButton}</div>
-      {removing && <RemoveDialog item={removing} screens={screensOf(removing)} onClose={() => setRemoving(undefined)} />}
+      {removing && <RemoveDialog item={removing} screens={losing(removing)} onClose={() => setRemoving(undefined)} />}
     </>
   )
 }

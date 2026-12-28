@@ -81,8 +81,30 @@ export type Output = {
   problem: string | null
   copy_progress: number | null
   paused: string | null
+  /** La lista que cambia su fondo: la suya o la de todos. */
+  playlist?: number | null
 }
 
-export type Outputs = { items: Output[]; surface: string; surface_available: boolean; all?: string | null }
+export type Outputs = { items: Output[]; surface: string; surface_available: boolean; all?: string | null; all_playlist?: number | null }
+
+/** Una lista de fondos que cambian solos. */
+export type Playlist = {
+  id: number
+  name: string
+  every_secs: number
+  shuffle: boolean
+  /** Carpetas, en orden. Alguna puede no estar ya en la biblioteca. */
+  folders: string[]
+  uses: PlaylistUse[]
+}
+
+export type PlaylistUse = {
+  /** `null` = en todos los monitores. */
+  output: string | null
+  /** Cuándo es el próximo cambio; `null` si por ahora no cambia. */
+  next_at: string | null
+  /** Espera porque nadie ve la pantalla. */
+  waiting: boolean
+}
 
 export type Section = 'explore' | 'library' | 'lists' | 'monitors' | 'settings'

@@ -7,7 +7,7 @@ import type { DaemonState, DraggedFiles } from './types'
 export interface Backend {
   state(): Promise<DaemonState>
   onState(fn: (s: DaemonState) => void): () => void
-  /** Avisos del daemon: `library_changed`, `outputs_changed`, `import_changed`, `thumbnail_ready`, `settings_changed`. */
+  /** Avisos del daemon: `library_changed`, `outputs_changed`, `import_changed`, `thumbnail_ready`, `settings_changed`, `playlists_changed`. */
   onEvent(fn: (name: string, data: unknown) => void): () => void
   call<T>(method: string, params?: unknown): Promise<T>
   start(): Promise<void>

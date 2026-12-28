@@ -525,6 +525,9 @@ pub struct PlaylistStopParams {
     /// Sin monitor: en todos.
     #[serde(default)]
     pub output: Option<String>,
+    /// Sin monitor, solo donde se use esta lista.
+    #[serde(default)]
+    pub id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]

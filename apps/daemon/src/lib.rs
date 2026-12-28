@@ -650,7 +650,7 @@ impl Daemon {
 
     async fn stop_playlist(&self, p: PlaylistStopParams) -> Result<Value, RpcError> {
         let output = self.checked_output(p.output).await?;
-        self.playlists.stop(&output)?;
+        self.playlists.stop(&output, p.id)?;
         to_value(self.display.outputs().await)
     }
 

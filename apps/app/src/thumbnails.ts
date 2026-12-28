@@ -62,8 +62,8 @@ export class Thumbnails {
   }
 }
 
-/** La miniatura de un fondo, pedida recién cuando su lugar (`ref`) está por verse. */
-export function useThumbnail<T extends HTMLElement>(thumbnails: Thumbnails, folder: string): [RefObject<T | null>, Thumbnail | undefined] {
+/** La miniatura de un fondo, pedida recién cuando su lugar (`ref`) está por verse (`null` = ninguno). */
+export function useThumbnail<T extends HTMLElement>(thumbnails: Thumbnails, folder: string | null): [RefObject<T | null>, Thumbnail | undefined] {
   const ref = useRef<T>(null)
   const [near, setNear] = useState(false)
   useEffect(() => {
@@ -72,7 +72,7 @@ export function useThumbnail<T extends HTMLElement>(thumbnails: Thumbnails, fold
     watch.observe(ref.current)
     return () => watch.disconnect()
   }, [])
-  return [ref, useThumbnailOf(thumbnails, near ? folder : null) ?? thumbnails.get(folder)]
+  return [ref, useThumbnailOf(thumbnails, near ? folder : null) ?? (folder === null ? undefined : thumbnails.get(folder))]
 }
 
 /** La miniatura de un fondo que está siempre a la vista (`null` = ninguno). */

@@ -14,3 +14,6 @@ export const issueText = (t: TFunction, issue: string) => {
 /** El título de un fondo por su carpeta; si no está en la biblioteca o no tiene título, la carpeta. */
 export const titleOf = (library: LibraryItem[] | undefined, folder: string | null) =>
   library?.find(i => i.folder === folder)?.title || folder
+
+/** Para buscar, sin tildes ni mayúsculas: «orbita» encuentra «Órbita». */
+export const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
