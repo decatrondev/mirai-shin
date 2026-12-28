@@ -246,6 +246,7 @@
     "fitText_fit": "Se ve entero; pueden quedar bordes.",
     "fitText_stretch": "Cubre toda la pantalla sin recortar; puede verse deformado.",
     "fitText_center": "A su tamaño real, en el centro.",
+    "fitCopy": "Este video se reproduce con una copia más liviana, así que aquí se ve a {{size}} como mucho.",
     "fitMixed": "Ahora no es igual en todos. Lo que elijas vale para todos.",
     "fitShared": "Este monitor sigue la lista de todos: el cambio vale para todos los que la siguen.",
     "choose": "Elegir fondo",
