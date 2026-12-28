@@ -31,6 +31,8 @@ A console tool to talk to the daemon, shipped with the app for diagnostics and s
 | `speed <n>` | Video speed on every monitor, from 0.25 to 4 (`1` = normal; `1.5` or `1,5`). Saved in the settings |
 | `brightness <n>` | Video brightness on every monitor, from -100 (black) to 100 (white); `0` = normal. Saved in the settings |
 | `fps <n>` | At most that many frames per second on every monitor, from 1 to 240; `fps off` removes the limit. Saved in the settings |
+| `playlists` | Wallpaper playlists: number, name, how often they change, whether they go in order or shuffled, and which monitors use them. Create and edit them in the [app](app.md#playlists) |
+| `play <number> [--monitor <name>] [--mode <mode>]` | Uses that playlist: the wallpaper changes on its own. Without `--monitor`, on every monitor at once, with the same wallpaper. `play off` stops changing and keeps the current wallpaper |
 | `ping` | Checks that the daemon answers |
 | `shutdown` | Stops the daemon |
 
@@ -50,6 +52,16 @@ A paused video stops decoding: on Sway and Hyprland mpv pauses (if two monitors 
 
 Add `--json` to print the daemon's raw answer. Exit codes: `0` ok, `1` error, `2` the daemon is not running (not a failure). The texts follow the language in the settings or, if it is `system`, `LANG`.
 
+## Playlists
+
+The daemon makes the changes, so they keep going with the app closed. It does not keep checking the clock: it sleeps until the next change.
+
+- The time between changes goes from 1 minute to 30 days. There can be up to 100 playlists, with up to 500 wallpapers each.
+- When shuffled, none repeats until all of them have been shown.
+- If nobody can see the screen (locked session, monitor off or disconnected, computer asleep), it waits. When you are back, if a change was due, it changes only once. A fullscreen app does not hold changes back.
+- Wallpapers that are missing or have problems are skipped.
+- Setting a wallpaper by hand (`set`) or removing it (`clear`) makes that monitor stop following the playlist.
+
 ## Files
 
 | What | Linux | Windows |
@@ -61,7 +73,7 @@ Add `--json` to print the daemon's raw answer. Exit codes: `0` ok, `1` error, `2
 | Logs (one per day, last 7) | `…/logs/` | `…\logs\` |
 | IPC | `$XDG_RUNTIME_DIR/app/net.decatron.MiraiShin/daemon.sock` (only your user) | named pipe `\\.\pipe\net.decatron.MiraiShin-<user>` |
 
-The library also keeps what was chosen for each monitor.
+The library also keeps what was chosen for each monitor and the playlists.
 
 Thumbnails are made when the app asks for them, one at a time and only once. Video thumbnails come from a frame that libmpv extracts, without using the graphics card, in a separate process that ends right away: an odd file cannot close the daemon. If the wallpaper brings its own image (`preview`), that one is used.
 

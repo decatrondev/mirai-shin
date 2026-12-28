@@ -1,15 +1,16 @@
 # Desktop app
 
-> In development: not released yet. For now it manages your library (import, view and remove wallpapers), sets a wallpaper on each monitor and changes the speed, brightness and pauses of the videos. Playlists come in an upcoming version. The rest (frame limit, fit modes, removing the wallpaper of a monitor) is done with [`miraishin-ctl`](daemon.md).
+> In development: not released yet. For now it manages your library (import, view and remove wallpapers), sets a wallpaper on each monitor, builds playlists of wallpapers that change on their own and changes the speed, brightness and pauses of the videos. The rest (frame limit, fit modes, removing the wallpaper of a monitor) is done with [`miraishin-ctl`](daemon.md).
 
 The app is only a window. The wallpaper is set by the [daemon](daemon.md), which keeps working after you close it. The app does not read the database or the files: it asks the daemon for everything.
 
 ## What it has
 
 - **My library:** a thumbnail of each wallpaper, with its type, its size and the monitor it is set on. You can filter by video or images, and by name with the search box at the top. Wallpapers with problems are listed apart, each with its reason. "Read the folder again" looks for new wallpapers.
+- **Playlists:** groups of wallpapers that change on their own every so often ([below](#playlists)).
 - **Monitors:** each monitor to scale, its wallpaper, whether it is paused and why, and what to do if the wallpaper could not be shown.
 - **Settings:** theme (dark, light or same as system), language (Spanish, English or same as system) and the daemon details.
-- **Explore** and **Playlists:** they come in upcoming versions.
+- **Explore:** it comes in an upcoming version.
 
 ## Setting a wallpaper
 
@@ -23,6 +24,21 @@ The wallpaper fills the monitor and what does not fit is cropped. If it could no
 **Speed and brightness** apply to the videos on every monitor; images do not change. "Back to normal" resets both.
 
 **Pause videos** saves power: with an app in full screen, with a maximized window, on battery, while the screen is locked or while the screen is off. Each one is turned on or off separately, and applies to every monitor. If your computer does not report battery use or locking, the panel says so.
+
+## Playlists
+
+1. In "Playlists", choose "New playlist" and give it a name.
+2. With "Add wallpapers", tick the ones you want from your library. You can also do it from "My library", with "Add to a playlist" in the right panel.
+3. Order them by dragging the thumbnails or with the arrows that appear over each one.
+4. In the right panel choose how often it changes (from 1 minute to 30 days) and whether it goes in order or shuffled.
+5. At the bottom of the panel choose a monitor or "All", and "Use".
+
+What you change in a playlist that is in use applies right away. The panel shows the time of the next change. Changes keep going with the window closed; while the screen is locked or off they wait ([details](daemon.md#playlists)).
+
+- With "All", the monitors show the same wallpaper and change together.
+- If you apply a wallpaper by hand on a monitor, that monitor stops following the playlist.
+- Stopping a playlist, or deleting it, does not remove the wallpaper you see nor delete wallpapers from your library.
+- Wallpapers that are gone or have problems are marked and skipped.
 
 ## Importing a file
 
