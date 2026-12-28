@@ -1,15 +1,30 @@
 # App de escritorio
 
-> En desarrollo: todavía no se publica. Por ahora muestra tu biblioteca, tus monitores y el estado del daemon. Elegir fondos, importar archivos y las listas llegan en próximas versiones; mientras tanto se usa [`miraishin-ctl`](daemon.md).
+> En desarrollo: todavía no se publica. Por ahora maneja tu biblioteca (importar, ver y quitar fondos) y muestra tus monitores y el estado del daemon. Elegir el fondo de cada monitor y las listas llegan en próximas versiones; mientras tanto se usa [`miraishin-ctl`](daemon.md).
 
 La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue trabajando cuando la cierras. La app no lee la base ni los archivos: todo se lo pide al daemon.
 
 ## Qué hay
 
-- **Mi biblioteca:** los fondos que hay en tu carpeta, cuáles están en uso y cuáles tienen problemas. El buscador de arriba filtra por nombre. «Volver a leer la carpeta» busca fondos nuevos.
+- **Mi biblioteca:** una miniatura de cada fondo, con su tipo, su tamaño y en qué monitor está puesto. Se filtra por video o imágenes, y el buscador de arriba, por nombre. Los fondos con problemas van aparte, cada uno con su motivo. «Volver a leer la carpeta» busca fondos nuevos.
 - **Monitores:** cada monitor a escala, el fondo que tiene, si está en pausa y por qué, y qué hacer si el fondo no se pudo mostrar.
 - **Ajustes:** tema (oscuro, claro o como el sistema), idioma (español, inglés o como el sistema) y los datos del daemon.
 - **Explorar** y **Listas:** llegan en próximas versiones.
+
+## Importar un archivo
+
+Con «Importar archivo», o arrastrando uno o varios archivos a la ventana. Sirven videos `mp4`, `webm` y `mkv`, e imágenes `png`, `jpg`, `jpeg` y `webp`.
+
+- El archivo **se copia** a tu carpeta de fondos: el original no se toca, y el fondo sigue aunque lo borres.
+- Un archivo dañado no se importa, y se dice por qué. Si a tu equipo le falta con qué leer un video, se importa igual, sin miniatura.
+- La copia la hace el daemon: sigue aunque cierres la ventana.
+- En Linux el selector de archivos es el de tu escritorio, por `xdg-desktop-portal`. Si no aparece, instala el portal de tu escritorio (por ejemplo `xdg-desktop-portal-gtk` en Sway) o arrastra el archivo.
+
+## Quitar un fondo
+
+El botón aparece al pasar por la miniatura, y siempre pregunta antes. Borra la carpeta de ese fondo con todo lo que tiene, y **no se puede deshacer**. Si estaba puesto en un monitor, ese monitor queda sin fondo.
+
+Una carpeta sin `manifest.json` no se puede quitar desde la app: podría tener archivos tuyos y no un fondo.
 
 ## «El servicio de fondos está apagado»
 

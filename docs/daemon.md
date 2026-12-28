@@ -57,10 +57,13 @@ Add `--json` to print the daemon's raw answer. Exit codes: `0` ok, `1` error, `2
 | Settings | `~/.config/net.decatron.MiraiShin/settings.toml` | `%APPDATA%\net.decatron.MiraiShin\settings.toml` |
 | Library | `~/.local/share/net.decatron.MiraiShin/library.db` | `%APPDATA%\net.decatron.MiraiShin\library.db` |
 | Backups before migrating (last 5) | `…/backups/` | `…\backups\` |
+| Thumbnails (can be deleted: they are made again) | `…/thumbnails/` | `…\thumbnails\` |
 | Logs (one per day, last 7) | `…/logs/` | `…\logs\` |
 | IPC | `$XDG_RUNTIME_DIR/app/net.decatron.MiraiShin/daemon.sock` (only your user) | named pipe `\\.\pipe\net.decatron.MiraiShin-<user>` |
 
 The library also keeps what was chosen for each monitor.
+
+Thumbnails are made when the app asks for them, one at a time and only once. Video thumbnails come from a frame that libmpv extracts, without using the graphics card, in a separate process that ends right away: an odd file cannot close the daemon. If the wallpaper brings its own image (`preview`), that one is used.
 
 The library is only an index: the wallpaper folders are the truth. If the library file gets damaged, it is set aside as `library.db.danada-<date>` and rebuilt from the folders.
 

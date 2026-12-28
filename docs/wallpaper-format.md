@@ -1,6 +1,6 @@
 # Wallpaper format (v1)
 
-> In development: the app does not draw wallpapers yet. This format is what the library reads today.
+> When you [import a file](app.md#importing-a-file), the app builds this folder for you. This page is for making one by hand.
 
 A wallpaper is a **folder** inside the wallpapers folder, with a `manifest.json` and its files.
 

@@ -57,10 +57,13 @@ Con `--json` muestra la respuesta del daemon tal cual. Códigos de salida: `0` b
 | Ajustes | `~/.config/net.decatron.MiraiShin/settings.toml` | `%APPDATA%\net.decatron.MiraiShin\settings.toml` |
 | Biblioteca | `~/.local/share/net.decatron.MiraiShin/library.db` | `%APPDATA%\net.decatron.MiraiShin\library.db` |
 | Respaldos antes de migrar (los 5 últimos) | `…/backups/` | `…\backups\` |
+| Miniaturas (se pueden borrar: se rehacen) | `…/thumbnails/` | `…\thumbnails\` |
 | Logs (uno por día, los 7 últimos) | `…/logs/` | `…\logs\` |
 | IPC | `$XDG_RUNTIME_DIR/app/net.decatron.MiraiShin/daemon.sock` (solo tu usuario) | named pipe `\\.\pipe\net.decatron.MiraiShin-<usuario>` |
 
 La biblioteca también guarda lo elegido para cada monitor.
+
+Las miniaturas se hacen cuando la app las pide, de a una y una sola vez. Las de los videos salen de un cuadro que saca libmpv, sin usar la tarjeta gráfica, en un proceso aparte que termina enseguida: un archivo raro no puede cerrar el daemon. Si el fondo trae su propia imagen (`preview`), se usa esa.
 
 La biblioteca es solo un índice: la verdad son las carpetas de fondos. Si el archivo de la biblioteca se daña, se aparta como `library.db.danada-<fecha>` y se reconstruye desde las carpetas.
 
