@@ -22,7 +22,7 @@ export type Store = {
   /** Vuelve a pedir todo. */
   reload: () => void
   /** Vuelve a pedir solo los monitores. */
-  reloadOutputs: () => void
+  reloadOutputs: () => Promise<void>
   /** Vuelve a pedir las listas y dónde se usan. */
   reloadPlaylists: () => Promise<void>
 }
