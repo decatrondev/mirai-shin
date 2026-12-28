@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { LibraryItem } from './types'
+import type { LibraryItem, Output } from './types'
 
 /** El texto de un código del daemon (`error.*`, `pause.*`, `problem.*`, `surface.*`), o el genérico si es uno que esta versión no conoce. */
 export const codeText = (t: TFunction, group: 'error' | 'pause' | 'problem' | 'surface' | 'thumbnail', code: string) =>
@@ -17,3 +17,6 @@ export const titleOf = (library: LibraryItem[] | undefined, folder: string | nul
 
 /** Para buscar, sin tildes ni mayúsculas: «orbita» encuentra «Órbita». */
 export const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** El nombre que le da el sistema a un monitor. Windows los llama «\\.\DISPLAY1». */
+export const nameOf = (o: Output) => o.name.replace('\\\\.\\', '')

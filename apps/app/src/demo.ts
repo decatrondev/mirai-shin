@@ -1,5 +1,5 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same */
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
 import type { DaemonState, DraggedFiles, Import, LibraryItem, Output, Outputs, Pauses, Playback, Playlist, Status, Thumbnail } from './types'
@@ -22,9 +22,9 @@ const library = [
 ]
 const SIZES = [[3840, 2160], [2560, 1440], [1920, 1080], [1080, 1920], [3440, 1440], [5120, 2880]]
 const outputs: Output[] = [
-  output('DP-1', 2560, 1440, { wallpaper: 'aurora', description: 'Dell U2723QE' }),
-  output('HDMI-A-1', 3440, 1440, { wallpaper: 'lluvia', paused: 'fullscreen' }),
-  output('DP-2', 1080, 1920, { scale_percent: 125, pixel_width: 1350, pixel_height: 2400 }),
+  output('DP-1', 2560, 1440, { place: { x: 1080, y: 240, width: 2560, height: 1440 }, wallpaper: 'aurora', mode: 'fill', description: 'Dell U2723QE' }),
+  output('HDMI-A-1', 3440, 1440, { place: { x: 3640, y: 240, width: 3440, height: 1440 }, wallpaper: 'lluvia', mode: 'fit', paused: 'fullscreen' }),
+  output('DP-2', 1080, 1920, { place: { x: 0, y: 0, width: 1080, height: 1920 }, scale_percent: 125, pixel_width: 1350, pixel_height: 2400 }),
 ]
 
 export function demo(): Backend {
@@ -34,10 +34,14 @@ export function demo(): Backend {
   let screens = scene === 'nosurface' ? []
     : scene === 'copy' ? [{ ...outputs[0], copy_progress: 40 }, ...outputs.slice(1)]
     : scene === 'bad' ? [{ ...outputs[0], problem: 'video_no_decoder' }, ...outputs.slice(1)]
+    : scene === 'one' ? outputs.slice(0, 1)
+    : scene === 'mirror' ? outputs.slice(0, 2).map(o => ({ ...o, place: { x: 0, y: 0, width: 1920, height: 1080 } }))
+    : scene === 'stack' ? [outputs[0], { ...outputs[1], place: { x: 640, y: -1200, width: 3440, height: 1440 } }]
+    : scene === 'same' ? outputs.map(o => ({ ...o, wallpaper: 'aurora', mode: 'fill' as const, paused: null }))
     : scene === 'tall' ? [{ ...outputs[2], wallpaper: 'bosque' }, outputs[0]]
     : scene === 'problem' ? [{ ...outputs[0], problem: 'video_no_frames' }, { ...outputs[1], paused: null, copy_progress: 40 }] : outputs
   const surface = scene === 'nosurface' ? 'no_layer_shell' : 'plasma'
-  let all: string | null = null
+  let all: string | null = scene === 'same' ? 'aurora' : null
   const soon = (min: number) => new Date(Date.now() + min * 60_000).toISOString()
   let lists: Playlist[] = scene === 'nolists' || scene === 'empty' ? [] : [
     { id: 1, name: 'Noche', every_secs: 1800, shuffle: false, folders: ['aurora', 'lluvia', 'bosque', 'orbita', 'mar', 'largo'], uses: scene === 'lists' ? [{ output: 'DP-1', next_at: soon(12), waiting: false }] : [] },
@@ -57,7 +61,7 @@ export function demo(): Backend {
     'library.list': { items },
     'library.rescan': {},
     'playlists.list': { items: lists },
-    'outputs.list': { items: screens, surface, surface_available: scene !== 'nosurface' } satisfies Outputs,
+    'outputs.list': { items: screens, surface, surface_available: scene !== 'nosurface', all } satisfies Outputs,
   }
   let state: DaemonState = scene === 'off' || scene === 'connecting' ? { state: scene } : scene === 'dropoff' ? { state: 'off' }
     : scene === 'incompatible' ? { state: scene, version: '2.0.0' } : { state: 'on', version: '0.1.0' }
@@ -122,12 +126,23 @@ export function demo(): Backend {
         const [width, height] = SIZES[n % SIZES.length]
         return { state: 'ready', jpeg: drawThumb(n, width, height), width, height, bytes: (n + 1) * 7_340_000, problem: null } satisfies Thumbnail as T
       }
+      if (method === 'wallpaper.mode' || method === 'wallpaper.clear') {
+        await wait(120)
+        if (new URLSearchParams(location.search).has('fail')) throw 'unknown_output'
+        const { output, mode } = params as { output?: string; mode?: Output['mode'] }
+        const change: Partial<Output> = method === 'wallpaper.mode' ? { mode } : { wallpaper: null, mode: null, playlist: null, paused: null, problem: null }
+        if (method === 'wallpaper.clear' && !output) all = null
+        screens = screens.map(o => !output || o.name === output ? { ...o, ...change } : o)
+        data['outputs.list'] = { items: screens, surface, surface_available: scene !== 'nosurface', all }
+        send('outputs_changed', {})
+        return data['outputs.list'] as T
+      }
       if (method === 'wallpaper.set') {
         await wait(400)
         if (new URLSearchParams(location.search).has('fail')) throw 'unknown_output'
-        const { output } = params as { output?: string }
+        const { output, mode = 'fill' } = params as { output?: string; mode?: Output['mode'] }
         if (!output) all = folder
-        screens = screens.map(o => !output || o.name === output ? { ...o, wallpaper: folder, problem: null, paused: null, copy_progress: null } : o)
+        screens = screens.map(o => !output || o.name === output ? { ...o, wallpaper: folder, mode, playlist: null, problem: null, paused: null, copy_progress: null } : o)
         data['outputs.list'] = { items: screens, surface, surface_available: scene !== 'nosurface', all }
         send('outputs_changed', {})
         return data['outputs.list'] as T

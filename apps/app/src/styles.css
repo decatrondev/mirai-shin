@@ -100,8 +100,8 @@ h1 { font: 600 2rem/1.1 var(--head); font-stretch: 80%; margin: 0 0 1.2rem; }
 .panel h2 { font: 600 1.75rem/1.1 var(--head); font-stretch: 80%; margin: 0 0 .7rem; text-wrap: balance; }
 .panel h3 { font: 600 1rem/1.3 var(--sans); margin: 0; }
 .panel-body .ms-screen-view { position: relative; padding: 0; }
-.preview, .preview > * { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
-.preview img, .mini img { object-fit: cover; }
+.preview, .preview > :not(img) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+.preview { overflow: hidden; } .preview img:not(.fit-image) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .preview > p { display: grid; place-content: center; padding: .8rem; color: var(--muted); font-size: .88rem; }
 .panel-caption { margin: .6rem 0 1.1rem; text-align: center; color: var(--muted); font-size: .88rem; }
 .panel-state { margin: 0 0 1.1rem; padding: .6rem .8rem; border: 1px solid var(--line); border-left: .28rem solid var(--pause); border-radius: var(--radius-app); color: var(--muted); font-size: .93rem; }
@@ -137,7 +137,6 @@ h1 { font: 600 2rem/1.1 var(--head); font-stretch: 80%; margin: 0 0 1.2rem; }
 .apply-screens label { position: relative; cursor: pointer; }
 .apply-screens input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .mini { display: block; position: relative; overflow: hidden; border-radius: .3rem; background: var(--bezel); box-shadow: 0 0 0 1px var(--line); }
-.mini img { display: block; width: 100%; height: 100%; }
 .mini[data-paused] img { opacity: .5; }
 .mini b { position: absolute; left: .25rem; bottom: .2rem; min-width: 1.25rem; padding: 0 .3rem; text-align: center; font-size: .78rem; line-height: 1.25rem; color: #fff; background: rgba(12, 14, 18, .82); border-radius: 99rem; }
 .apply-screens input:checked + .mini { box-shadow: 0 0 0 2px var(--accent); }
@@ -186,9 +185,35 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 .drop > div { display: grid; place-content: center; gap: .3rem; width: 100%; height: 100%; border: 2px dashed var(--accent); border-radius: 14px; }
 .drop b { font: 600 2rem/1.1 var(--head); font-stretch: 80%; }
 
-.screens { list-style: none; margin: 0; padding: .5rem 0 0; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2.2rem 2.6rem; }
-.screens li { display: grid; justify-items: center; text-align: center; color: var(--muted); max-width: 100%; }
-.screens li > b { color: var(--fg); margin-top: .8rem; }
+/* Monitores: el dibujo en su lugar real, y una fila por cada uno. */
+.stage { max-width: 100%; margin: .6rem auto 1.6rem; }
+.stage > div { position: relative; }
+.stage-screen { position: absolute; box-sizing: border-box; padding: 3px; border: 0; background: none; font: inherit; cursor: pointer; }
+.stage-screen > span { position: relative; box-sizing: border-box; display: grid; place-content: center; width: 100%; height: 100%; overflow: hidden; border: .3rem solid var(--bezel); border-radius: .5rem; background: #1c1d21; color: #c9ced8; box-shadow: 0 0 0 1px var(--line), var(--lift); }
+.stage-screen:hover > span { box-shadow: 0 0 0 1px var(--muted), var(--lift); }
+.stage-screen[aria-pressed="true"] > span { box-shadow: 0 0 0 2px var(--accent), var(--lift); }
+.stage-screen:focus-visible { outline: none; } .stage-screen:focus-visible > span { outline: 2px solid var(--accent); outline-offset: 4px; }
+.stage-screen small { padding: .5rem; text-align: center; font-size: .82rem; text-wrap: balance; }
+.stage-screen b { position: absolute; left: .4rem; bottom: .4rem; min-width: 1.6rem; box-sizing: border-box; padding: 0 .4rem; text-align: center; font-size: .88rem; line-height: 1.6rem; color: #fff; background: rgba(12, 14, 18, .82); border-radius: 99rem; }
+.stage-screen [data-paused] .fit-image { opacity: .5; }
+.stage-note { margin: -.6rem 0 1.4rem; text-align: center; font-size: .93rem; }
+/* Como lo acomoda el fondo de verdad; las orillas son del grafito de siempre. */
+.fit-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fit-image[data-mode="fit"] { object-fit: contain; } .fit-image[data-mode="stretch"], .fit-image[data-mode="center"] { object-fit: fill; }
+.fit-image[data-mode="center"] { inset: auto; max-width: none; }
+.preview:has(.fit-image), .mini:has(.fit-image) { background: #1c1d21; }
+.screen-list { border-top: 1px solid var(--line); width: 100%; max-width: 60rem; margin: 0 auto; }
+.screen-list label { position: relative; display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 1.3fr) minmax(0, 1.3fr); gap: 1.2rem; align-items: center; min-height: 3.6rem; box-sizing: border-box; padding: .55rem .9rem; border-bottom: 1px solid var(--line); cursor: pointer; }
+.screen-list label:hover { background: var(--hover); }
+.screen-list label:has(input:checked) { background: var(--hover); box-shadow: inset .22rem 0 var(--accent); }
+.screen-list label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.screen-list input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.screen-list b { font-weight: 600; } .screen-list small { display: block; font-weight: 400; font-size: .88rem; }
+.screen-list small, .screen-list span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.screen-list b + span { color: var(--fg); white-space: nowrap; }
+.screen-list .is-warn { color: var(--pause); } .screen-list .is-bad { color: var(--danger); }
+.monitor-model { margin: -.4rem 0 1rem; color: var(--muted); }
+.monitor-fit .ms-seg span { padding-inline: .7rem; }
 
 .group { padding-bottom: 1.8rem; margin-bottom: 1.6rem; border-bottom: 1px solid var(--line); display: grid; gap: 1.2rem; justify-items: start; }
 .group:last-child { border-bottom: 0; margin-bottom: 0; }
@@ -232,6 +257,7 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 @media (max-width: 640px) {
   .app[data-panel] { grid-template: "title" 3.2rem "nav" auto "main" minmax(0, 2fr) "panel" minmax(0, 3fr) "status" auto / minmax(0, 1fr); }
   .panel { border-left: 0; border-top: 1px solid var(--line); }
+  .screen-list label { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .1rem 1rem; } .screen-list label > span:last-child { grid-column: 2; } .screen-list label > span:empty { display: none; }
 }
 @media (max-width: 560px) {
   .title-brand > span { display: none; }

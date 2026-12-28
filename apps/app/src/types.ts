@@ -78,12 +78,19 @@ export type Output = {
   pixel_width: number
   pixel_height: number
   wallpaper: string | null
+  /** Cómo se acomoda en la pantalla. */
+  mode?: Mode | null
   problem: string | null
   copy_progress: number | null
   paused: string | null
   /** La lista que cambia su fondo: la suya o la de todos. */
   playlist?: number | null
+  /** Dónde está respecto de los demás; `null` si el sistema no lo dice. */
+  place?: Place | null
 }
+
+export type Mode = 'fill' | 'fit' | 'stretch' | 'center'
+export type Place = { x: number; y: number; width: number; height: number }
 
 export type Outputs = { items: Output[]; surface: string; surface_available: boolean; all?: string | null; all_playlist?: number | null }
 

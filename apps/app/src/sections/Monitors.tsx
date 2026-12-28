@@ -1,21 +1,26 @@
 import { useTranslation } from 'react-i18next'
-import { Notice, Screen } from '@mirai-shin/ui'
+import { Notice } from '@mirai-shin/ui'
 import { DaemonGate, LoadError, SurfaceNote } from '../DaemonGate'
+import { arrange } from '../monitors/arrange'
+import { Stage } from '../monitors/Stage'
 import { useStore } from '../store'
-import { codeText, titleOf } from '../text'
+import { codeText, nameOf, titleOf } from '../text'
 import type { Output } from '../types'
 
-export function Monitors() {
+/** `aimed`: el monitor elegido; `null` = todos. */
+type Props = { aimed: Output | null | undefined; onAim: (output: string | null) => void }
+
+export function Monitors(props: Props) {
   const { t } = useTranslation()
   return (
     <>
       <h1>{t('monitors.title')}</h1>
-      <DaemonGate><Loaded /></DaemonGate>
+      <DaemonGate><Loaded {...props} /></DaemonGate>
     </>
   )
 }
 
-function Loaded() {
+function Loaded({ aimed, onAim }: Props) {
   const { t } = useTranslation()
   const { outputs, library, reload } = useStore()
   if (!outputs.data) return outputs.error ? <LoadError code={outputs.error} onRetry={reload} /> : null
@@ -30,29 +35,48 @@ function Loaded() {
           <p>{codeText(t, 'problem', o.problem)}</p>
         </div>
       ))}
-      <ul className="screens">{items.map((o, i) => <Monitor key={o.name} output={o} number={i + 1} />)}</ul>
+      {items.length > 0 && <Stage outputs={items} aimed={aimed} onAim={onAim} />}
+      {!arrange(items).real && <p className="muted stage-note">{t('monitors.inRow')}</p>}
+      {items.length > 0 && (
+        <div className="screen-list" role="radiogroup" aria-label={t('monitors.title')}>
+          {items.length > 1 && <All items={items} chosen={aimed === null} onAim={() => onAim(null)} />}
+          {items.map((o, i) => <Row key={o.name} output={o} number={i + 1} chosen={aimed?.name === o.name} onAim={() => onAim(o.name)} />)}
+        </div>
+      )}
     </>
   )
 }
 
-function Monitor({ output: o, number }: { output: Output; number: number }) {
+function All({ items, chosen, onAim }: { items: Output[]; chosen: boolean; onAim: () => void }) {
+  const { t } = useTranslation()
+  const { library, playlists } = useStore()
+  const [first] = items
+  const same = items.every(o => o.wallpaper === first.wallpaper)
+  const list = items.every(o => o.playlist === first.playlist) ? playlists.data?.find(l => l.id === first.playlist) : undefined
+  const shows = !same ? t('monitors.different') : titleOf(library.data, first.wallpaper) ?? t('monitors.none')
+  return (
+    <label>
+      <input type="radio" name="monitor" checked={chosen} onChange={onAim} />
+      <b>{t('monitors.all')}</b>
+      <span>{same && first.wallpaper ? t('monitors.same', { title: shows }) : shows}</span>
+      <span>{list && t('lists.inMonitor', { name: list.name })}</span>
+    </label>
+  )
+}
+
+function Row({ output: o, number, chosen, onAim }: { output: Output; number: number; chosen: boolean; onAim: () => void }) {
   const { t } = useTranslation()
   const { library, playlists } = useStore()
   const list = playlists.data?.find(l => l.id === o.playlist)
-  const title = titleOf(library.data, o.wallpaper)
   const note = o.copy_progress != null ? t('monitors.copying', { percent: o.copy_progress })
     : o.problem ? t('monitors.problem')
     : o.paused ? t('monitors.paused', { reason: codeText(t, 'pause', o.paused) }) : null
   return (
-    <li>
-      <Screen width={o.width} height={o.height} off={!o.wallpaper}>{title ?? t('monitors.none')}</Screen>
-      <b>{t('monitors.number', { number })}</b>
-      {/* Windows los llama «\\.\DISPLAY1». */}
-      <span>{o.description || o.name.replace('\\\\.\\', '')}</span>
-      <span>{t('monitors.size', { width: o.pixel_width || o.width, height: o.pixel_height || o.height, scale: o.scale_percent })}</span>
-      {list && <span>{t('lists.inMonitor', { name: list.name })}</span>}
-      {/* El renglón está siempre: así los monitores quedan parados a la misma altura. */}
-      <span className={o.problem ? 'is-bad' : 'is-warn'}>{note ?? '\u00a0'}</span>
-    </li>
+    <label>
+      <input type="radio" name="monitor" checked={chosen} onChange={onAim} />
+      <b>{t('monitors.number', { number })}<small>{o.description || nameOf(o)}</small></b>
+      <span>{titleOf(library.data, o.wallpaper) ?? t('monitors.none')}</span>
+      {note ? <span className={o.problem ? 'is-bad' : 'is-warn'}>{note}</span> : <span>{list && t('lists.inMonitor', { name: list.name })}</span>}
+    </label>
   )
 }

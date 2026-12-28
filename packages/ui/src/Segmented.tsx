@@ -2,7 +2,8 @@ import { useId } from 'react'
 
 type Props<T extends string> = {
   label: string
-  value: T
+  /** Sin valor, ninguna queda marcada. */
+  value: T | undefined
   options: readonly { value: T; label: string }[]
   onChange: (value: T) => void
 }
