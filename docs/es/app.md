@@ -1,6 +1,6 @@
 # App de escritorio
 
-> En desarrollo: todavía no se publica. Por ahora maneja tu biblioteca (importar, ver y quitar fondos), pone un fondo en cada monitor o el mismo en todos, arma listas de fondos que cambian solos y cambia la velocidad, el brillo y las pausas de los videos. Lo demás (el límite de cuadros) se hace con [`miraishin-ctl`](daemon.md).
+> En desarrollo: todavía no se publica. Por ahora maneja tu biblioteca (importar, ver y quitar fondos), pone un fondo en cada monitor o el mismo en todos, arma listas de fondos que cambian solos, cambia la velocidad, el brillo y las pausas de los videos, y tiene los ajustes generales. Para la consola está [`miraishin-ctl`](daemon.md).
 
 La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue trabajando cuando la cierras. La app no lee la base ni los archivos: todo se lo pide al daemon.
 
@@ -9,7 +9,7 @@ La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue t
 - **Mi biblioteca:** una miniatura de cada fondo, con su tipo, su tamaño y en qué monitor está puesto. Se filtra por video o imágenes, y el buscador de arriba, por nombre. Los fondos con problemas van aparte, cada uno con su motivo. «Volver a leer la carpeta» busca fondos nuevos.
 - **Listas:** grupos de fondos que cambian solos cada cierto tiempo ([más abajo](#listas)).
 - **Monitores:** tus pantallas dibujadas en su lugar real, con el fondo de cada una ([más abajo](#monitores)).
-- **Ajustes:** tema (oscuro, claro o como el sistema), idioma (español, inglés o como el sistema) y los datos del daemon.
+- **Ajustes:** tema, idioma, que los fondos aparezcan al iniciar sesión, la carpeta de fondos, cuánto gastan los videos, el registro y los datos del daemon ([más abajo](#ajustes)).
 - **Explorar:** llega en una próxima versión.
 
 ## Poner un fondo
@@ -50,6 +50,16 @@ Al elegir una pantalla, o «Todos los monitores», el panel derecho permite:
 - **Cómo se acomoda:** «Rellenar» cubre la pantalla y recorta lo que sobra; «Ajustar» muestra el fondo entero y puede dejar bordes; «Estirar» la cubre sin recortar y puede deformarlo; «Centrar» lo deja a su tamaño real. No corta la lista que se esté usando. En un monitor que sigue la lista de todos, el cambio vale para todos los que la siguen.
 - **Poner este fondo en todos** (o **Usar esta lista en todos**): los demás monitores pasan a mostrar lo mismo.
 - **Quitar el fondo:** el monitor deja de mostrar un fondo de la app y deja su lista. No borra nada de tu biblioteca.
+
+## Ajustes
+
+Cada cambio vale en el momento. Menos el tema y el idioma, todo necesita el daemon encendido.
+
+- **Tema e idioma:** el idioma también lo usa `miraishin-ctl`. Si lo cambias con el daemon apagado, se le avisa al encenderlo.
+- **Poner los fondos al iniciar sesión:** arranca el daemon, no esta ventana. Viene apagado. Cómo se hace en cada sistema: [autoarranque](daemon.md#autoarranque).
+- **Carpeta de fondos:** al elegir otra no se mueve ni se borra nada. Los fondos de la carpeta anterior dejan de verse en la app y vuelven si regresas a ella. Si un monitor mostraba un fondo que no está en la carpeta nueva, muestra un color liso y se explica. No se puede cambiar mientras se importa un archivo.
+- **Usar una copia más liviana del video** y **cuadros por segundo, como mucho:** para gastar menos ([detalles](daemon.md#copias-compatibles-de-los-videos)). En KDE Plasma el límite de cuadros se hace con una copia de cada video, que la primera vez tarda un poco.
+- **Registro:** cuánto anota el daemon, y un botón para abrir la carpeta de esos archivos. No se envían a nadie.
 
 ## Importar un archivo
 

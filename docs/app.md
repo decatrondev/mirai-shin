@@ -1,6 +1,6 @@
 # Desktop app
 
-> In development: not released yet. For now it manages your library (import, view and remove wallpapers), sets a wallpaper on each monitor or the same one on all, builds playlists of wallpapers that change on their own and changes the speed, brightness and pauses of the videos. The rest (the frame limit) is done with [`miraishin-ctl`](daemon.md).
+> In development: not released yet. For now it manages your library (import, view and remove wallpapers), sets a wallpaper on each monitor or the same one on all, builds playlists of wallpapers that change on their own, changes the speed, brightness and pauses of the videos, and has the general settings. For the console there is [`miraishin-ctl`](daemon.md).
 
 The app is only a window. The wallpaper is set by the [daemon](daemon.md), which keeps working after you close it. The app does not read the database or the files: it asks the daemon for everything.
 
@@ -9,7 +9,7 @@ The app is only a window. The wallpaper is set by the [daemon](daemon.md), which
 - **My library:** a thumbnail of each wallpaper, with its type, its size and the monitor it is set on. You can filter by video or images, and by name with the search box at the top. Wallpapers with problems are listed apart, each with its reason. "Read the folder again" looks for new wallpapers.
 - **Playlists:** groups of wallpapers that change on their own every so often ([below](#playlists)).
 - **Monitors:** your screens drawn in their real place, with the wallpaper of each one ([below](#monitors)).
-- **Settings:** theme (dark, light or same as system), language (Spanish, English or same as system) and the daemon details.
+- **Settings:** theme, language, showing your wallpapers when you log in, the wallpapers folder, how much the videos use, the logs and the daemon details ([below](#settings)).
 - **Explore:** it comes in an upcoming version.
 
 ## Setting a wallpaper
@@ -50,6 +50,16 @@ When you choose a screen, or "All monitors", the right panel lets you:
 - **How it fits:** "Fill" covers the screen and crops what does not fit; "Fit" shows the whole wallpaper and may leave borders; "Stretch" covers the screen without cropping and may distort it; "Center" keeps its real size. It does not stop the playlist in use. On a monitor that follows the playlist for all, the change applies to every monitor that follows it.
 - **Set this wallpaper on all** (or **Use this playlist on all**): the other monitors show the same.
 - **Remove the wallpaper:** the monitor stops showing a wallpaper from the app and leaves its playlist. Nothing is deleted from your library.
+
+## Settings
+
+Every change takes effect at once. Except for the theme and the language, everything needs the daemon running.
+
+- **Theme and language:** `miraishin-ctl` uses the same language. If you change it while the daemon is stopped, the daemon is told when it starts.
+- **Show my wallpapers when I log in:** starts the daemon, not this window. It is off by default. How each system does it: [autostart](daemon.md#autostart).
+- **Wallpapers folder:** choosing another one does not move or delete anything. The wallpapers in the previous folder are no longer shown in the app, and come back if you return to it. If a monitor was showing a wallpaper that is not in the new folder, it shows a plain color and the app explains it. The folder cannot be changed while a file is being imported.
+- **Use a lighter copy of the video** and **frames per second, at most:** to use less power ([details](daemon.md#compatible-copies-of-videos)). On KDE Plasma the frame limit is done with a copy of each video, which takes a while the first time.
+- **Logs:** how much the daemon writes, and a button to open the folder with those files. They are not sent to anyone.
 
 ## Importing a file
 
