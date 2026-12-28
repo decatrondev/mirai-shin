@@ -4,6 +4,9 @@ import { useImports, type Imports } from './imports'
 import { Thumbnails } from './thumbnails'
 import type { DaemonState, LibraryItem, Outputs, Status } from './types'
 
+/** Lo que tarda el escritorio en decidir la pausa después de mover una ventana. */
+const LOOK_MS = 800
+
 /** Un dato del daemon: `undefined` mientras llega la primera vez. */
 export type Loaded<T> = { data?: T; error?: string }
 
@@ -78,12 +81,19 @@ export function useDaemon(backend: Backend): Store {
     if (name === 'settings_changed') void loadStatus()
   }), [backend, loadLibrary, loadOutputs, loadStatus, thumbnails])
 
-  // En KDE la pausa por una ventana encima la decide el escritorio, sin avisar: se mira al volver.
+  // En KDE la pausa por una ventana encima la decide el escritorio, sin avisar: se mira al volver
+  // a esta ventana y cuando cambia de tamaño (maximizada, también tapa el fondo).
   useEffect(() => {
     if (!on) return
-    const look = () => void loadOutputs()
+    let timer = 0
+    const look = () => { clearTimeout(timer); timer = window.setTimeout(() => void loadOutputs(), LOOK_MS) }
     window.addEventListener('focus', look)
-    return () => window.removeEventListener('focus', look)
+    window.addEventListener('resize', look)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', look)
+      window.removeEventListener('resize', look)
+    }
   }, [on, loadOutputs])
 
   // Al volver a la ventana se intenta en el momento, sin esperar el turno del puente.
