@@ -248,7 +248,7 @@ pub trait Surface: Send {
 
     /// Ajustes de pausa por ventanas (fase 3.3), para las superficies que pausan solas al
     /// ver una ventana encima (KDE: lo decide el complemento, sin esperar al daemon). Se llama
-    /// una vez al empezar. Las demás no hacen nada: avisan con `SurfaceEvent::Covered`.
+    /// al empezar y cada vez que cambian (fase 4.3). Las demás no hacen nada: avisan con `SurfaceEvent::Covered`.
     fn set_window_rules(&mut self, settings: &crate::pause::PauseSettings) {
         let _ = settings;
     }

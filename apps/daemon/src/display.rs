@@ -53,6 +53,8 @@ enum Msg {
     Asleep(bool),
     /// Velocidad, brillo y límite de cuadros nuevos (fase 3.5).
     Playback(PlaybackSettings, oneshot::Sender<()>),
+    /// Cuándo se pausa el video solo (fase 4.3).
+    PauseRules(PauseSettings, oneshot::Sender<()>),
     Stop,
 }
 
@@ -151,6 +153,7 @@ impl Display {
             copying: HashMap::new(),
             copy_label: HashMap::new(),
             checks: Vec::new(),
+            problems: HashMap::new(),
             surface,
             surface_name: name.clone(),
             available,
@@ -239,6 +242,14 @@ impl Display {
         }
     }
 
+    /// Cuándo se pausa el video solo; espera a que se aplique.
+    pub async fn set_pause_rules(&self, rules: PauseSettings) {
+        let (tx, rx) = oneshot::channel();
+        if self.tx.send(Msg::PauseRules(rules, tx)).is_ok() {
+            let _ = rx.await;
+        }
+    }
+
     /// Con batería o con cargador (lo avisa `power`). No espera.
     pub fn set_on_battery(&self, on_battery: bool) {
         let _ = self.tx.send(Msg::OnBattery(on_battery));
@@ -295,6 +306,8 @@ struct Worker {
     copy_label: HashMap<String, String>,
     /// Cuándo preguntar si el video de un monitor se ve.
     checks: Vec<(Instant, String)>,
+    /// El problema que tenía cada video la última vez que se preguntó: si cambia, se avisa.
+    problems: HashMap<String, String>,
     surface: Option<Box<dyn Surface>>,
     surface_name: String,
     available: bool,
@@ -404,7 +417,12 @@ impl Worker {
                 }
                 Msg::CopyProgress(path, pct) => {
                     if let Some(p) = self.jobs.get_mut(&path) {
+                        // De a 5 %: quien mira ve que avanza, sin un aviso por cada punto.
+                        let step = *p / 5 != pct / 5;
                         *p = pct;
+                        if step {
+                            self.send_outputs();
+                        }
                     }
                 }
                 Msg::CopyDone(path, result) => {
@@ -443,6 +461,17 @@ impl Worker {
                 Msg::Asleep(on) => self.set_system(|s| &mut s.asleep, on),
                 Msg::Playback(p, reply) => {
                     self.set_playback(p);
+                    let _ = reply.send(());
+                }
+                Msg::PauseRules(rules, reply) => {
+                    self.pause_settings = rules;
+                    tracing::info!(?rules, "pause settings");
+                    if let Some(s) = self.surface.as_mut() {
+                        s.set_window_rules(&rules);
+                    }
+                    self.update_pause();
+                    // Siempre: en KDE la pausa por ventanas la decide el complemento.
+                    self.send_outputs();
                     let _ = reply.send(());
                 }
                 Msg::Stop => break,
@@ -605,6 +634,7 @@ impl Worker {
                                     if let Some(l) = label {
                                         self.copy_label.insert(output.name.clone(), l);
                                     }
+                                    self.problems.remove(&output.name);
                                     // Más tarde se pregunta si de verdad se ve (KDE).
                                     self.checks.retain(|(_, o)| *o != output.name);
                                     let now = Instant::now();
@@ -676,6 +706,8 @@ impl Worker {
         self.signals
             .retain(|name, _| present.contains(&name.as_str()));
         self.fps_copy
+            .retain(|name, _| present.contains(&name.as_str()));
+        self.problems
             .retain(|name, _| present.contains(&name.as_str()));
         if self.update_pause() {
             changed = true;
@@ -834,11 +866,18 @@ impl Worker {
             .collect();
         self.checks.retain(|(t, _)| *t > now);
         let mut again = false;
+        let mut changed = false;
         for output in due {
             if !self.videos.contains(&output) {
                 continue;
             }
-            let Some(problem) = self.surface.as_ref().and_then(|s| s.video_problem(&output)) else {
+            let problem = self.surface.as_ref().and_then(|s| s.video_problem(&output));
+            let before = match &problem {
+                Some(p) => self.problems.insert(output.clone(), p.clone()),
+                None => self.problems.remove(&output),
+            };
+            changed |= before != problem;
+            let Some(problem) = problem else {
                 continue;
             };
             let Some(shown) = self.shown.get(&output).cloned() else {
@@ -895,6 +934,8 @@ impl Worker {
         }
         if again {
             self.apply();
+        } else if changed {
+            self.send_outputs();
         }
     }
 

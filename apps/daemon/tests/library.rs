@@ -171,6 +171,7 @@ async fn importar_una_imagen() {
     // La miniatura: tamaño del original, y una imagen que se puede abrir.
     let t = d.thumbnail("orbita-lunar").await;
     assert_eq!((&t["width"], &t["height"]), (&json!(1600), &json!(900)));
+    assert_eq!(t["bytes"], std::fs::metadata(&file).unwrap().len());
     use base64::Engine;
     let jpeg = base64::engine::general_purpose::STANDARD
         .decode(t["jpeg"].as_str().unwrap())

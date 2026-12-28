@@ -1097,6 +1097,158 @@ async fn pausa_por_ventanas() {
     stop(c, task).await;
 }
 
+/// Cuándo se pausa el video, cambiado en vivo (fase 4.3).
+#[tokio::test]
+async fn cambiar_cuando_se_pausa() {
+    use miraishin_core::pause::PauseSettings;
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    video_wallpaper(&paths.default_wallpapers_dir(), "olas");
+    let new_screen = || -> Shared {
+        Arc::new(Mutex::new(Screen {
+            outputs: vec![out("DP-1", 100, 50, 120)],
+            plays_video: true,
+            pauses: true,
+            ..Screen::default()
+        }))
+    };
+    let screen = new_screen();
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    c.call(methods::WALLPAPER_SET, json!({"folder": "olas"}))
+        .await
+        .unwrap();
+    let st = c.call(methods::STATUS, Value::Null).await.unwrap();
+    assert_eq!(
+        st["pause"],
+        json!({"on_fullscreen": true, "on_maximized": true, "on_battery": true, "on_lock": true,
+               "on_screen_off": true, "not_saved": false})
+    );
+    {
+        let mut s = screen.lock().unwrap();
+        (s.sink.as_mut().unwrap())(SurfaceEvent::Covered {
+            output: "DP-1".into(),
+            fullscreen: false,
+            maximized: true,
+        });
+    }
+    wait_for(|| screen.lock().unwrap().paused.contains("DP-1")).await;
+
+    // Se apaga esa regla: el video vuelve en el momento, lo demás no cambia, y se avisa.
+    let mut other = connect(&ep).await;
+    other.call(methods::PING, Value::Null).await.unwrap();
+    let r = c
+        .call(methods::PAUSE_SET, json!({"on_maximized": false}))
+        .await
+        .unwrap();
+    assert_eq!(r["on_maximized"], json!(false));
+    assert_eq!(r["on_fullscreen"], json!(true));
+    assert!(screen.lock().unwrap().paused.is_empty());
+    let rules = PauseSettings {
+        on_maximized: false,
+        ..PauseSettings::default()
+    };
+    assert_eq!(screen.lock().unwrap().window_rules, Some(rules));
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while other.next_event().await.unwrap().event != events::SETTINGS_CHANGED {}
+    })
+    .await
+    .unwrap();
+
+    // Y al volver a encenderla, se pausa: la ventana sigue ahí.
+    c.call(methods::PAUSE_SET, json!({"on_maximized": true}))
+        .await
+        .unwrap();
+    assert!(screen.lock().unwrap().paused.contains("DP-1"));
+
+    // Algo que no es sí o no: error y no cambia nada.
+    assert_eq!(
+        code(
+            c.call(methods::PAUSE_SET, json!({"on_battery": "a veces"}))
+                .await
+        ),
+        codes::INVALID_PARAMS
+    );
+    c.call(
+        methods::PAUSE_SET,
+        json!({"on_battery": false, "on_maximized": false}),
+    )
+    .await
+    .unwrap();
+    // Cambiar la velocidad no pisa las pausas en el archivo.
+    c.call(methods::PLAYBACK_SET, json!({"speed": 1.5}))
+        .await
+        .unwrap();
+    let text = std::fs::read_to_string(paths.settings_file()).unwrap();
+    assert!(
+        text.contains("pause_on_battery = false") && text.contains("speed = 1.5"),
+        "{text}"
+    );
+    stop(c, task).await;
+
+    // Al volver a arrancar vale lo guardado.
+    let ep = endpoint(t.path());
+    let screen = new_screen();
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    let st = c.call(methods::STATUS, Value::Null).await.unwrap();
+    assert_eq!(st["pause"]["on_battery"], json!(false));
+    assert_eq!(st["pause"]["on_lock"], json!(true));
+    // Con el archivo roto no se pisa: vale hasta reiniciar, y se dice.
+    std::fs::write(paths.settings_file(), "esto no es toml = = =").unwrap();
+    let r = c
+        .call(methods::PAUSE_SET, json!({"on_lock": false}))
+        .await
+        .unwrap();
+    assert_eq!(
+        (r["on_lock"].clone(), r["not_saved"].clone()),
+        (json!(false), json!(true))
+    );
+    stop(c, task).await;
+}
+
+/// Si un video deja de verse después de puesto, se avisa sin que nadie pregunte (fase 4.3).
+#[tokio::test]
+async fn problema_del_video_se_avisa() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    video_wallpaper(&paths.default_wallpapers_dir(), "olas");
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120)],
+        plays_video: true,
+        ..Screen::default()
+    }));
+    let env = miraishin_daemon::VideoEnv {
+        check_delays: vec![Duration::from_millis(300)],
+        ..test_video_env()
+    };
+    let task = start_with(&paths, &ep, &screen, env);
+    let mut c = connect(&ep).await;
+    c.call(methods::WALLPAPER_SET, json!({"folder": "olas"}))
+        .await
+        .unwrap();
+    screen
+        .lock()
+        .unwrap()
+        .video_problems
+        .insert("DP-1".into(), "video_unplayable".into());
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let e = c.next_event().await.unwrap();
+            if e.event == events::OUTPUTS_CHANGED
+                && e.data["items"][0]["problem"] == json!("video_unplayable")
+            {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    stop(c, task).await;
+}
+
 #[cfg(unix)]
 fn playback_of(screen: &Shared) -> Option<PlaybackSettings> {
     screen.lock().unwrap().playback

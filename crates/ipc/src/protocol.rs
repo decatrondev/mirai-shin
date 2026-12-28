@@ -32,6 +32,9 @@ pub mod methods {
     /// Velocidad, brillo y límite de cuadros (fase 3.5), para todos los monitores. Se guarda
     /// en los ajustes.
     pub const PLAYBACK_SET: &str = "playback.set";
+    /// Cuándo se pausa el video solo (fase 4.3), para todos los monitores. Se guarda en los
+    /// ajustes.
+    pub const PAUSE_SET: &str = "pause.set";
 }
 
 pub mod events {
@@ -42,6 +45,8 @@ pub mod events {
     pub const IMPORT_CHANGED: &str = "import_changed";
     /// Ya se puede pedir la miniatura de ese fondo (`FolderParams`), o se sabe por qué no.
     pub const THUMBNAIL_READY: &str = "thumbnail_ready";
+    /// Cambió la velocidad, el brillo, el límite de cuadros o cuándo se pausa: están en `status`.
+    pub const SETTINGS_CHANGED: &str = "settings_changed";
 }
 
 /// Códigos de error. Nunca se manda el mensaje interno, solo el código.
@@ -188,6 +193,9 @@ pub struct StatusResult {
     /// Velocidad, brillo y límite de cuadros (fase 3.5). `None` con un daemon anterior.
     #[serde(default)]
     pub playback: Option<PlaybackInfo>,
+    /// Cuándo se pausa el video solo (fase 4.3). `None` con un daemon anterior.
+    #[serde(default)]
+    pub pause: Option<PauseInfo>,
 }
 
 /// Velocidad, brillo y límite de cuadros (fase 3.5): en `status` y como respuesta de
@@ -210,6 +218,39 @@ pub struct PlaybackInfo {
     /// Solo en `playback.set`: no se pudo guardar en los ajustes (vale hasta reiniciar).
     #[serde(default)]
     pub not_saved: bool,
+}
+
+/// Cuándo se pausa el video solo (fase 4.3): en `status` y como respuesta de `pause.set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PauseInfo {
+    #[serde(default)]
+    pub on_fullscreen: bool,
+    #[serde(default)]
+    pub on_maximized: bool,
+    #[serde(default)]
+    pub on_battery: bool,
+    #[serde(default)]
+    pub on_lock: bool,
+    #[serde(default)]
+    pub on_screen_off: bool,
+    /// Solo en `pause.set`: no se pudo guardar en los ajustes (vale hasta reiniciar).
+    #[serde(default)]
+    pub not_saved: bool,
+}
+
+/// Para `pause.set`: lo que no viene no cambia.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PauseSetParams {
+    #[serde(default)]
+    pub on_fullscreen: Option<bool>,
+    #[serde(default)]
+    pub on_maximized: Option<bool>,
+    #[serde(default)]
+    pub on_battery: Option<bool>,
+    #[serde(default)]
+    pub on_lock: Option<bool>,
+    #[serde(default)]
+    pub on_screen_off: Option<bool>,
 }
 
 /// Para `playback.set`: lo que no viene no cambia.
@@ -303,6 +344,9 @@ pub struct ThumbnailResult {
     pub width: Option<u32>,
     #[serde(default)]
     pub height: Option<u32>,
+    /// Lo que pesa el archivo del fondo (fase 4.3), también sin miniatura.
+    #[serde(default)]
+    pub bytes: Option<u64>,
     /// Por qué no se pudo leer el fondo (`file_damaged`, `mpv_unavailable`…).
     #[serde(default)]
     pub problem: Option<String>,

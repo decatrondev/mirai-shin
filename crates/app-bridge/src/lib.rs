@@ -32,6 +32,9 @@ pub const ALLOWED: &[&str] = &[
     methods::LIBRARY_REMOVE,
     methods::LIBRARY_THUMBNAIL,
     methods::OUTPUTS_LIST,
+    methods::WALLPAPER_SET,
+    methods::PLAYBACK_SET,
+    methods::PAUSE_SET,
 ];
 
 /// Lo que se puede importar: para el filtro del selector de archivos.
