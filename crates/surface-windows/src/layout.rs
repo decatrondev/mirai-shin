@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use miraishin_core::pause::Cover;
-use miraishin_core::surface::{OutputInfo, Scale, Size, SurfaceEvent};
+use miraishin_core::surface::{OutputInfo, Place, Scale, Size, SurfaceEvent};
 
 /// DPI de Windows al 100 %.
 pub const BASE_DPI: u32 = 96;
@@ -58,6 +58,12 @@ pub fn output_info(m: &Monitor) -> OutputInfo {
         description: String::new(),
         logical,
         scale,
+        place: Some(Place {
+            x: m.rect.left,
+            y: m.rect.top,
+            width: px.width,
+            height: px.height,
+        }),
     }
 }
 
@@ -340,6 +346,22 @@ mod tests {
         let info = output_info(&mon("\\\\.\\DISPLAY1", 0, 0, 1920, 1080, 120));
         assert_eq!(info.logical, Size::new(1536, 864));
         assert_eq!(info.scale.percent(), 125);
+    }
+
+    #[test]
+    fn lugar_en_pixeles_reales() {
+        // A la izquierda del principal y a otra escala: siguen pegados.
+        let p = output_info(&mon("b", -2560, -200, 0, 1240, 144))
+            .place
+            .unwrap();
+        assert_eq!((p.x, p.y, p.width, p.height), (-2560, -200, 2560, 1440));
+        // Moverlo es un cambio, aunque mida lo mismo.
+        let a = output_info(&mon("A", 0, 0, 1920, 1080, 96));
+        let moved = output_info(&mon("A", 1920, 0, 3840, 1080, 96));
+        assert_eq!(
+            diff(&[a], std::slice::from_ref(&moved)),
+            vec![SurfaceEvent::OutputChanged(moved.clone())]
+        );
     }
 
     #[test]

@@ -19,7 +19,7 @@ use miraishin_ipc::{
     HandlerFuture, HelloParams, HelloResult, ImportParams, LibraryItem, LibraryList, Listener,
     PauseInfo, PauseSetParams, PlaybackInfo, PlaybackParams, PlaybackSetParams, PlaylistIdParams,
     PlaylistPlayParams, PlaylistStopParams, RescanResult, RpcError, StatusResult, ThumbnailResult,
-    WallpaperClearParams, WallpaperSetParams, PROTOCOL_VERSION,
+    WallpaperClearParams, WallpaperModeParams, WallpaperSetParams, PROTOCOL_VERSION,
 };
 use miraishin_license::LicenseProvider;
 use miraishin_store::library::{StoreError, MISSING_MANIFEST};
@@ -50,6 +50,7 @@ pub const METHODS: &[&str] = &[
     methods::OUTPUTS_LIST,
     methods::WALLPAPER_SET,
     methods::WALLPAPER_CLEAR,
+    methods::WALLPAPER_MODE,
     methods::PLAYBACK_PAUSE,
     methods::PLAYBACK_RESUME,
     methods::PLAYBACK_SET,
@@ -641,6 +642,20 @@ impl Daemon {
         to_value(self.display.outputs().await)
     }
 
+    async fn set_mode(&self, p: WallpaperModeParams) -> Result<Value, RpcError> {
+        let mode = good_mode(Some(&p.mode))?;
+        let output = self.checked_output(p.output).await?;
+        let found = self
+            .lock()
+            .set_mode(&output, mode.as_str(), Utc::now())
+            .map_err(internal)?;
+        if !found {
+            return Err(RpcError::new(codes::WALLPAPER_NOT_FOUND));
+        }
+        self.display.apply().await;
+        to_value(self.display.outputs().await)
+    }
+
     async fn play_playlist(&self, p: PlaylistPlayParams) -> Result<Value, RpcError> {
         let mode = good_mode(p.mode.as_deref())?;
         let output = self.checked_output(p.output).await?;
@@ -794,6 +809,7 @@ impl Handler for Daemon {
                     };
                     self.clear_wallpaper(p).await
                 }
+                methods::WALLPAPER_MODE => self.set_mode(parse(params)?).await,
                 methods::PLAYBACK_PAUSE => self.playback(params, true).await,
                 methods::PLAYBACK_RESUME => self.playback(params, false).await,
                 methods::PLAYBACK_SET => self.set_playback(parse(params)?).await,

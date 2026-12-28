@@ -77,6 +77,17 @@ impl Rect {
     }
 }
 
+/// Dónde está un monitor respecto de los demás. La unidad depende del sistema (lógica en
+/// Linux, píxeles reales en Windows), pero es la misma para todos: sirve para dibujarlos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Place {
+    /// Puede ser negativo: a la izquierda o arriba del principal.
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
 /// Un monitor tal como lo ve el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OutputInfo {
@@ -88,6 +99,8 @@ pub struct OutputInfo {
     /// Tamaño lógico (el que usa el escritorio, antes de la escala).
     pub logical: Size,
     pub scale: Scale,
+    /// `None` si el sistema no lo dice.
+    pub place: Option<Place>,
 }
 
 impl OutputInfo {
@@ -304,6 +317,7 @@ mod tests {
             description: String::new(),
             logical: Size::new(w, h),
             scale: Scale(scale),
+            place: None,
         }
     }
 

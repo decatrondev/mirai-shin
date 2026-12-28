@@ -347,6 +347,47 @@ impl Library {
         Ok(())
     }
 
+    /// Cambia cómo se acomoda lo elegido, sin tocar el fondo ni la lista. Un monitor que muestra
+    /// el de todos pasa a tener el suyo; si ese lo cambia una lista, no: dejaría de seguirla,
+    /// así que cambia el de todos. `false` si no hay nada elegido.
+    pub fn set_mode(
+        &mut self,
+        output: &str,
+        mode: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, StoreError> {
+        let stamp = now.to_rfc3339();
+        let tx = self.conn.transaction()?;
+        let mut n = tx.execute(
+            "UPDATE assignments SET mode = ?2, updated_at = ?3
+             WHERE folder IS NOT NULL AND (output = ?1 OR ?1 = ?4)",
+            params![output, mode, stamp, ALL_OUTPUTS],
+        )?;
+        let own: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM assignments WHERE output = ?1)",
+            [output],
+            |r| r.get(0),
+        )?;
+        if n == 0 && !own {
+            n = tx.execute(
+                "UPDATE assignments SET mode = ?1, updated_at = ?2
+                 WHERE output = ?3 AND folder IS NOT NULL
+                   AND EXISTS (SELECT 1 FROM playlist_outputs WHERE output = ?3)",
+                params![mode, stamp, ALL_OUTPUTS],
+            )?;
+        }
+        if n == 0 && !own {
+            n = tx.execute(
+                "INSERT INTO assignments (output, folder, mode, updated_at)
+                 SELECT ?1, folder, ?2, ?3 FROM assignments
+                 WHERE output = ?4 AND folder IS NOT NULL",
+                params![output, mode, stamp, ALL_OUTPUTS],
+            )?;
+        }
+        tx.commit()?;
+        Ok(n > 0)
+    }
+
     /// Un fondo que se va a quitar deja de estar elegido: los monitores que lo tenían quedan
     /// sin fondo. Devuelve lo que había elegido, para `restore_assignments` si no se pudo quitar.
     pub fn unassign_folder(
@@ -992,6 +1033,46 @@ mod tests {
         let (mut lib, _) =
             Library::open(&t.path().join("library.db"), &t.path().join("b"), at(1)).unwrap();
         assert_eq!(lib.rescan(&wall, at(1)).unwrap().invalid, 1);
+    }
+
+    #[test]
+    fn encuadre() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut lib, _) =
+            Library::open(&t.path().join("library.db"), &t.path().join("b"), at(1)).unwrap();
+        let now = Utc::now();
+        let get = |lib: &Library| -> Vec<(String, Option<String>, String)> {
+            let all = lib.assignments().unwrap();
+            all.into_iter()
+                .map(|a| (a.output, a.folder, a.mode))
+                .collect()
+        };
+        let row = |o: &str, f: &str, m: &str| (o.to_string(), Some(f.to_string()), m.to_string());
+        assert!(
+            !lib.set_mode(ALL_OUTPUTS, "fit", now).unwrap(),
+            "nada elegido"
+        );
+        assert!(!lib.set_mode("DP-1", "fit", now).unwrap());
+
+        // Uno que mostraba el de todos se aparta, con el mismo fondo.
+        lib.assign(ALL_OUTPUTS, "a", "fill", now).unwrap();
+        assert!(lib.set_mode("DP-1", "fit", now).unwrap());
+        assert_eq!(get(&lib), [row("*", "a", "fill"), row("DP-1", "a", "fit")]);
+        assert!(lib.set_mode(ALL_OUTPUTS, "center", now).unwrap());
+        assert_eq!(
+            get(&lib),
+            [row("*", "a", "center"), row("DP-1", "a", "center")]
+        );
+        // Sin fondo a propósito: no se le pone uno.
+        lib.unassign("DP-2", now).unwrap();
+        assert!(!lib.set_mode("DP-2", "fit", now).unwrap());
+
+        // Con una lista en todos, nadie deja de seguirla.
+        let id = lib.create_playlist("L", 60, now).unwrap();
+        lib.play(ALL_OUTPUTS, id, "b", "fill", &[], now).unwrap();
+        assert!(lib.set_mode("DP-1", "stretch", now).unwrap());
+        assert_eq!(get(&lib), [row("*", "b", "stretch")]);
+        assert_eq!(lib.playlist_uses().unwrap().len(), 1);
     }
 
     #[test]

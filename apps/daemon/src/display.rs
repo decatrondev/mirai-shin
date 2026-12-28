@@ -17,7 +17,7 @@ use miraishin_core::pause::{self, OutputSignals, PauseReason, PauseSettings, Sys
 use miraishin_core::playback::{self, PlaybackSettings};
 use miraishin_core::surface::Size;
 use miraishin_core::surface::{EventSink, Frame, OutputInfo, Surface, SurfaceError, SurfaceEvent};
-use miraishin_ipc::{events, Event, OutputItem, OutputsList};
+use miraishin_ipc::{events, Event, OutputItem, OutputPlace, OutputsList};
 use miraishin_render_image as render;
 use miraishin_store::{Assignment, Library, PlaylistUse, ALL_OUTPUTS};
 use serde_json::json;
@@ -165,6 +165,7 @@ impl Display {
             events,
             shown: HashMap::new(),
             videos: HashSet::new(),
+            known: Vec::new(),
             first: true,
             pause_settings: pause,
             system: SystemSignals::default(),
@@ -328,6 +329,8 @@ struct Worker {
     /// Monitores con un video puesto: en `outputs` se le pregunta a la superficie si de
     /// verdad se ve (en KDE lo sabe Plasma, después de `show_video`).
     videos: HashSet<String>,
+    /// Los monitores como estaban la última vez.
+    known: Vec<OutputInfo>,
     /// En la primera pasada se quita el fondo de los monitores sin nada elegido: en KDE el
     /// de una sesión anterior sigue puesto aunque el daemon se haya reiniciado.
     first: bool,
@@ -514,7 +517,9 @@ impl Worker {
             .map(|o| o.pixel_size())
             .max_by_key(|s| u64::from(s.width) * u64::from(s.height))
             .unwrap_or(Size::new(1920, 1080));
-        let mut changed = false;
+        // Uno nuevo, uno menos o cambiado de lugar: quien los dibuja tiene que saberlo.
+        let mut changed = self.known != outputs;
+        self.known = outputs.clone();
         // La misma imagen se decodifica una sola vez para todos los monitores.
         let mut decoded: HashMap<PathBuf, Result<render::RgbaImage, render::RenderError>> =
             HashMap::new();
@@ -1028,6 +1033,12 @@ impl Worker {
                         pause_unsupported: self.pause_unsupported.contains(&o.name),
                         fps_copy: self.fps_copy.get(&o.name).copied(),
                         playlist: playlist_of(&assignments, &uses, &o.name),
+                        place: o.place.map(|p| OutputPlace {
+                            x: p.x,
+                            y: p.y,
+                            width: p.width,
+                            height: p.height,
+                        }),
                     }
                 })
                 .collect(),
