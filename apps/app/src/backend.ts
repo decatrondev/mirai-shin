@@ -1,17 +1,20 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import type { DaemonState } from './types'
+import type { DaemonState, DraggedFiles } from './types'
 
 /** Lo único que la interfaz sabe del mundo de afuera. Los errores son códigos (`error.*` en las traducciones). */
 export interface Backend {
   state(): Promise<DaemonState>
   onState(fn: (s: DaemonState) => void): () => void
-  /** Avisos del daemon: `library_changed`, `outputs_changed`. */
-  onEvent(fn: (name: string) => void): () => void
+  /** Avisos del daemon: `library_changed`, `outputs_changed`, `import_changed`, `thumbnail_ready`. */
+  onEvent(fn: (name: string, data: unknown) => void): () => void
   call<T>(method: string, params?: unknown): Promise<T>
   start(): Promise<void>
   retry(): Promise<void>
+  /** El selector de archivos del sistema. Vacío si se cierra sin elegir. */
+  pickFiles(label: string): Promise<string[]>
+  onFiles(fn: (files: DraggedFiles) => void): () => void
   window: {
     minimize(): void
     toggleMaximize(): void
@@ -26,10 +29,12 @@ const until = (off: Promise<() => void>) => () => { void off.then(f => f()) }
 const tauri: Backend = {
   state: () => invoke('daemon_state'),
   onState: fn => until(listen<DaemonState>('daemon-state', e => fn(e.payload))),
-  onEvent: fn => until(listen<string>('daemon-event', e => fn(e.payload))),
+  onEvent: fn => until(listen<{ event: string; data: unknown }>('daemon-event', e => fn(e.payload.event, e.payload.data))),
   call: (method, params) => invoke('daemon_call', { method, params }),
   start: () => invoke('daemon_start'),
   retry: () => invoke('daemon_retry'),
+  pickFiles: label => invoke('pick_files', { label }),
+  onFiles: fn => until(listen<DraggedFiles>('files-dragged', e => fn(e.payload))),
   window: {
     minimize: () => void getCurrentWindow().minimize(),
     toggleMaximize: () => void getCurrentWindow().toggleMaximize(),

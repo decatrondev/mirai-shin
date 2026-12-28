@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Backend } from './backend'
 import { StoreContext, useDaemon } from './store'
+import { DropFiles } from './DropFiles'
 import { TitleBar } from './TitleBar'
 import { StatusBar } from './StatusBar'
 import { Explore } from './sections/Explore'
@@ -18,6 +19,7 @@ export function App({ backend }: { backend: Backend }) {
   const store = useDaemon(backend)
   const [section, setSection] = useState<Section>('library')
   const [search, setSearch] = useState('')
+  const toLibrary = useCallback(() => setSection('library'), [])
 
   // Buscar siempre muestra la biblioteca, que es donde se busca.
   const onSearch = (text: string) => { setSearch(text); if (text) setSection('library') }
@@ -41,6 +43,7 @@ export function App({ backend }: { backend: Backend }) {
           {section === 'settings' && <Settings />}
         </main>
         <StatusBar />
+        <DropFiles onDrop={toLibrary} />
       </div>
     </StoreContext>
   )

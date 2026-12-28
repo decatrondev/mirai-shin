@@ -1,5 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Backend } from './backend'
+import { useImports, type Imports } from './imports'
+import { Thumbnails } from './thumbnails'
 import type { DaemonState, LibraryItem, Outputs, Status } from './types'
 
 /** Un dato del daemon: `undefined` mientras llega la primera vez. */
@@ -11,6 +13,8 @@ export type Store = {
   status: Loaded<Status>
   library: Loaded<LibraryItem[]>
   outputs: Loaded<Outputs>
+  thumbnails: Thumbnails
+  imports: Imports
   /** Vuelve a pedir todo. */
   reload: () => void
 }
@@ -47,6 +51,9 @@ export function useDaemon(backend: Backend): Store {
   const [library, loadLibrary] = useData<LibraryItem[]>(backend, 'library.list', (v: { items: LibraryItem[] }) => v.items)
   const [outputs, loadOutputs] = useData<Outputs>(backend, 'outputs.list', v => v)
 
+  const thumbnails = useMemo(() => new Thumbnails(backend), [backend])
+  const imports = useImports(backend, daemon)
+
   useEffect(() => {
     // Primero escuchar y después preguntar: así no se pierde un cambio entre las dos cosas.
     let heard = false
@@ -60,12 +67,13 @@ export function useDaemon(backend: Backend): Store {
   }, [loadStatus, loadLibrary, loadOutputs])
 
   const on = daemon.state === 'on'
-  useEffect(() => { if (on) reload() }, [on, reload])
+  useEffect(() => { if (on) { reload(); thumbnails.refresh() } }, [on, reload, thumbnails])
 
-  useEffect(() => backend.onEvent(name => {
-    if (name === 'library_changed') { void loadLibrary(); void loadStatus() }
+  useEffect(() => backend.onEvent((name, data) => {
+    if (name === 'library_changed') { void loadLibrary(); void loadStatus(); thumbnails.refresh() }
+    if (name === 'thumbnail_ready') thumbnails.ready((data as { folder: string }).folder)
     if (name === 'outputs_changed') { void loadOutputs(); void loadStatus() }
-  }), [backend, loadLibrary, loadOutputs, loadStatus])
+  }), [backend, loadLibrary, loadOutputs, loadStatus, thumbnails])
 
   // Al volver a la ventana se intenta en el momento, sin esperar el turno del puente.
   useEffect(() => {
@@ -75,5 +83,5 @@ export function useDaemon(backend: Backend): Store {
     return () => window.removeEventListener('focus', retry)
   }, [backend, daemon.state])
 
-  return { backend, daemon, status, library, outputs, reload }
+  return { backend, daemon, status, library, outputs, thumbnails, imports, reload }
 }

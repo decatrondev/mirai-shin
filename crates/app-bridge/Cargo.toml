@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 miraishin-ipc = { workspace = true }
+miraishin-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }

@@ -34,6 +34,9 @@ pub const ALLOWED: &[&str] = &[
     methods::OUTPUTS_LIST,
 ];
 
+/// Lo que se puede importar: para el filtro del selector de archivos.
+pub const IMPORT_EXTENSIONS: &[&str] = &["mp4", "webm", "mkv", "png", "jpg", "jpeg", "webp"];
+
 /// Estado de la conexión, tal como lo lee la interfaz.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -277,6 +280,16 @@ impl Link {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn se_puede_importar_lo_mismo_que_acepta_el_daemon() {
+        use miraishin_core::manifest;
+        let mut known = [manifest::VIDEO_EXTENSIONS, manifest::IMAGE_EXTENSIONS].concat();
+        let mut ours = IMPORT_EXTENSIONS.to_vec();
+        known.sort();
+        ours.sort();
+        assert_eq!(ours, known);
+    }
 
     #[test]
     fn la_espera_crece_hasta_el_tope() {
