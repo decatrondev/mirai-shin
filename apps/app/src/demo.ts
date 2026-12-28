@@ -1,8 +1,8 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced */
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
-import type { DaemonState, DraggedFiles, Import, LibraryItem, Output, Outputs, Pauses, Playback, Playlist, Status, Thumbnail } from './types'
+import type { DaemonState, DraggedFiles, General, Import, LibraryItem, Output, Outputs, Pauses, Playback, Playlist, Status, Thumbnail } from './types'
 
 const item = (folder: string, title: string | null, kind: string | null, extra: Partial<LibraryItem> = {}): LibraryItem =>
   ({ folder, title, kind, valid: true, newer_schema: false, issues: [], ...extra })
@@ -40,6 +40,7 @@ export function demo(): Backend {
     : scene === 'same' ? outputs.map(o => ({ ...o, wallpaper: 'aurora', mode: 'fill' as const, paused: null }))
     : scene === 'small' ? [{ ...outputs[0], mode: 'center' as const, copy: '1280x720' }]
     : scene === 'tall' ? [{ ...outputs[2], wallpaper: 'bosque' }, outputs[0]]
+    : scene === 'moved' ? [{ ...outputs[0], problem: 'wallpaper_not_found' }, { ...outputs[1], paused: null, problem: 'wallpaper_not_found' }, outputs[2]]
     : scene === 'problem' ? [{ ...outputs[0], problem: 'video_no_frames' }, { ...outputs[1], paused: null, copy_progress: 40 }] : outputs
   const surface = scene === 'nosurface' ? 'no_layer_shell' : 'plasma'
   let all: string | null = scene === 'same' ? 'aurora' : null
@@ -50,14 +51,24 @@ export function demo(): Backend {
     { id: 3, name: 'Fines de semana en la montaña', every_secs: 5400, shuffle: false, folders: [], uses: [] },
   ]
   if (scene === 'lists') screens = screens.map((o, i) => i === 0 ? { ...o, playlist: 1 } : o)
-  let playback: Playback = { speed: 1, brightness: 0, supported: scene !== 'nosurface' }
+  let playback: Playback = { speed: 1, brightness: 0, fps_limit: scene === 'forced' ? 48 : 0, fps_by_copy: scene !== 'sway', supported: scene !== 'nosurface' }
+  const DIR = '~/.local/share/net.decatron.MiraiShin'
+  const usual = `${DIR}/wallpapers`
+  let general: General = {
+    language: 'system', video_saver: scene === 'forced' ? 'on' : 'auto', log_level: 'info', log_level_forced: scene === 'forced', logs_dir: `${DIR}/logs`,
+    default_folder: scene !== 'moved' && scene !== 'gone',
+    autostart: scene === 'sway' ? { state: 'on', problem: 'autostart_by_hand', command: '"/opt/mirai-shin/miraishin-daemon" --autostart' }
+      : scene === 'asking' ? { state: 'asking', problem: null, command: null }
+      : scene === 'denied' ? { state: 'off', problem: 'autostart_denied', command: null }
+      : scene === 'noauto' ? { state: 'unavailable', problem: 'autostart_unavailable', command: null } : { state: 'off', problem: null, command: null },
+  }
   let pause: Pauses = { on_fullscreen: true, on_maximized: true, on_battery: true, on_lock: true, on_screen_off: true }
   const data: Record<string, unknown> = {
     status: {
-      version: '0.1.0', wallpapers_dir: '~/.local/share/net.decatron.MiraiShin/wallpapers', wallpapers_dir_exists: scene !== 'nofolder',
+      version: '0.1.0', wallpapers_dir: general.default_folder ? usual : '/run/media/ana/Disco externo/Fondos', wallpapers_dir_exists: scene !== 'nofolder' && scene !== 'gone',
       valid: items.filter(i => i.valid).length, invalid: items.filter(i => !i.valid).length,
       surface, surface_available: scene !== 'nosurface', desktop: 'KDE', session: 'wayland', power: 'ac', lock: 'unavailable',
-      ...(scene === 'old' ? {} : { playback, pause }),
+      ...(scene === 'old' ? {} : { playback, pause, settings: general }),
     } satisfies Status,
     'library.list': { items },
     'library.rescan': {},
@@ -88,6 +99,7 @@ export function demo(): Backend {
       return () => onEvent.delete(fn)
     },
     pickFiles: async () => ['/home/ana/Descargas/Calle de neón.mp4', '/home/ana/Descargas/animado.gif'],
+    pickFolder: async () => '/home/ana/Imágenes/Fondos',
     onFiles: fn => {
       const show = (state: DraggedFiles['state']) => () => fn({ state, paths: [] })
       if (scene === 'drop' || scene === 'dropoff') show('over')()
@@ -157,6 +169,21 @@ export function demo(): Backend {
         send('settings_changed', {})
         return { ...playback, ...pause, not_saved: new URLSearchParams(location.search).has('nosave') } as T
       }
+      if (method === 'settings.set' || method === 'folder.set' || method === 'autostart.set') {
+        await wait(method === 'folder.set' ? 500 : 80)
+        const query = new URLSearchParams(location.search)
+        if (query.has('fail')) throw method === 'folder.set' ? 'folder_unreadable' : method === 'autostart.set' ? 'autostart_failed' : 'daemon_timeout'
+        const { path: to, on } = params as { path?: string | null; on?: boolean }
+        const before = data.status as Status
+        let folder = before.wallpapers_dir
+        if (method === 'settings.set') general = { ...general, ...(params as Partial<General>) }
+        if (method === 'autostart.set') general = { ...general, autostart: { ...general.autostart, state: on ? 'on' : 'off', problem: null } }
+        if (method === 'folder.set') { general = { ...general, default_folder: !to }; folder = to ? to.replace('/home/ana', '~') : usual }
+        data.status = { ...before, wallpapers_dir: folder, wallpapers_dir_exists: method === 'folder.set' || before.wallpapers_dir_exists, settings: general }
+        send('settings_changed', {})
+        return { ...general, not_saved: query.has('nosave') } as T
+      }
+      if (method === 'logs.open') { await wait(80); if (new URLSearchParams(location.search).has('fail')) throw 'open_failed' }
       if (method === 'library.remove') {
         await wait(500)
         if (new URLSearchParams(location.search).has('fail')) throw 'remove_failed'
