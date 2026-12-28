@@ -1,6 +1,6 @@
 /* La base crece con la ventana: 14 px en la de siempre, 16 en Full HD, 18 en 2K y 22 en 4K sin escala. */
 html { font-size: clamp(14px, calc(10px + .3125vw), 24px); }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--win); color: var(--fg); font: 1rem/1.5 var(--sans); overflow: hidden; user-select: none; cursor: default; }
 input, .wrap, dd { user-select: text; }
