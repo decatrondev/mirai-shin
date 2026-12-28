@@ -16,6 +16,24 @@ export type Status = {
   desktop: string
   session: string
   power: string
+  /** `locked`, `unlocked` o `unavailable`. */
+  lock?: string
+  /** `null` o ausente con un servicio anterior, igual que `pause`. */
+  playback?: Playback | null
+  pause?: Pauses | null
+}
+
+/** Velocidad y brillo de los videos de todos los monitores. */
+export type Playback = { speed: number; brightness: number; supported: boolean; not_saved?: boolean }
+
+/** Cuándo se pausa el video solo, en todos los monitores. */
+export type Pauses = {
+  on_fullscreen: boolean
+  on_maximized: boolean
+  on_battery: boolean
+  on_lock: boolean
+  on_screen_off: boolean
+  not_saved?: boolean
 }
 
 export type LibraryItem = {
@@ -34,6 +52,8 @@ export type Thumbnail = {
   jpeg: string | null
   width: number | null
   height: number | null
+  /** Lo que pesa el archivo del fondo. */
+  bytes?: number | null
   problem: string | null
 }
 
@@ -63,6 +83,6 @@ export type Output = {
   paused: string | null
 }
 
-export type Outputs = { items: Output[]; surface: string; surface_available: boolean }
+export type Outputs = { items: Output[]; surface: string; surface_available: boolean; all?: string | null }
 
 export type Section = 'explore' | 'library' | 'lists' | 'monitors' | 'settings'

@@ -1,8 +1,8 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall */
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
-import type { DaemonState, DraggedFiles, Import, LibraryItem, Output, Outputs, Status, Thumbnail } from './types'
+import type { DaemonState, DraggedFiles, Import, LibraryItem, Output, Outputs, Pauses, Playback, Status, Thumbnail } from './types'
 
 const item = (folder: string, title: string | null, kind: string | null, extra: Partial<LibraryItem> = {}): LibraryItem =>
   ({ folder, title, kind, valid: true, newer_schema: false, issues: [], ...extra })
@@ -31,14 +31,21 @@ export function demo(): Backend {
   const scene = new URLSearchParams(location.search).get('demo') ?? 'on'
   let items = scene === 'empty' || scene === 'nofolder' ? []
     : scene === 'many' ? Array.from({ length: 60 }, (_, i) => ({ ...library[i % 7], folder: `f${i}` })) : library
-  const screens = scene === 'nosurface' ? []
+  let screens = scene === 'nosurface' ? []
+    : scene === 'copy' ? [{ ...outputs[0], copy_progress: 40 }, ...outputs.slice(1)]
+    : scene === 'bad' ? [{ ...outputs[0], problem: 'video_no_decoder' }, ...outputs.slice(1)]
+    : scene === 'tall' ? [{ ...outputs[2], wallpaper: 'bosque' }, outputs[0]]
     : scene === 'problem' ? [{ ...outputs[0], problem: 'video_no_frames' }, { ...outputs[1], paused: null, copy_progress: 40 }] : outputs
   const surface = scene === 'nosurface' ? 'no_layer_shell' : 'plasma'
+  let all: string | null = null
+  let playback: Playback = { speed: 1, brightness: 0, supported: scene !== 'nosurface' }
+  let pause: Pauses = { on_fullscreen: true, on_maximized: true, on_battery: true, on_lock: true, on_screen_off: true }
   const data: Record<string, unknown> = {
     status: {
       version: '0.1.0', wallpapers_dir: '~/.local/share/net.decatron.MiraiShin/wallpapers', wallpapers_dir_exists: scene !== 'nofolder',
       valid: items.filter(i => i.valid).length, invalid: items.filter(i => !i.valid).length,
-      surface, surface_available: scene !== 'nosurface', desktop: 'KDE', session: 'wayland', power: 'ac',
+      surface, surface_available: scene !== 'nosurface', desktop: 'KDE', session: 'wayland', power: 'ac', lock: 'unavailable',
+      ...(scene === 'old' ? {} : { playback, pause }),
     } satisfies Status,
     'library.list': { items },
     'library.rescan': {},
@@ -78,9 +85,28 @@ export function demo(): Backend {
       if (method === 'library.thumbnail') {
         await wait(60)
         const n = items.findIndex(i => i.folder === folder)
-        if (folder === 'cortado') return { state: 'failed', jpeg: null, width: null, height: null, problem: 'file_damaged' } satisfies Thumbnail as T
+        if (folder === 'cortado') return { state: 'failed', jpeg: null, width: null, height: null, bytes: 412_000, problem: 'file_damaged' } satisfies Thumbnail as T
         const [width, height] = SIZES[n % SIZES.length]
-        return { state: 'ready', jpeg: drawThumb(n, width, height), width, height, problem: null } satisfies Thumbnail as T
+        return { state: 'ready', jpeg: drawThumb(n, width, height), width, height, bytes: (n + 1) * 7_340_000, problem: null } satisfies Thumbnail as T
+      }
+      if (method === 'wallpaper.set') {
+        await wait(400)
+        if (new URLSearchParams(location.search).has('fail')) throw 'unknown_output'
+        const { output } = params as { output?: string }
+        if (!output) all = folder
+        screens = screens.map(o => !output || o.name === output ? { ...o, wallpaper: folder, problem: null, paused: null, copy_progress: null } : o)
+        data['outputs.list'] = { items: screens, surface, surface_available: scene !== 'nosurface', all }
+        send('outputs_changed', {})
+        return data['outputs.list'] as T
+      }
+      if (method === 'playback.set' || method === 'pause.set') {
+        await wait(80)
+        if (new URLSearchParams(location.search).has('fail')) throw 'daemon_timeout'
+        if (method === 'playback.set') playback = { ...playback, ...(params as Partial<Playback>) }
+        else pause = { ...pause, ...(params as Partial<Pauses>) }
+        data.status = { ...(data.status as Status), playback, pause }
+        send('settings_changed', {})
+        return { ...playback, ...pause, not_saved: new URLSearchParams(location.search).has('nosave') } as T
       }
       if (method === 'library.remove') {
         await wait(500)

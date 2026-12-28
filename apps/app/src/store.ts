@@ -17,6 +17,8 @@ export type Store = {
   imports: Imports
   /** Vuelve a pedir todo. */
   reload: () => void
+  /** Vuelve a pedir solo los monitores. */
+  reloadOutputs: () => void
 }
 
 export const StoreContext = createContext<Store | null>(null)
@@ -73,7 +75,16 @@ export function useDaemon(backend: Backend): Store {
     if (name === 'library_changed') { void loadLibrary(); void loadStatus(); thumbnails.refresh() }
     if (name === 'thumbnail_ready') thumbnails.ready((data as { folder: string }).folder)
     if (name === 'outputs_changed') { void loadOutputs(); void loadStatus() }
+    if (name === 'settings_changed') void loadStatus()
   }), [backend, loadLibrary, loadOutputs, loadStatus, thumbnails])
+
+  // En KDE la pausa por una ventana encima la decide el escritorio, sin avisar: se mira al volver.
+  useEffect(() => {
+    if (!on) return
+    const look = () => void loadOutputs()
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [on, loadOutputs])
 
   // Al volver a la ventana se intenta en el momento, sin esperar el turno del puente.
   useEffect(() => {
@@ -83,5 +94,5 @@ export function useDaemon(backend: Backend): Store {
     return () => window.removeEventListener('focus', retry)
   }, [backend, daemon.state])
 
-  return { backend, daemon, status, library, outputs, thumbnails, imports, reload }
+  return { backend, daemon, status, library, outputs, thumbnails, imports, reload, reloadOutputs: loadOutputs }
 }

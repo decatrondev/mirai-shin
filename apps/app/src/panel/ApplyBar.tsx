@@ -1,0 +1,105 @@
+import { useRef, useState, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useStore } from '../store'
+import { codeText, titleOf } from '../text'
+import { useThumbnailOf } from '../thumbnails'
+import type { Output } from '../types'
+import type { Selection } from './selection'
+
+/** Alto en `rem` del monitor más alto; los demás salen a escala. */
+const TALL = 3.4
+
+type Props = { selection: Selection; onAim: (output: string) => void; preview: RefObject<HTMLDivElement | null> }
+
+/** A qué monitor va, y el botón. Siempre a la vista. */
+export function ApplyBar({ selection: { item, output, number }, onAim, preview }: Props) {
+  const { t } = useTranslation()
+  const { backend, outputs, thumbnails, reloadOutputs } = useStore()
+  const [busy, setBusy] = useState(false)
+  // El error es de ese fondo en ese monitor: al elegir otro, no se muestra.
+  const [failed, setFailed] = useState<{ key: string; code: string }>()
+  const row = useRef<HTMLDivElement>(null)
+  const screens = outputs.data?.items ?? []
+  const tallest = Math.max(...screens.map(o => o.height), 1)
+  const key = `${item.folder}\n${output?.name ?? ''}`
+
+  const here = output ? output.wallpaper === item.folder : outputs.data?.all === item.folder
+  const copying = here && output?.copy_progress != null
+  const done = here && !output?.problem
+  const idle = !busy && !done && outputs.data !== undefined
+  const text = busy ? t('panel.applying')
+    : copying ? t('monitors.copying', { percent: output.copy_progress })
+    : done ? (output ? t('panel.applied', { number }) : t('panel.appliedNone'))
+    : here ? t('error.retry') : t('panel.apply')
+
+  const apply = async () => {
+    if (!idle) return
+    setBusy(true)
+    setFailed(undefined)
+    try {
+      await backend.call('wallpaper.set', { folder: item.folder, output: output?.name })
+      const target = row.current?.querySelector('input:checked + .mini')
+      if (preview.current && target) fly(preview.current, target, thumbnails.get(item.folder)?.jpeg)
+    } catch (e) {
+      setFailed({ key, code: String(e) })
+    }
+    // Sin escritorio donde mostrarlo no hay aviso: se pide.
+    reloadOutputs()
+    setBusy(false)
+  }
+
+  return (
+    <div className="apply">
+      <div className="apply-head">
+        <b id="apply-in">{t('panel.applyIn')}</b>
+        {output && <span>{t('monitors.number', { number })}{output.description && `, ${output.description}`}</span>}
+      </div>
+      {screens.length > 0
+        ? (
+          <div className="apply-screens" role="radiogroup" aria-labelledby="apply-in" ref={row}>
+            {screens.map((o, i) => (
+              <Mini key={o.name} output={o} number={i + 1} height={TALL * o.height / tallest} checked={o.name === output?.name} onAim={() => onAim(o.name)} />
+            ))}
+          </div>
+        )
+        : outputs.data && <p className="muted">{t('panel.noScreens')}</p>}
+      {failed?.key === key && <p className="is-bad" role="alert">{codeText(t, 'error', failed.code)}</p>}
+      {/* `aria-disabled` y no `disabled`: así el foco no se pierde al aplicar. */}
+      <button type="button" className="ms-action" aria-disabled={!idle} onClick={() => void apply()}><span role="status">{text}</span></button>
+    </div>
+  )
+}
+
+function Mini({ output: o, number, height, checked, onAim }: { output: Output; number: number; height: number; checked: boolean; onAim: () => void }) {
+  const { t } = useTranslation()
+  const { library, thumbnails } = useStore()
+  const usable = library.data?.some(i => i.valid && i.folder === o.wallpaper)
+  const thumb = useThumbnailOf(thumbnails, usable ? o.wallpaper : null)
+  const title = titleOf(library.data, o.wallpaper) ?? t('monitors.none')
+  const label = `${t('monitors.number', { number })}: ${title}${o.paused ? `. ${t('monitors.paused', { reason: codeText(t, 'pause', o.paused) })}` : ''}`
+  return (
+    <label title={label}>
+      <input type="radio" name="apply-in" checked={checked} onChange={onAim} aria-label={label} />
+      <span className="mini" data-paused={o.paused ? true : undefined} style={{ width: `${height * o.width / o.height}rem`, height: `${height}rem` }}>
+        {thumb?.jpeg && <img src={`data:image/jpeg;base64,${thumb.jpeg}`} alt="" draggable={false} />}
+        <b>{number}</b>
+      </span>
+    </label>
+  )
+}
+
+/** El fondo «viaja» de la vista previa al monitor: así se ve que pasó (DISENO.md §6). */
+function fly(from: Element, to: Element, jpeg?: string | null) {
+  if (!jpeg || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const [a, b] = [from.getBoundingClientRect(), to.getBoundingClientRect()]
+  const img = new Image()
+  img.src = `data:image/jpeg;base64,${jpeg}`
+  img.alt = ''
+  img.className = 'fly'
+  Object.assign(img.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` })
+  document.body.append(img)
+  img.animate(
+    [{ transform: 'none' }, { transform: `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width}, ${b.height / a.height})`, opacity: .7 }],
+    { duration: 480, easing: 'cubic-bezier(.3, .7, .2, 1)' },
+  ).finished.finally(() => img.remove())
+}

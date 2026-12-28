@@ -1,0 +1,86 @@
+import { useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Screen } from '@mirai-shin/ui'
+import { useStore } from '../store'
+import { codeText } from '../text'
+import { useThumbnailOf } from '../thumbnails'
+import { ApplyBar } from './ApplyBar'
+import { PauseFields, PlaybackFields, usePlayback } from './Fields'
+import type { Selection } from './selection'
+
+/** Lo más ancho que entra en la ventana angosta, y lo más alto sin comerse el panel. En `rem`. */
+const PREVIEW: [number, number] = [16.8, 12.6]
+
+/** El fondo elegido: cómo queda en el monitor, sus datos y sus controles. «Aplicar» queda fijo al pie. */
+export function Panel({ selection, onAim }: { selection: Selection; onAim: (output: string) => void }) {
+  const { t } = useTranslation()
+  const { item, output, number } = selection
+  const playback = usePlayback()
+  const preview = useRef<HTMLDivElement>(null)
+  const title = item.title || item.folder
+
+  return (
+    <aside className="panel" aria-labelledby="panel-title">
+      <div className="panel-body">
+        <Preview selection={selection} brightness={item.kind === 'video' ? playback.value?.brightness ?? 0 : 0} ref={preview} />
+        <p className="panel-caption">
+          {output
+            ? t('panel.preview', { number, width: output.pixel_width || output.width, height: output.pixel_height || output.height })
+            : t('panel.previewNone')}
+        </p>
+        <State selection={selection} />
+        <h2 id="panel-title" className="wrap">{title}</h2>
+        <Facts selection={selection} />
+        <PlaybackFields playback={playback} />
+        <PauseFields />
+      </div>
+      <ApplyBar selection={selection} onAim={onAim} preview={preview} />
+    </aside>
+  )
+}
+
+function Preview({ selection: { item, output }, brightness, ref }: { selection: Selection; brightness: number; ref: React.Ref<HTMLDivElement> }) {
+  const { t } = useTranslation()
+  const thumb = useThumbnailOf(useStore().thumbnails, item.folder)
+  return (
+    <Screen width={output?.width || 16} height={output?.height || 9} within={PREVIEW}>
+      <div className="preview" ref={ref}>
+        {thumb?.jpeg && <img src={`data:image/jpeg;base64,${thumb.jpeg}`} alt="" draggable={false} />}
+        {thumb?.jpeg && brightness !== 0 && <i style={{ background: brightness < 0 ? '#000' : '#fff', opacity: Math.abs(brightness) / 100 }} />}
+        {thumb?.state === 'failed' && <p>{codeText(t, 'thumbnail', thumb.problem ?? '')}</p>}
+      </div>
+    </Screen>
+  )
+}
+
+/** Si ese fondo ya está en ese monitor y algo pasa con él, se dice aquí. */
+function State({ selection: { item, output } }: { selection: Selection }) {
+  const { t } = useTranslation()
+  if (!output || output.wallpaper !== item.folder) return null
+  if (output.copy_progress != null) return <p className="panel-state" role="status">{t('panel.copying')}</p>
+  if (output.problem) return <p className="panel-state" data-bad role="status">{codeText(t, 'problem', output.problem)}</p>
+  if (output.paused) return <p className="panel-state" role="status">{t('monitors.paused', { reason: codeText(t, 'pause', output.paused) })}</p>
+  return null
+}
+
+function Facts({ selection: { item } }: { selection: Selection }) {
+  const { t, i18n } = useTranslation()
+  const { thumbnails, outputs } = useStore()
+  const thumb = useThumbnailOf(thumbnails, item.folder)
+  const screens = (outputs.data?.items ?? []).flatMap((o, n) => o.wallpaper === item.folder ? [n + 1] : [])
+  // Mientras se lee el archivo no se dice «no se sabe».
+  const unknown = thumb ? t('settings.unknown') : '…'
+  const rows: [string, string][] = [
+    [t('panel.kind'), t(`library.${item.kind === 'video' ? 'video' : 'image'}`)],
+    [t('panel.resolution'), thumb?.width && thumb.height ? `${thumb.width}×${thumb.height}` : unknown],
+    [t('panel.weight'), thumb?.bytes != null ? weight(thumb.bytes, i18n.language) : unknown],
+    [t('panel.usedIn'), screens.length ? t('panel.usedScreens', { count: screens.length, screens: screens.join(', ') }) : t('panel.usedNone')],
+  ]
+  return <dl className="panel-facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+}
+
+function weight(bytes: number, language: string): string {
+  const [unit, size] = bytes >= 1e9 ? ['gigabyte', 1e9] : bytes >= 1e6 ? ['megabyte', 1e6] : ['kilobyte', 1e3]
+  const value = Math.max(bytes / (size as number), .1)
+  return new Intl.NumberFormat(language, { style: 'unit', unit: unit as string, maximumFractionDigits: value < 10 ? 1 : 0 }).format(value)
+}

@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice } from '@mirai-shin/ui'
 import { DaemonGate, LoadError, SurfaceNote } from '../DaemonGate'
 import { useStore } from '../store'
 import { codeText, issueText } from '../text'
 import { useThumbnail } from '../thumbnails'
+import type { Selection } from '../panel/selection'
 import type { Import, LibraryItem } from '../types'
 import { RemoveDialog } from './RemoveDialog'
 
@@ -14,7 +15,9 @@ const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCa
 const FILTERS = ['all', 'video', 'image'] as const
 type Filter = typeof FILTERS[number]
 
-export function Library(props: { search: string; onClear: () => void }) {
+type Props = { search: string; onClear: () => void; selection?: Selection; onPick: (folder: string) => void }
+
+export function Library(props: Props) {
   const { t } = useTranslation()
   return (
     <>
@@ -24,7 +27,7 @@ export function Library(props: { search: string; onClear: () => void }) {
   )
 }
 
-function Loaded({ search, onClear }: { search: string; onClear: () => void }) {
+function Loaded({ search, onClear, selection, onPick }: Props) {
   const { t } = useTranslation()
   const { backend, status, library, outputs, imports, reload } = useStore()
   const [filter, setFilter] = useState<Filter>('all')
@@ -76,6 +79,9 @@ function Loaded({ search, onClear }: { search: string; onClear: () => void }) {
   const fresh = new Set(imports.list.filter(i => i.state === 'done').map(i => i.folder))
   const screensOf = (i: LibraryItem) => (outputs.data?.items ?? []).flatMap((o, n) => o.wallpaper === i.folder ? [n + 1] : [])
 
+  // Las miniaturas toman la forma del monitor elegido: se recortan como va a quedar.
+  const { width, height } = selection?.output ?? { width: 16, height: 9 }
+
   return (
     <>
       <SurfaceNote />
@@ -93,8 +99,16 @@ function Loaded({ search, onClear }: { search: string; onClear: () => void }) {
       {error && <LoadError code={error} onRetry={() => void rescan()} />}
 
       {items.length > 0 && (
-        <ul className="grid" aria-label={t('library.listLabel')}>
-          {items.map(i => <Tile key={i.folder} item={i} screens={screensOf(i)} fresh={fresh.has(i.folder)} onRemove={() => setRemoving(i)} />)}
+        <ul
+          className="grid" aria-label={t('library.listLabel')} data-tall={height > width || undefined}
+          style={{ '--shape': `${100 * height / width}%` } as CSSProperties}
+        >
+          {items.map(i => (
+            <Tile
+              key={i.folder} item={i} screens={screensOf(i)} fresh={fresh.has(i.folder)} picked={i.folder === selection?.item.folder}
+              onPick={() => onPick(i.folder)} onRemove={() => setRemoving(i)}
+            />
+          ))}
         </ul>
       )}
       {items.length === 0 && bad.length === 0 && (text
@@ -112,25 +126,30 @@ function Loaded({ search, onClear }: { search: string; onClear: () => void }) {
   )
 }
 
-function Tile({ item, screens, fresh, onRemove }: { item: LibraryItem; screens: number[]; fresh: boolean; onRemove: () => void }) {
+type TileProps = { item: LibraryItem; screens: number[]; fresh: boolean; picked: boolean; onPick: () => void; onRemove: () => void }
+
+function Tile({ item, screens, fresh, picked, onPick, onRemove }: TileProps) {
   const { t } = useTranslation()
   const { thumbnails } = useStore()
   const [ref, thumb] = useThumbnail<HTMLLIElement>(thumbnails, item.folder)
   const title = item.title || item.folder
   const kind = t(`library.${item.kind === 'video' ? 'video' : 'image'}`)
   return (
-    <li ref={ref} className="tile" data-fresh={fresh || undefined}>
-      <div className="thumb">
-        {thumb?.jpeg && <img src={`data:image/jpeg;base64,${thumb.jpeg}`} alt="" draggable={false} />}
-        {thumb?.state === 'failed' && <p>{codeText(t, 'thumbnail', thumb.problem ?? '')}</p>}
-        {screens.length > 0 && <span className="used">{t('library.inUse', { count: screens.length, screens: screens.join(', ') })}</span>}
-        <button type="button" className="tile-remove" aria-label={t('remove.label', { title })} title={t('remove.button')} onClick={onRemove}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5V2.8h3v1.7M4 4.5l.7 8.7h6.6l.7-8.7M6.7 7v3.8M9.3 7v3.8" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
-      </div>
-      <b title={title}>{title}</b>
-      <span>{thumb?.width && thumb.height ? t('library.meta', { kind, width: thumb.width, height: thumb.height }) : kind}</span>
-      {item.newer_schema && <span className="is-warn">{t('library.newer')}</span>}
+    <li ref={ref} className="tile">
+      <button type="button" className="tile-pick" aria-pressed={picked} onClick={onPick}>
+        <span className="thumb">
+          {thumb?.jpeg && <img src={`data:image/jpeg;base64,${thumb.jpeg}`} alt="" draggable={false} />}
+          {thumb?.state === 'failed' && <span className="thumb-note">{codeText(t, 'thumbnail', thumb.problem ?? '')}</span>}
+          {fresh && <span className="fresh">{t('library.fresh')}</span>}
+          {screens.length > 0 && <span className="used">{t('library.inUse', { count: screens.length, screens: screens.join(', ') })}</span>}
+        </span>
+        <b title={title}>{title}</b>
+        <span className="tile-meta">{thumb?.width && thumb.height ? t('library.meta', { kind, width: thumb.width, height: thumb.height }) : kind}</span>
+        {item.newer_schema && <span className="tile-meta is-warn">{t('library.newer')}</span>}
+      </button>
+      <button type="button" className="tile-remove" aria-label={t('remove.label', { title })} title={t('remove.button')} onClick={onRemove}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5V2.8h3v1.7M4 4.5l.7 8.7h6.6l.7-8.7M6.7 7v3.8M9.3 7v3.8" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
     </li>
   )
 }

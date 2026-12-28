@@ -72,6 +72,11 @@ export function useThumbnail<T extends HTMLElement>(thumbnails: Thumbnails, fold
     watch.observe(ref.current)
     return () => watch.disconnect()
   }, [])
-  useEffect(() => near ? thumbnails.want(folder) : undefined, [near, thumbnails, folder])
-  return [ref, useSyncExternalStore(thumbnails.subscribe, () => thumbnails.get(folder))]
+  return [ref, useThumbnailOf(thumbnails, near ? folder : null) ?? thumbnails.get(folder)]
+}
+
+/** La miniatura de un fondo que está siempre a la vista (`null` = ninguno). */
+export function useThumbnailOf(thumbnails: Thumbnails, folder: string | null): Thumbnail | undefined {
+  useEffect(() => folder === null ? undefined : thumbnails.want(folder), [thumbnails, folder])
+  return useSyncExternalStore(thumbnails.subscribe, () => folder === null ? undefined : thumbnails.get(folder))
 }
