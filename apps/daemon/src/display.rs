@@ -19,9 +19,9 @@ use miraishin_core::surface::Size;
 use miraishin_core::surface::{EventSink, Frame, OutputInfo, Surface, SurfaceError, SurfaceEvent};
 use miraishin_ipc::{events, Event, OutputItem, OutputsList};
 use miraishin_render_image as render;
-use miraishin_store::{Assignment, Library, ALL_OUTPUTS};
+use miraishin_store::{Assignment, Library, PlaylistUse, ALL_OUTPUTS};
 use serde_json::json;
-use tokio::sync::{broadcast, oneshot};
+use tokio::sync::{broadcast, oneshot, watch};
 
 use crate::copies;
 
@@ -93,6 +93,7 @@ pub struct Display {
     playback_supported: bool,
     /// El límite de cuadros lo hace el daemon con una copia del video (KDE).
     fps_by_copy: bool,
+    watched: watch::Receiver<Vec<String>>,
 }
 
 /// Cuánto espera `stop` a que el hilo suelte la superficie.
@@ -143,7 +144,9 @@ impl Display {
             ffmpeg = video.ffmpeg.is_some(),
             "video copies"
         );
+        let (watched_tx, watched) = watch::channel(Vec::new());
         let worker = Worker {
+            watched: watched_tx,
             tx: tx.clone(),
             video,
             levels: HashMap::new(),
@@ -191,6 +194,7 @@ impl Display {
             finished: Arc::new(Mutex::new(finished)),
             playback_supported,
             fps_by_copy,
+            watched,
         };
         display.apply_nowait();
         display
@@ -198,6 +202,12 @@ impl Display {
 
     pub fn surface(&self) -> (&str, bool) {
         (&self.surface, self.available)
+    }
+
+    /// Los monitores que alguien puede estar mirando: conectados y encendidos, con la sesión
+    /// sin bloquear y el equipo despierto. Una ventana encima no cuenta.
+    pub fn watched(&self) -> watch::Receiver<Vec<String>> {
+        self.watched.clone()
     }
 
     /// Pone lo elegido y espera a que termine (para responder con el estado real).
@@ -321,6 +331,8 @@ struct Worker {
     /// En la primera pasada se quita el fondo de los monitores sin nada elegido: en KDE el
     /// de una sesión anterior sigue puesto aunque el daemon se haya reiniciado.
     first: bool,
+    /// Ver `Display::watched`.
+    watched: watch::Sender<Vec<String>>,
     // ---- Pausa (fase 3)
     pause_settings: PauseSettings,
     system: SystemSignals,
@@ -399,6 +411,7 @@ impl Worker {
                     if s.screen_off != off {
                         s.screen_off = off;
                         tracing::info!(output = %output, off, "screen power");
+                        self.update_watched();
                         if self.update_pause() {
                             self.send_outputs();
                         }
@@ -712,12 +725,27 @@ impl Worker {
             .retain(|name, _| present.contains(&name.as_str()));
         self.problems
             .retain(|name, _| present.contains(&name.as_str()));
+        self.update_watched();
         if self.update_pause() {
             changed = true;
         }
         if changed {
             self.send_outputs();
         }
+    }
+
+    fn update_watched(&self) {
+        let away = self.system.locked || self.system.asleep;
+        let mut now: Vec<String> = match &self.surface {
+            Some(s) if !away => s.outputs().into_iter().map(|o| o.name).collect(),
+            _ => Vec::new(),
+        };
+        now.retain(|o| !self.signals.get(o).is_some_and(|s| s.screen_off));
+        self.watched.send_if_modified(|before| {
+            let changed = *before != now;
+            *before = now;
+            changed
+        });
     }
 
     fn send_outputs(&self) {
@@ -763,6 +791,7 @@ impl Worker {
         let f = field(&mut self.system);
         if *f != on {
             *f = on;
+            self.update_watched();
             if self.update_pause() {
                 self.send_outputs();
             }
@@ -950,6 +979,10 @@ impl Worker {
             .unwrap_or_default();
         let assignments = Self::assignments(&self.library);
         let all = assignments.iter().find(|a| a.output == ALL_OUTPUTS);
+        let uses = {
+            let lib = self.library.lock().unwrap_or_else(|p| p.into_inner());
+            lib.playlist_uses().unwrap_or_default()
+        };
         OutputsList {
             items: outputs
                 .iter()
@@ -994,6 +1027,7 @@ impl Worker {
                             .map(|r| r.as_str().to_string()),
                         pause_unsupported: self.pause_unsupported.contains(&o.name),
                         fps_copy: self.fps_copy.get(&o.name).copied(),
+                        playlist: playlist_of(&assignments, &uses, &o.name),
                     }
                 })
                 .collect(),
@@ -1001,6 +1035,10 @@ impl Worker {
             surface_available: self.available,
             all: all.and_then(|a| a.folder.clone()),
             all_mode: all.map(|a| a.mode.clone()),
+            all_playlist: uses
+                .iter()
+                .find(|u| u.output == ALL_OUTPUTS)
+                .map(|u| u.playlist),
         }
     }
 }
@@ -1121,6 +1159,16 @@ pub fn resolve(assignments: &[Assignment], output: &str) -> Option<(String, FitM
     let chosen = own.or_else(|| assignments.iter().find(|a| a.output == ALL_OUTPUTS))?;
     let folder = chosen.folder.clone()?;
     Some((folder, FitMode::parse(&chosen.mode).unwrap_or_default()))
+}
+
+/// La lista que cambia el fondo de un monitor: la suya, o la de todos si no tiene nada propio.
+fn playlist_of(assignments: &[Assignment], uses: &[PlaylistUse], output: &str) -> Option<i64> {
+    let of = |name: &str| uses.iter().find(|u| u.output == name).map(|u| u.playlist);
+    if assignments.iter().any(|a| a.output == output) {
+        of(output)
+    } else {
+        of(output).or_else(|| of(ALL_OUTPUTS))
+    }
 }
 
 /// Archivo de un fondo según su tipo.

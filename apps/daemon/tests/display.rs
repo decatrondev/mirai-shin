@@ -1487,3 +1487,257 @@ async fn quitar_un_fondo_puesto() {
     assert_eq!(list["all"], Value::Null);
     stop(c, task).await;
 }
+
+// ---- Listas (fase 4.4)
+
+const GREEN: [u8; 4] = [0, 255, 0, 255];
+
+/// Dos monitores y tres imágenes; `before` prepara la base antes de que arranque el daemon.
+fn lists_setup(
+    t: &std::path::Path,
+    before: impl FnOnce(&mut miraishin_store::Library),
+) -> (Paths, Endpoint, Shared) {
+    let paths = Paths::under(t);
+    let wall = paths.default_wallpapers_dir();
+    image_wallpaper(&wall, "rojo", RED);
+    image_wallpaper(&wall, "azul", BLUE);
+    image_wallpaper(&wall, "verde", GREEN);
+    let now = chrono::Utc::now();
+    let (mut lib, _) =
+        miraishin_store::Library::open(&paths.library_db(), &paths.backups_dir(), now).unwrap();
+    lib.rescan(&wall, now).unwrap();
+    before(&mut lib);
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 40, 20, 120), out("DP-2", 40, 20, 120)],
+        ..Screen::default()
+    }));
+    (paths, endpoint(t), screen)
+}
+
+fn save_list(lib: &mut miraishin_store::Library, every_secs: u64, folders: &[&str]) -> i64 {
+    let now = chrono::Utc::now();
+    let id = lib.create_playlist("Lista", every_secs, now).unwrap();
+    let list = miraishin_store::Playlist {
+        id,
+        name: "Lista".into(),
+        every_secs,
+        shuffle: false,
+        folders: folders.iter().map(|f| f.to_string()).collect(),
+    };
+    lib.save_playlist(&list, now).unwrap();
+    id
+}
+
+#[tokio::test]
+async fn listas_crear_cambiar_y_usar() {
+    let t = tempfile::tempdir().unwrap();
+    let (paths, ep, screen) = lists_setup(t.path(), |_| {});
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+
+    let r = c
+        .call(
+            methods::PLAYLISTS_CREATE,
+            json!({"name": " Noche ", "folders": ["rojo"]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (&r["name"], &r["every_secs"]),
+        (&json!("Noche"), &json!(1800))
+    );
+    let id = r["id"].clone();
+    let empty = c
+        .call(methods::PLAYLISTS_CREATE, json!({"name": "Vacía"}))
+        .await
+        .unwrap()["id"]
+        .clone();
+
+    // Lo que no sirve no cambia nada.
+    for (method, params, want) in [
+        (
+            methods::PLAYLISTS_CREATE,
+            json!({"name": "  "}),
+            codes::PLAYLIST_BAD_NAME,
+        ),
+        (
+            methods::PLAYLISTS_CREATE,
+            json!({"name": "x", "folders": ["no-esta"]}),
+            codes::WALLPAPER_NOT_FOUND,
+        ),
+        (
+            methods::PLAYLISTS_UPDATE,
+            json!({"id": id, "shuffle": true, "every_secs": 5}),
+            codes::OUT_OF_RANGE,
+        ),
+        (
+            methods::PLAYLISTS_ADD,
+            json!({"id": 99, "folder": "rojo"}),
+            codes::PLAYLIST_NOT_FOUND,
+        ),
+        (
+            methods::PLAYLISTS_PLAY,
+            json!({"id": empty}),
+            codes::PLAYLIST_EMPTY,
+        ),
+        (
+            methods::PLAYLISTS_PLAY,
+            json!({"id": id, "output": "DP-9"}),
+            codes::UNKNOWN_OUTPUT,
+        ),
+        (
+            methods::PLAYLISTS_DELETE,
+            json!({"id": 99}),
+            codes::PLAYLIST_NOT_FOUND,
+        ),
+    ] {
+        assert_eq!(code(c.call(method, params).await), want);
+    }
+
+    let add = json!({"id": id, "folder": "azul"});
+    c.call(methods::PLAYLISTS_ADD, add.clone()).await.unwrap();
+    let r = c.call(methods::PLAYLISTS_ADD, add).await.unwrap();
+    assert_eq!(r["folders"], json!(["rojo", "azul"]), "una sola vez");
+    assert_eq!(r["shuffle"], json!(false));
+    let r = c
+        .call(
+            methods::PLAYLISTS_UPDATE,
+            json!({"id": id, "folders": ["azul", "verde", "rojo"], "every_secs": 60}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r["folders"], json!(["azul", "verde", "rojo"]));
+
+    // En todos, y después un fondo fijo en uno: ese sale de la lista.
+    let r = c
+        .call(methods::PLAYLISTS_PLAY, json!({"id": id}))
+        .await
+        .unwrap();
+    assert_eq!((&r["all"], &r["all_playlist"]), (&json!("azul"), &id));
+    assert_eq!(r["items"][1]["playlist"], id);
+    assert_eq!(color(&screen, "DP-1"), Some(BLUE));
+    let r = c
+        .call(
+            methods::WALLPAPER_SET,
+            json!({"folder": "rojo", "output": "DP-2"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r["items"][0]["playlist"], id);
+    assert_eq!(r["items"][1]["playlist"], Value::Null);
+    let r = c.call(methods::PLAYLISTS_LIST, Value::Null).await.unwrap();
+    let used = &r["items"][0]["uses"][0];
+    assert_eq!(
+        (&used["output"], &used["waiting"]),
+        (&Value::Null, &json!(false))
+    );
+    let next = chrono::DateTime::parse_from_rfc3339(used["next_at"].as_str().unwrap()).unwrap();
+    let left = (next.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_seconds();
+    assert!((50..=61).contains(&left), "{left}");
+
+    // Sacar de la lista el que se ve: cambia sin esperar.
+    c.call(
+        methods::PLAYLISTS_UPDATE,
+        json!({"id": id, "folders": ["verde", "rojo"]}),
+    )
+    .await
+    .unwrap();
+    wait_for(|| color(&screen, "DP-1") == Some(GREEN)).await;
+    // Quitarlo de la biblioteca: igual, y sale de la lista.
+    c.call(methods::LIBRARY_REMOVE, json!({"folder": "verde"}))
+        .await
+        .unwrap();
+    wait_for(|| color(&screen, "DP-1") == Some(RED)).await;
+    let r = c.call(methods::PLAYLISTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(r["items"][0]["folders"], json!(["rojo"]));
+    // Con un solo fondo no hay próximo cambio.
+    assert_eq!(r["items"][0]["uses"][0]["next_at"], Value::Null);
+
+    // Dejar de usarla conserva el fondo.
+    let r = c.call(methods::PLAYLISTS_STOP, Value::Null).await.unwrap();
+    assert_eq!(
+        (&r["all"], &r["all_playlist"]),
+        (&json!("rojo"), &Value::Null)
+    );
+    assert_eq!(color(&screen, "DP-1"), Some(RED));
+    c.call(methods::PLAYLISTS_DELETE, json!({"id": id}))
+        .await
+        .unwrap();
+    let r = c.call(methods::PLAYLISTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(r["items"].as_array().unwrap().len(), 1);
+    stop(c, task).await;
+}
+
+/// Lo que ya tocaba con el daemon apagado cambia al arrancar, una sola vez; y lo que falta se
+/// espera de verdad, sin que nadie lo pida.
+#[tokio::test]
+async fn listas_cambian_solas() {
+    let t = tempfile::tempdir().unwrap();
+    let ago = |secs| chrono::Utc::now() - chrono::Duration::seconds(secs);
+    let (paths, ep, screen) = lists_setup(t.path(), |lib| {
+        let id = save_list(lib, 60, &["rojo", "verde", "azul"]);
+        lib.play("DP-1", id, "rojo", "fill", &[], ago(100_000))
+            .unwrap();
+        lib.play("DP-2", id, "azul", "fill", &[], ago(57)).unwrap();
+    });
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    wait_for(|| color(&screen, "DP-1") == Some(GREEN)).await;
+    assert_eq!(color(&screen, "DP-2"), Some(BLUE), "todavía no le toca");
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!(color(&screen, "DP-2"), Some(RED), "da la vuelta");
+    assert_eq!(color(&screen, "DP-1"), Some(GREEN));
+    let mut told = false;
+    while let Ok(Ok(e)) = tokio::time::timeout(Duration::from_millis(200), c.next_event()).await {
+        told |= e.event == events::PLAYLISTS_CHANGED;
+    }
+    assert!(told);
+    stop(c, task).await;
+}
+
+/// Nadie mira: no se cambia. Al volver, cambia si ya tocaba.
+#[tokio::test]
+async fn listas_esperan_si_nadie_mira() {
+    use miraishin_daemon::session::{LockState, SessionEvent, SessionSink};
+    let t = tempfile::tempdir().unwrap();
+    let (paths, ep, screen) = lists_setup(t.path(), |lib| {
+        let id = save_list(lib, 60, &["rojo", "verde"]);
+        let at = chrono::Utc::now() - chrono::Duration::seconds(58);
+        lib.play("DP-1", id, "rojo", "fill", &[], at).unwrap();
+    });
+    let session: Arc<Mutex<Option<SessionSink>>> = Arc::default();
+    let keep = session.clone();
+    let task = start_full(
+        &paths,
+        &ep,
+        &screen,
+        test_video_env(),
+        miraishin_daemon::power::none(),
+        Box::new(move |sink| {
+            sink(SessionEvent::Lock(LockState::Locked));
+            *keep.lock().unwrap() = Some(sink);
+        }),
+    );
+    let mut c = connect(&ep).await;
+    let send = |e: SessionEvent| (session.lock().unwrap().as_ref().unwrap())(e);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(color(&screen, "DP-1"), Some(RED));
+    let r = c.call(methods::PLAYLISTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(r["items"][0]["uses"][0]["waiting"], json!(true));
+
+    // Desbloqueado pero con esa pantalla apagada: sigue esperando.
+    let power = |off| {
+        let mut s = screen.lock().unwrap();
+        (s.sink.as_mut().unwrap())(SurfaceEvent::ScreenPower {
+            output: "DP-1".into(),
+            off,
+        });
+    };
+    power(true);
+    send(SessionEvent::Lock(LockState::Unlocked));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(color(&screen, "DP-1"), Some(RED));
+    power(false);
+    wait_for(|| color(&screen, "DP-1") == Some(GREEN)).await;
+    stop(c, task).await;
+}
