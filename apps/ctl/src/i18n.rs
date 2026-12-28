@@ -80,6 +80,9 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("outputs_problem", "no se pudo mostrar {} ({}); se ve el color de respaldo", "could not show {} ({}); showing the fallback color"),
     // Problemas de un monitor: «problem_<código>». Si un código no tiene texto propio se usa
     // «outputs_problem».
+    ("problem_wallpaper_not_found",
+     "ese fondo no está en la carpeta de fondos de ahora; elige otro, o vuelve a la carpeta donde está",
+     "that wallpaper is not in the current wallpapers folder; choose another one, or go back to the folder that has it"),
     ("problem_video_unsupported",
      "{} es un video, y en este escritorio los videos llegan en una próxima versión. No es un error: mientras tanto se ve el color de respaldo",
      "{} is a video, and videos on this desktop come in an upcoming version. This is not an error: the fallback color shows meanwhile"),

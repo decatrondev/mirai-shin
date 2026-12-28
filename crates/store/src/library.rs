@@ -256,6 +256,13 @@ impl Library {
         Ok(report)
     }
 
+    /// Olvida lo leído de la carpeta, para empezar con otra: dos carpetas pueden tener un fondo
+    /// con el mismo nombre y no ser el mismo. Lo elegido por monitor y las listas no se tocan.
+    pub fn forget_index(&mut self) -> Result<(), StoreError> {
+        self.conn.execute("DELETE FROM wallpapers", [])?;
+        Ok(())
+    }
+
     pub fn list(&self) -> Result<Vec<WallpaperRow>, StoreError> {
         let mut stmt = self.conn.prepare(
             "SELECT folder, wallpaper_id, kind, title, file, preview, valid, newer_schema, issues,

@@ -55,6 +55,10 @@ enum Msg {
     Playback(PlaybackSettings, oneshot::Sender<()>),
     /// Cuándo se pausa el video solo (fase 4.3).
     PauseRules(PauseSettings, oneshot::Sender<()>),
+    /// Cuándo se usa la copia de ahorro (fase 4.6).
+    Saver(VideoSaver, oneshot::Sender<()>),
+    /// Otra carpeta de fondos (fase 4.6). Lo que se ve cambia con el próximo `Apply`.
+    Folder(PathBuf, oneshot::Sender<()>),
     Stop,
 }
 
@@ -257,6 +261,22 @@ impl Display {
     pub async fn set_pause_rules(&self, rules: PauseSettings) {
         let (tx, rx) = oneshot::channel();
         if self.tx.send(Msg::PauseRules(rules, tx)).is_ok() {
+            let _ = rx.await;
+        }
+    }
+
+    /// Cuándo se usa la copia de ahorro; espera a que se aplique.
+    pub async fn set_saver(&self, saver: VideoSaver) {
+        let (tx, rx) = oneshot::channel();
+        if self.tx.send(Msg::Saver(saver, tx)).is_ok() {
+            let _ = rx.await;
+        }
+    }
+
+    /// Los fondos ahora están en otra carpeta. Falta releerla y llamar a `apply`.
+    pub async fn set_folder(&self, dir: PathBuf) {
+        let (tx, rx) = oneshot::channel();
+        if self.tx.send(Msg::Folder(dir, tx)).is_ok() {
             let _ = rx.await;
         }
     }
@@ -491,6 +511,25 @@ impl Worker {
                     self.update_pause();
                     // Siempre: en KDE la pausa por ventanas la decide el complemento.
                     self.send_outputs();
+                    let _ = reply.send(());
+                }
+                Msg::Saver(saver, reply) => {
+                    tracing::info!(saver = saver.as_str(), "video copies setting");
+                    self.video.saver = saver;
+                    // Se decide de nuevo desde cero, también para lo que ya había subido de nivel.
+                    self.levels.clear();
+                    self.failed.clear();
+                    self.put_videos_again();
+                    let _ = reply.send(());
+                }
+                Msg::Folder(dir, reply) => {
+                    self.wallpapers_dir = dir;
+                    // Un fondo de la carpeta nueva puede llamarse igual y ser otro.
+                    self.shown.clear();
+                    self.failed.clear();
+                    self.levels.clear();
+                    self.fits_saver.clear();
+                    self.infos.clear();
                     let _ = reply.send(());
                 }
                 Msg::Stop => break,
@@ -778,17 +817,22 @@ impl Worker {
             }
         }
         if self.fps_by_copy && old.fps_limit != p.fps_limit {
-            let again: Vec<String> = self
-                .videos
-                .iter()
-                .chain(self.copying.keys())
-                .cloned()
-                .collect();
-            for o in again {
-                self.shown.remove(&o);
-            }
-            self.apply();
+            self.put_videos_again();
         }
+    }
+
+    /// Vuelve a elegir qué se reproduce de cada video: el original o una copia.
+    fn put_videos_again(&mut self) {
+        let again: Vec<String> = self
+            .videos
+            .iter()
+            .chain(self.copying.keys())
+            .cloned()
+            .collect();
+        for o in again {
+            self.shown.remove(&o);
+        }
+        self.apply();
     }
 
     /// Cambia una señal de todo el equipo y vuelve a decidir la pausa.
@@ -1253,6 +1297,43 @@ pub fn auto_surface(data_dir: PathBuf) -> SurfaceFactory {
     })
 }
 
+/// La de `auto_surface`, para cuando el daemon arranca con la sesión: si el escritorio todavía
+/// no está listo, insiste hasta `patience`.
+pub fn patient_surface(data_dir: PathBuf, patience: Duration) -> SurfaceFactory {
+    Box::new(move |sink| {
+        insist(sink, patience, Duration::from_secs(1), |sink| {
+            auto_surface(data_dir.clone())(sink)
+        })
+    })
+}
+
+fn insist<T>(
+    sink: EventSink,
+    patience: Duration,
+    pause: Duration,
+    connect: impl Fn(EventSink) -> Result<T, String>,
+) -> Result<T, String> {
+    let sink = Arc::new(Mutex::new(sink));
+    let start = Instant::now();
+    loop {
+        let shared = sink.clone();
+        let result = connect(Box::new(move |e| {
+            (shared.lock().unwrap_or_else(|p| p.into_inner()))(e)
+        }));
+        match result {
+            Err(code)
+                if matches!(
+                    code.as_str(),
+                    "kde_plasma_unavailable" | "windows_no_desktop"
+                ) && start.elapsed() < patience =>
+            {
+                std::thread::sleep(pause);
+            }
+            other => return other,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1276,6 +1357,29 @@ mod tests {
             resolve(&list, "HDMI-A-1"),
             Some(("lluvia".into(), FitMode::Fill))
         );
+    }
+
+    #[test]
+    fn al_arrancar_con_la_sesion_espera_al_escritorio() {
+        let tries = std::cell::Cell::new(0);
+        let run = |code: &'static str, ready_at: u32, patience| {
+            tries.set(0);
+            insist(Box::new(|_| ()), patience, Duration::ZERO, |_| {
+                tries.set(tries.get() + 1);
+                if tries.get() < ready_at {
+                    Err(code.to_string())
+                } else {
+                    Ok(())
+                }
+            })
+        };
+        let long = Duration::from_secs(60);
+        assert_eq!(run("kde_plasma_unavailable", 3, long), Ok(()));
+        assert_eq!(tries.get(), 3);
+        // Lo que no se arregla esperando se dice enseguida.
+        assert_eq!(run("no_wayland", 3, long), Err("no_wayland".into()));
+        assert_eq!(tries.get(), 1);
+        assert!(run("kde_plasma_unavailable", 3, Duration::ZERO).is_err());
     }
 
     #[test]

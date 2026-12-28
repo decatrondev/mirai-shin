@@ -12,6 +12,8 @@
 //! (fase 2.8) los dibuja mpv con Direct3D 11 en una ventana suya dentro de la nuestra.
 //! El trabajo con ventanas corre en un hilo propio con su bucle de mensajes.
 
+#[cfg(windows)]
+pub mod autostart;
 pub mod layout;
 
 #[cfg(windows)]
