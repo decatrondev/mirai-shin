@@ -58,9 +58,16 @@ export function MonitorPanel({ aimed, onChange }: { aimed: Output | null; onChan
     <aside className="panel" aria-labelledby="monitor-title">
       <div className="panel-body">
         <h2 id="monitor-title">{aimed ? t('monitors.number', { number }) : t('monitors.all')}</h2>
-        {aimed?.description && <p className="monitor-model">{aimed.description}</p>}
+        {aimed?.description && aimed.description !== nameOf(aimed) && <p className="monitor-model">{aimed.description}</p>}
         {aimed?.paused && <p className="panel-state" role="status">{t('monitors.paused', { reason: codeText(t, 'pause', aimed.paused) })}</p>}
         <dl className="panel-facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        {any && (
+          <div className="list-actions">
+            <button type="button" className="panel-reset" aria-disabled={busy !== undefined} onClick={() => void run('clear', 'wallpaper.clear', { output: aimed?.name })}>
+              {t(aimed ? 'monitors.clear' : 'monitors.clearAll')}
+            </button>
+          </div>
+        )}
         {any && (
           <section className="panel-group monitor-fit">
             <Segmented
@@ -68,6 +75,7 @@ export function MonitorPanel({ aimed, onChange }: { aimed: Output | null; onChan
               options={MODES.map(m => ({ value: m, label: t(`monitors.fit_${m}`) }))}
             />
             <p className="muted list-order">{t(mode ? `monitors.fitText_${mode}` : 'monitors.fitMixed')}</p>
+            {mode === 'center' && aimed?.copy && <p className="muted list-order">{t('monitors.fitCopy', { size: aimed.copy.replace('x', '×') })}</p>}
             {shared && <p className="muted list-order">{t('monitors.fitShared')}</p>}
           </section>
         )}
@@ -78,11 +86,6 @@ export function MonitorPanel({ aimed, onChange }: { aimed: Output | null; onChan
         {aimed && any && screens.length > 1 && !everywhere && (
           <button type="button" className="ms-ghost" aria-disabled={busy !== undefined} onClick={() => void toAll()}>
             {busy === 'all' ? t('panel.applying') : t(list ? 'monitors.listToAll' : 'monitors.toAll')}
-          </button>
-        )}
-        {any && (
-          <button type="button" className="ms-ghost" aria-disabled={busy !== undefined} onClick={() => void run('clear', 'wallpaper.clear', { output: aimed?.name })}>
-            {t(aimed ? 'monitors.clear' : 'monitors.clearAll')}
           </button>
         )}
       </div>

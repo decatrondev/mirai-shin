@@ -81,6 +81,8 @@ export type Output = {
   /** Cómo se acomoda en la pantalla. */
   mode?: Mode | null
   problem: string | null
+  /** Si el video se ve con una copia, lo más que mide (`1280x720`). */
+  copy?: string | null
   copy_progress: number | null
   paused: string | null
   /** La lista que cambia su fondo: la suya o la de todos. */

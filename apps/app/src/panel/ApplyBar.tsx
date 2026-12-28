@@ -117,7 +117,7 @@ function Mini({ name, output: o, number, height, checked, onAim }: { name: strin
     <label title={label}>
       <input type="radio" name={name} checked={checked} onChange={onAim} aria-label={label} />
       <span className="mini" data-paused={o.paused ? true : undefined} style={{ width: `${height * o.width / o.height}rem`, height: `${height}rem` }}>
-        <FitImage thumb={thumb} output={o} mode={o.mode} />
+        <FitImage thumb={thumb} output={o} mode={o.mode} shown />
         <b>{number}</b>
       </span>
     </label>

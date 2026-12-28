@@ -44,7 +44,7 @@ function Monitor({ output: o, number, place, width, height, chosen, onAim }: Mon
       style={{ left: `${100 * place.x / width}%`, top: `${100 * place.y / height}%`, width: `${100 * place.width / width}%`, height: `${100 * place.height / height}%` }}
     >
       <span data-paused={o.paused ? true : undefined}>
-        <FitImage thumb={thumb} output={o} mode={o.mode} />
+        <FitImage thumb={thumb} output={o} mode={o.mode} shown />
         {thumb?.state === 'failed' && <small>{codeText(t, 'thumbnail', thumb.problem ?? '')}</small>}
         {!o.wallpaper && <small>{t('monitors.none')}</small>}
         <b>{number}</b>

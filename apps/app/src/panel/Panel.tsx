@@ -49,7 +49,7 @@ function Preview({ selection: { item, output, all }, brightness, ref }: { select
   return (
     <Screen width={output?.width || 16} height={output?.height || 9} within={PREVIEW}>
       <div className="preview" ref={ref}>
-        <FitImage thumb={thumb} output={output} mode={mode} />
+        <FitImage thumb={thumb} output={output} mode={mode} shown={output?.wallpaper === item.folder} />
         {thumb?.jpeg && brightness !== 0 && <i style={{ background: brightness < 0 ? '#000' : '#fff', opacity: Math.abs(brightness) / 100 }} />}
         {thumb?.state === 'failed' && <p>{codeText(t, 'thumbnail', thumb.problem ?? '')}</p>}
       </div>

@@ -246,6 +246,7 @@
     "fitText_fit": "Shown whole; there may be borders.",
     "fitText_stretch": "Covers the whole screen without cropping; it may look distorted.",
     "fitText_center": "At its real size, in the center.",
+    "fitCopy": "This video plays from a lighter copy, so here it is shown at {{size}} at most.",
     "fitMixed": "Right now it is not the same on all of them. What you choose applies to all.",
     "fitShared": "This monitor follows the playlist for all: the change applies to every monitor that follows it.",
     "choose": "Choose a wallpaper",

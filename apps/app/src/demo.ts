@@ -1,5 +1,5 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small */
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
 import type { DaemonState, DraggedFiles, Import, LibraryItem, Output, Outputs, Pauses, Playback, Playlist, Status, Thumbnail } from './types'
@@ -38,6 +38,7 @@ export function demo(): Backend {
     : scene === 'mirror' ? outputs.slice(0, 2).map(o => ({ ...o, place: { x: 0, y: 0, width: 1920, height: 1080 } }))
     : scene === 'stack' ? [outputs[0], { ...outputs[1], place: { x: 640, y: -1200, width: 3440, height: 1440 } }]
     : scene === 'same' ? outputs.map(o => ({ ...o, wallpaper: 'aurora', mode: 'fill' as const, paused: null }))
+    : scene === 'small' ? [{ ...outputs[0], mode: 'center' as const, copy: '1280x720' }]
     : scene === 'tall' ? [{ ...outputs[2], wallpaper: 'bosque' }, outputs[0]]
     : scene === 'problem' ? [{ ...outputs[0], problem: 'video_no_frames' }, { ...outputs[1], paused: null, copy_progress: 40 }] : outputs
   const surface = scene === 'nosurface' ? 'no_layer_shell' : 'plasma'
