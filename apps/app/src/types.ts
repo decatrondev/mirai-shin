@@ -21,10 +21,34 @@ export type Status = {
   /** `null` o ausente con un servicio anterior, igual que `pause`. */
   playback?: Playback | null
   pause?: Pauses | null
+  settings?: General | null
+}
+
+/** Los ajustes que no son de un fondo. */
+export type General = {
+  language: string
+  video_saver: string
+  log_level: string
+  /** `RUST_LOG` manda sobre el nivel elegido. */
+  log_level_forced: boolean
+  logs_dir: string
+  /** Se usa la carpeta de fondos de siempre. */
+  default_folder: boolean
+  autostart: { state: 'on' | 'off' | 'asking' | 'unavailable'; problem: string | null; command: string | null }
+  not_saved?: boolean
 }
 
 /** Velocidad y brillo de los videos de todos los monitores. */
-export type Playback = { speed: number; brightness: number; supported: boolean; not_saved?: boolean }
+export type Playback = {
+  speed: number
+  brightness: number
+  /** 0 = sin límite. */
+  fps_limit: number
+  /** El límite se hace con una copia del video (KDE). */
+  fps_by_copy: boolean
+  supported: boolean
+  not_saved?: boolean
+}
 
 /** Cuándo se pausa el video solo, en todos los monitores. */
 export type Pauses = {

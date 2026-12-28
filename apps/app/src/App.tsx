@@ -8,6 +8,7 @@ import { useSelection } from './panel/selection'
 import { MonitorPanel } from './monitors/MonitorPanel'
 import { DropFiles } from './DropFiles'
 import { TitleBar } from './TitleBar'
+import { useLanguage } from './useLanguage'
 import { StatusBar } from './StatusBar'
 import { Explore } from './sections/Explore'
 import { Library } from './sections/Library'
@@ -21,6 +22,7 @@ const SECTIONS: Section[] = ['explore', 'library', 'lists', 'monitors', 'setting
 export function App({ backend }: { backend: Backend }) {
   const { t } = useTranslation()
   const store = useDaemon(backend)
+  const language = useLanguage(store)
   const [section, setSection] = useState<Section>('library')
   const [search, setSearch] = useState('')
   const { selection, pick, aim, aimed } = useSelection(store)
@@ -51,7 +53,7 @@ export function App({ backend }: { backend: Backend }) {
           {section === 'library' && <Library search={search} onClear={() => setSearch('')} selection={selection} onPick={pick} />}
           {section === 'lists' && <Lists list={list} onPick={pickList} onLibrary={toLibrary} />}
           {section === 'monitors' && <Monitors aimed={aimed} onAim={aim} />}
-          {section === 'settings' && <Settings />}
+          {section === 'settings' && <Settings {...language} />}
         </main>
         {detail && <Panel selection={detail} onAim={aim} />}
         {section === 'lists' && list && <ListPanel key={list.id} list={list} />}

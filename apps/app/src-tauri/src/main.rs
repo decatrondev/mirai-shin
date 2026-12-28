@@ -65,6 +65,17 @@ async fn pick_files(window: tauri::WebviewWindow, label: String) -> Vec<PathBuf>
         .collect()
 }
 
+/// Abre el selector de carpetas del sistema. `None` si la persona lo cierra sin elegir.
+#[tauri::command]
+async fn pick_folder(window: tauri::WebviewWindow) -> Option<String> {
+    let folder = rfd::AsyncFileDialog::new()
+        .set_parent(&window)
+        .pick_folder()
+        .await?;
+    // Una ruta que no es texto no se puede guardar: el daemon no la encuentra y lo dice.
+    Some(folder.path().to_string_lossy().into_owned())
+}
+
 /// Archivos que se arrastran sobre la ventana: la interfaz lo muestra y los importa al soltar.
 fn dragged(event: &DragDropEvent) -> Option<Value> {
     Some(match event {
@@ -87,7 +98,8 @@ fn main() {
             daemon_call,
             daemon_start,
             daemon_retry,
-            pick_files
+            pick_files,
+            pick_folder
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(event) = event {

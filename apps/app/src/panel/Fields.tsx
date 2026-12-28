@@ -75,7 +75,8 @@ export function PauseFields() {
   )
 }
 
-function Trouble({ error, notSaved }: { error?: string; notSaved: boolean }) {
+/** Por qué no se pudo, o que no quedó guardado. */
+export function Trouble({ error, notSaved }: { error?: string; notSaved: boolean }) {
   const { t } = useTranslation()
   if (error) return <p className="is-bad" role="alert">{codeText(t, 'error', error)}</p>
   return notSaved ? <p className="is-warn" role="status">{t('panel.notSaved')}</p> : null

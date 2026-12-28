@@ -223,6 +223,15 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 .group:last-child { border-bottom: 0; margin-bottom: 0; }
 .group h2 { font: 600 1.35rem/1.1 var(--head); font-stretch: 84%; margin: 0; }
 .group > .muted { margin-top: -.7rem; }
+.group p { max-width: 46rem; margin: 0; text-wrap: pretty; }
+.note + .group { margin-top: 1.6rem; }
+.settings-field { display: grid; gap: .5rem; justify-items: start; }
+.settings-folder { display: grid; gap: .15rem; } .settings-folder b { font-weight: 600; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.settings-actions [aria-disabled="true"] { opacity: .6; cursor: default; }
+.settings-note { display: grid; gap: .4rem; max-width: 46rem; padding: .7rem 1rem; border: 1px solid var(--line); border-left: .28rem solid var(--pause); border-radius: var(--radius-app); color: var(--muted); }
+.settings-note code { font: inherit; color: var(--fg); user-select: text; padding: .4rem .7rem; background: var(--bg); border-radius: calc(var(--radius-app) - 3px); }
+.group > .ms-check, .group > p.is-bad, .group > p.is-warn { max-width: 46rem; }
 .facts { margin: 0; display: grid; gap: .45rem; }
 .facts > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1rem; }
 .facts dt { color: var(--muted); } .facts dd { margin: 0; }

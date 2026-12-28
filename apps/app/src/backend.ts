@@ -14,6 +14,8 @@ export interface Backend {
   retry(): Promise<void>
   /** El selector de archivos del sistema. Vacío si se cierra sin elegir. */
   pickFiles(label: string): Promise<string[]>
+  /** El selector de carpetas del sistema. `null` si se cierra sin elegir. */
+  pickFolder(): Promise<string | null>
   onFiles(fn: (files: DraggedFiles) => void): () => void
   window: {
     minimize(): void
@@ -34,6 +36,7 @@ const tauri: Backend = {
   start: () => invoke('daemon_start'),
   retry: () => invoke('daemon_retry'),
   pickFiles: label => invoke('pick_files', { label }),
+  pickFolder: () => invoke('pick_folder'),
   onFiles: fn => until(listen<DraggedFiles>('files-dragged', e => fn(e.payload))),
   window: {
     minimize: () => void getCurrentWindow().minimize(),

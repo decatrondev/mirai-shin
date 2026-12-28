@@ -38,3 +38,8 @@ export const resolveLanguage = (l: Language): Lang =>
   l === 'system' ? (navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en') : l
 
 export const saveLanguage = (l: Language) => write('lang', l)
+
+/* El idioma también lo usa `miraishin-ctl`, así que vive en los ajustes del servicio. Aquí queda una
+   copia para abrir la ventana ya en ese idioma, y si se cambió sin servicio, falta contárselo. */
+export const languageSent = () => read('lang') === null || read('lang-sent') === read('lang')
+export const markLanguageSent = (l: Language) => write('lang-sent', l)
