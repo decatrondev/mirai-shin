@@ -48,6 +48,11 @@ impl Paths {
         self.data_dir.join("video-copies")
     }
 
+    /// Miniaturas de la biblioteca (fase 4.2). Se pueden borrar: se rehacen.
+    pub fn thumbnails_dir(&self) -> PathBuf {
+        self.data_dir.join("thumbnails")
+    }
+
     pub fn default_wallpapers_dir(&self) -> PathBuf {
         self.data_dir.join("wallpapers")
     }

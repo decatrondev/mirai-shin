@@ -73,6 +73,58 @@ pub fn background() -> Vec<Vec<(&'static str, &'static str)>> {
     ]
 }
 
+/// Para sacar un solo cuadro (miniaturas): se aplican después de `BASE`.
+pub const STILL: &[(&str, &str)] = &[
+    ("pause", "yes"),
+    ("start", "10%"),
+    // Por CPU: hay que leer los píxeles, y así no se despierta la tarjeta gráfica.
+    ("hwdec", "no"),
+    ("keepaspect", "no"),
+    // El dibujo por CPU de libmpv no sabe girar: con un video vertical de celular aborta el
+    // programa entero. Se pide sin girar y lo gira `Player::still`.
+    ("video-rotate", "no"),
+];
+
+/// MPV_ERROR_NOTHING_TO_PLAY: el archivo se abrió pero no hay cómo decodificar su video.
+pub const ERROR_NOTHING_TO_PLAY: i32 = -16;
+
+/// Lado más largo de una miniatura, para que una panorámica o un video muy alto no pesen de más.
+const STILL_MAX: f64 = 1280.0;
+
+/// Gira un cuadro RGBA a la derecha los grados que dice el video (90, 180 o 270; otro valor lo
+/// deja igual). Devuelve también su tamaño nuevo.
+pub fn rotate(rgba: Vec<u8>, (w, h): (u32, u32), degrees: u32) -> (Vec<u8>, (u32, u32)) {
+    let size = match degrees {
+        90 | 270 => (h, w),
+        180 => (w, h),
+        _ => return (rgba, (w, h)),
+    };
+    let mut out = Vec::with_capacity(rgba.len());
+    for y in 0..size.1 {
+        for x in 0..size.0 {
+            let (sx, sy) = match degrees {
+                90 => (y, h - 1 - x),
+                180 => (w - 1 - x, h - 1 - y),
+                _ => (w - 1 - y, x),
+            };
+            let i = ((sy * w + sx) * 4) as usize;
+            out.extend_from_slice(&rgba[i..i + 4]);
+        }
+    }
+    (out, size)
+}
+
+/// Tamaño del cuadro para que cubra `cover` sin deformarse. Nunca agranda.
+pub fn still_size(source: (u32, u32), cover: (u32, u32)) -> (u32, u32) {
+    let (w, h) = (f64::from(source.0), f64::from(source.1));
+    let scale = (f64::from(cover.0) / w)
+        .max(f64::from(cover.1) / h)
+        .min(STILL_MAX / w.max(h))
+        .min(1.0);
+    let side = |n: f64| (n * scale).round().max(1.0) as u32;
+    (side(w), side(h))
+}
+
 /// Código estable del final de un archivo, o `None` si no fue un error.
 /// `reason` y `error` son los de `mpv_event_end_file`.
 pub fn end_file_code(reason: i32, error: i32) -> Option<&'static str> {
@@ -112,6 +164,33 @@ mod tests {
             let names: Vec<_> = mode(m).iter().map(|(n, _)| *n).collect();
             assert_eq!(names, ["keepaspect", "panscan", "video-unscaled"]);
         }
+    }
+
+    #[test]
+    fn girar() {
+        // Dos píxeles, uno al lado del otro: A B.
+        let ab = [[1u8; 4], [2; 4]].concat();
+        let first = |d| {
+            let (px, size) = rotate(ab.clone(), (2, 1), d);
+            (px[0], size)
+        };
+        assert_eq!(first(0), (1, (2, 1)));
+        assert_eq!(first(90), (1, (1, 2))); // A queda arriba
+        assert_eq!(first(180), (2, (2, 1)));
+        assert_eq!(first(270), (2, (1, 2))); // B queda arriba
+    }
+
+    #[test]
+    fn tamano_de_la_miniatura() {
+        let cover = (640, 360);
+        assert_eq!(still_size((3840, 2160), cover), (640, 360));
+        // Vertical: cubre el ancho.
+        assert_eq!(still_size((1080, 1920), cover), (640, 1138));
+        // Ultra ancho: cubre el alto.
+        assert_eq!(still_size((3440, 1440), cover), (860, 360));
+        // Chico: no se agranda. Muy alargado: tiene tope.
+        assert_eq!(still_size((320, 180), cover), (320, 180));
+        assert_eq!(still_size((10000, 100), cover), (1280, 13));
     }
 
     #[test]

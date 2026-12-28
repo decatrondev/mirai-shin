@@ -2,21 +2,24 @@
 
 pub mod copies;
 pub mod display;
+pub mod import;
 pub mod power;
 pub mod session;
+pub mod thumbs;
 
 use chrono::Utc;
 use display::{Display, SurfaceFactory};
+use import::Importer;
 use miraishin_core::fit::FitMode;
 use miraishin_core::playback::{self, PlaybackSettings};
 use miraishin_ipc::{
-    codes, events, methods, serve, BindError, Endpoint, Event, Handler, HandlerFuture, HelloParams,
-    HelloResult, LibraryItem, LibraryList, Listener, PlaybackInfo, PlaybackParams,
-    PlaybackSetParams, RescanResult, RpcError, StatusResult, WallpaperClearParams,
-    WallpaperSetParams, PROTOCOL_VERSION,
+    codes, events, methods, serve, BindError, Endpoint, Event, FolderParams, Handler,
+    HandlerFuture, HelloParams, HelloResult, ImportParams, LibraryItem, LibraryList, Listener,
+    PlaybackInfo, PlaybackParams, PlaybackSetParams, RescanResult, RpcError, StatusResult,
+    ThumbnailResult, WallpaperClearParams, WallpaperSetParams, PROTOCOL_VERSION,
 };
 use miraishin_license::LicenseProvider;
-use miraishin_store::library::StoreError;
+use miraishin_store::library::{StoreError, MISSING_MANIFEST};
 use miraishin_store::{paths::redact, Library, Paths, Settings, ALL_OUTPUTS};
 use power::PowerState;
 use serde_json::{json, Value};
@@ -24,6 +27,7 @@ use session::{LockState, SessionEvent};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
+use thumbs::{Media, Thumbs};
 use tokio::sync::{broadcast, Notify};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -35,6 +39,9 @@ pub const METHODS: &[&str] = &[
     methods::STATUS,
     methods::LIBRARY_LIST,
     methods::LIBRARY_RESCAN,
+    methods::LIBRARY_IMPORT,
+    methods::LIBRARY_REMOVE,
+    methods::LIBRARY_THUMBNAIL,
     methods::SHUTDOWN,
     methods::OUTPUTS_LIST,
     methods::WALLPAPER_SET,
@@ -61,6 +68,9 @@ pub struct RunConfig {
     /// De dónde se sabe si la sesión está bloqueada o el equipo se suspende. `None` = la de
     /// este equipo (`session::system`, logind en Linux).
     pub session: Option<session::SessionFactory>,
+    /// El programa que saca los cuadros de los videos (`thumbs::STILL_ARG`): el daemon mismo.
+    /// En las pruebas no es el proceso que corre.
+    pub program: PathBuf,
 }
 
 /// Lo que en un equipo real se detecta solo (ver `RunConfig::video_env`).
@@ -218,8 +228,37 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         });
         config.session.unwrap_or_else(session::system)(sink);
     }
+    let thumbs = Arc::new(Thumbs::start(
+        config.paths.thumbnails_dir(),
+        config.program.clone(),
+        events_tx.clone(),
+    ));
+    let scanner = Scanner {
+        library: library.clone(),
+        wallpapers_dir: wallpapers_dir.clone(),
+        events: events_tx.clone(),
+        display: screen.clone(),
+        thumbs: thumbs.clone(),
+    };
+    let importer = {
+        let scanner = scanner.clone();
+        Importer::start(
+            wallpapers_dir.clone(),
+            config.program,
+            events_tx.clone(),
+            move || {
+                if let Err(e) = scanner.scan() {
+                    tracing::warn!(code = %e.code, "scan after an import failed");
+                }
+            },
+        )
+    };
     let daemon = Arc::new(Daemon {
         library,
+        scanner,
+        importer,
+        thumbs,
+        video_copies_dir: config.paths.video_copies_dir(),
         display: screen.clone(),
         power,
         lock,
@@ -228,7 +267,6 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         wallpapers_dir,
         started: Instant::now(),
         license: Box::new(miraishin_license::NotRequired),
-        events: events_tx.clone(),
         shutdown: shutdown.clone(),
     });
     match daemon.rescan().await {
@@ -274,8 +312,52 @@ async fn termination() {
     }
 }
 
+/// Relee la carpeta de fondos y avisa. Lo usan el IPC y el hilo que importa.
+#[derive(Clone)]
+struct Scanner {
+    library: Arc<Mutex<Library>>,
+    wallpapers_dir: PathBuf,
+    events: broadcast::Sender<Event>,
+    display: Display,
+    thumbs: Arc<Thumbs>,
+}
+
+impl Scanner {
+    /// Bloquea: lee el disco.
+    fn scan(&self) -> Result<RescanResult, RpcError> {
+        let (report, folders) = {
+            let mut lib = self.library.lock().unwrap_or_else(|p| p.into_inner());
+            let report = match lib.rescan(&self.wallpapers_dir, Utc::now()) {
+                Ok(r) => r,
+                Err(StoreError::WallpapersDirMissing) => {
+                    return Err(RpcError::new(codes::WALLPAPERS_DIR_MISSING))
+                }
+                Err(e) => return Err(internal(e)),
+            };
+            (report, lib.list().map_err(internal)?)
+        };
+        self.thumbs
+            .retain(folders.iter().map(|r| r.folder.as_str()));
+        let result = RescanResult {
+            valid: report.valid as u64,
+            invalid: report.invalid as u64,
+            removed: report.removed as u64,
+        };
+        let _ = self
+            .events
+            .send(Event::new(events::LIBRARY_CHANGED, json!(result)));
+        // Un fondo puesto pudo cambiar o desaparecer.
+        self.display.apply_nowait();
+        Ok(result)
+    }
+}
+
 struct Daemon {
     library: Arc<Mutex<Library>>,
+    scanner: Scanner,
+    importer: Importer,
+    thumbs: Arc<Thumbs>,
+    video_copies_dir: PathBuf,
     display: Display,
     power: Arc<Mutex<PowerState>>,
     lock: Arc<Mutex<LockState>>,
@@ -285,39 +367,86 @@ struct Daemon {
     wallpapers_dir: PathBuf,
     started: Instant,
     license: Box<dyn LicenseProvider>,
-    events: broadcast::Sender<Event>,
     shutdown: Arc<Notify>,
 }
 
 impl Daemon {
     async fn rescan(&self) -> Result<RescanResult, RpcError> {
-        let lib = self.library.clone();
-        let dir = self.wallpapers_dir.clone();
-        let outcome = tokio::task::spawn_blocking(move || {
-            let mut lib = lib.lock().unwrap_or_else(|p| p.into_inner());
-            lib.rescan(&dir, Utc::now())
-        })
-        .await
-        .map_err(|_| RpcError::new(codes::INTERNAL))?;
-        match outcome {
-            Ok(r) => {
-                let result = RescanResult {
-                    valid: r.valid as u64,
-                    invalid: r.invalid as u64,
-                    removed: r.removed as u64,
-                };
-                let _ = self
-                    .events
-                    .send(Event::new(events::LIBRARY_CHANGED, json!(result)));
-                // Un fondo puesto pudo cambiar o desaparecer.
-                self.display.apply_nowait();
-                Ok(result)
-            }
-            Err(StoreError::WallpapersDirMissing) => {
-                Err(RpcError::new(codes::WALLPAPERS_DIR_MISSING))
-            }
-            Err(e) => Err(internal(e)),
+        let scanner = self.scanner.clone();
+        blocking(move || scanner.scan()).await
+    }
+
+    async fn import(&self, p: ImportParams) -> Result<Value, RpcError> {
+        let path = PathBuf::from(p.path);
+        // Relativa a la carpeta del daemon no significa nada para quien la pide.
+        if !path.is_absolute() {
+            return Err(RpcError::new(codes::INVALID_PARAMS));
         }
+        if !self.wallpapers_dir.is_dir() {
+            return Err(RpcError::new(codes::WALLPAPERS_DIR_MISSING));
+        }
+        to_value(self.importer.add(&path).map_err(RpcError::new)?)
+    }
+
+    /// Quita un fondo: suelta los monitores que lo tenían, borra su carpeta y lo que se había
+    /// preparado para él. Si no se pudo borrar, todo queda como estaba.
+    async fn remove(&self, p: FolderParams) -> Result<Value, RpcError> {
+        // Solo carpetas que están en la biblioteca: así `folder` nunca es una ruta.
+        let row = self
+            .lock()
+            .get(&p.folder)
+            .map_err(internal)?
+            .ok_or_else(|| RpcError::new(codes::WALLPAPER_NOT_FOUND))?;
+        if row.issues.iter().any(|i| i == MISSING_MANIFEST) {
+            return Err(RpcError::new(codes::REMOVE_NOT_A_WALLPAPER));
+        }
+        let before = self
+            .lock()
+            .unassign_folder(&p.folder, Utc::now())
+            .map_err(internal)?;
+        let was_used = before.iter().any(|a| a.folder.as_ref() == Some(&p.folder));
+        if was_used {
+            self.display.apply().await;
+        }
+        let (dir, folder) = (self.wallpapers_dir.clone(), p.folder.clone());
+        let removed = blocking(move || Ok(import::remove_folder(&dir, &folder))).await?;
+        if let Err(e) = removed {
+            tracing::warn!(error = %e, "could not remove a wallpaper");
+            if was_used {
+                self.lock()
+                    .restore_assignments(&before, Utc::now())
+                    .map_err(internal)?;
+                self.display.apply().await;
+            }
+            return Err(RpcError::new(codes::REMOVE_FAILED));
+        }
+        let copies = copies::folder_dir(&self.video_copies_dir, &p.folder);
+        let _ = std::fs::remove_dir_all(copies);
+        tracing::info!(folder = %p.folder, "wallpaper removed");
+        to_value(self.rescan().await?)
+    }
+
+    async fn thumbnail(&self, p: FolderParams) -> Result<Value, RpcError> {
+        let row = self
+            .lock()
+            .get(&p.folder)
+            .map_err(internal)?
+            .ok_or_else(|| RpcError::new(codes::WALLPAPER_NOT_FOUND))?;
+        let Some(file) = row.file.filter(|_| row.valid) else {
+            return to_value(ThumbnailResult {
+                state: "failed".into(),
+                problem: Some(codes::WALLPAPER_INVALID.into()),
+                ..Default::default()
+            });
+        };
+        let dir = self.wallpapers_dir.join(&p.folder);
+        let media = Media {
+            file: dir.join(file),
+            is_video: row.kind.as_deref() == Some("video"),
+            preview: row.preview.map(|f| dir.join(f)),
+        };
+        let thumbs = self.thumbs.clone();
+        to_value(blocking(move || Ok(thumbs.get(&p.folder, media))).await?)
     }
 
     fn status(&self) -> Result<StatusResult, RpcError> {
@@ -492,6 +621,13 @@ impl Daemon {
     }
 }
 
+/// Corre algo que lee o escribe el disco fuera de las tareas del IPC.
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, RpcError> + Send + 'static,
+) -> Result<T, RpcError> {
+    tokio::task::spawn_blocking(f).await.map_err(internal)?
+}
+
 /// Error interno: al log con detalle, al cliente solo el código.
 fn internal(e: impl std::fmt::Display) -> RpcError {
     tracing::error!(error = %e, "internal error");
@@ -547,6 +683,9 @@ impl Handler for Daemon {
                 methods::STATUS => to_value(self.status()?),
                 methods::LIBRARY_LIST => to_value(self.list()?),
                 methods::LIBRARY_RESCAN => to_value(self.rescan().await?),
+                methods::LIBRARY_IMPORT => self.import(parse(params)?).await,
+                methods::LIBRARY_REMOVE => self.remove(parse(params)?).await,
+                methods::LIBRARY_THUMBNAIL => self.thumbnail(parse(params)?).await,
                 methods::OUTPUTS_LIST => to_value(self.display.outputs().await),
                 methods::WALLPAPER_SET => self.set_wallpaper(parse(params)?).await,
                 methods::WALLPAPER_CLEAR => {

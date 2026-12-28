@@ -329,6 +329,45 @@ impl Library {
         }
         Ok(())
     }
+
+    /// Un fondo que se va a quitar deja de estar elegido: los monitores que lo tenían quedan
+    /// sin fondo. Devuelve lo que había elegido, para `restore_assignments` si no se pudo quitar.
+    pub fn unassign_folder(
+        &mut self,
+        folder: &str,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<Assignment>, StoreError> {
+        let before = self.assignments()?;
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "DELETE FROM assignments WHERE output = ?1 AND folder = ?2",
+            [ALL_OUTPUTS, folder],
+        )?;
+        tx.execute(
+            "UPDATE assignments SET folder = NULL, updated_at = ?2 WHERE folder = ?1",
+            params![folder, now.to_rfc3339()],
+        )?;
+        tx.commit()?;
+        Ok(before)
+    }
+
+    /// Deja lo elegido exactamente como en `list`.
+    pub fn restore_assignments(
+        &mut self,
+        list: &[Assignment],
+        now: DateTime<Utc>,
+    ) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM assignments", [])?;
+        for a in list {
+            tx.execute(
+                "INSERT INTO assignments (output, folder, mode, updated_at) VALUES (?1, ?2, ?3, ?4)",
+                params![a.output, a.folder, a.mode, now.to_rfc3339()],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
 }
 
 /// Abre y comprueba que el archivo sea una base SQLite sana.

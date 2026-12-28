@@ -71,6 +71,7 @@ async fn ciclo_completo() {
         video_env: Some(test_video_env()),
         power: Some(miraishin_daemon::power::none()),
         session: Some(miraishin_daemon::session::none()),
+        program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
     }));
     let mut c = connect(&ep).await;
 
@@ -131,6 +132,7 @@ async fn ciclo_completo() {
         video_env: Some(test_video_env()),
         power: Some(miraishin_daemon::power::none()),
         session: Some(miraishin_daemon::session::none()),
+        program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
     })
     .await;
     assert!(matches!(second, Err(RunError::AlreadyRunning)));
@@ -177,6 +179,7 @@ async fn carpeta_elegida_que_no_existe() {
         video_env: Some(test_video_env()),
         power: Some(miraishin_daemon::power::none()),
         session: Some(miraishin_daemon::session::none()),
+        program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
     }));
     let mut c = connect(&ep).await;
     let status = c.call(methods::STATUS, Value::Null).await.unwrap();

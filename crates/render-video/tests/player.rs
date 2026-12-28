@@ -1,6 +1,6 @@
 //! Abre archivos reales con libmpv (sin dibujar). Necesita libmpv instalada: en el CI de
-//! Linux se instala; si falta, la prueba falla en vez de saltarse en silencio. En Windows el
-//! video llega al final de la fase 2: ahí todavía no corre.
+//! Linux se instala; si falta, la prueba falla en vez de saltarse en silencio. En Windows no
+//! corre: libmpv no está en el sistema, va junto al programa.
 #![cfg(target_os = "linux")]
 
 use std::path::Path;
@@ -44,4 +44,24 @@ fn abre_un_video_y_rechaza_lo_que_no_sirve() {
         Some(VideoError::Unplayable | VideoError::NoDecoder)
     ));
     assert!(open(&t.path().join("no-existe.mp4")).is_err());
+}
+
+#[test]
+fn saca_un_cuadro_para_la_miniatura() {
+    let t = tempfile::tempdir().unwrap();
+    let limit = Duration::from_secs(10);
+    let s = Player::still(&y4m(t.path()), (640, 360), limit).unwrap();
+    // No agranda, y el gris del video llega como gris opaco.
+    assert_eq!((s.width, s.height), (16, 8));
+    assert_eq!((s.source_width, s.source_height), (16, 8));
+    assert_eq!(s.rgba.len(), 16 * 8 * 4);
+    assert!(s.rgba[..3].iter().all(|c| (120..=136).contains(c)));
+    assert_eq!(s.rgba[3], 255);
+
+    let roto = t.path().join("roto.mp4");
+    std::fs::write(&roto, b"esto no es un video").unwrap();
+    assert_eq!(
+        Player::still(&roto, (640, 360), limit),
+        Err(VideoError::Unplayable)
+    );
 }

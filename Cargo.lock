@@ -1457,6 +1457,7 @@ name = "miraishin-daemon"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64",
  "chrono",
  "image",
  "miraishin-brand",
@@ -1465,6 +1466,7 @@ dependencies = [
  "miraishin-license",
  "miraishin-logging",
  "miraishin-render-image",
+ "miraishin-render-video",
  "miraishin-store",
  "miraishin-surface-plasma",
  "miraishin-surface-wayland",
