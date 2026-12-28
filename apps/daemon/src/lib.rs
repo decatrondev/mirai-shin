@@ -11,12 +11,14 @@ use chrono::Utc;
 use display::{Display, SurfaceFactory};
 use import::Importer;
 use miraishin_core::fit::FitMode;
+use miraishin_core::pause::PauseSettings;
 use miraishin_core::playback::{self, PlaybackSettings};
 use miraishin_ipc::{
     codes, events, methods, serve, BindError, Endpoint, Event, FolderParams, Handler,
     HandlerFuture, HelloParams, HelloResult, ImportParams, LibraryItem, LibraryList, Listener,
-    PlaybackInfo, PlaybackParams, PlaybackSetParams, RescanResult, RpcError, StatusResult,
-    ThumbnailResult, WallpaperClearParams, WallpaperSetParams, PROTOCOL_VERSION,
+    PauseInfo, PauseSetParams, PlaybackInfo, PlaybackParams, PlaybackSetParams, RescanResult,
+    RpcError, StatusResult, ThumbnailResult, WallpaperClearParams, WallpaperSetParams,
+    PROTOCOL_VERSION,
 };
 use miraishin_license::LicenseProvider;
 use miraishin_store::library::{StoreError, MISSING_MANIFEST};
@@ -49,6 +51,7 @@ pub const METHODS: &[&str] = &[
     methods::PLAYBACK_PAUSE,
     methods::PLAYBACK_RESUME,
     methods::PLAYBACK_SET,
+    methods::PAUSE_SET,
 ];
 
 pub struct RunConfig {
@@ -240,6 +243,7 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         display: screen.clone(),
         thumbs: thumbs.clone(),
     };
+    let events = events_tx.clone();
     let importer = {
         let scanner = scanner.clone();
         Importer::start(
@@ -263,7 +267,9 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         power,
         lock,
         playback: Mutex::new(settings.playback),
-        settings_file: config.paths.settings_file(),
+        pause: Mutex::new(settings.pause),
+        settings_file: Mutex::new(config.paths.settings_file()),
+        events,
         wallpapers_dir,
         started: Instant::now(),
         license: Box::new(miraishin_license::NotRequired),
@@ -363,7 +369,11 @@ struct Daemon {
     lock: Arc<Mutex<LockState>>,
     /// Velocidad, brillo y límite de cuadros que valen ahora (fase 3.5).
     playback: Mutex<PlaybackSettings>,
-    settings_file: PathBuf,
+    /// Cuándo se pausa el video solo (fase 4.3).
+    pause: Mutex<PauseSettings>,
+    /// Con candado: leer, cambiar y guardar el archivo va de a uno.
+    settings_file: Mutex<PathBuf>,
+    events: broadcast::Sender<Event>,
     wallpapers_dir: PathBuf,
     started: Instant,
     license: Box<dyn LicenseProvider>,
@@ -432,21 +442,28 @@ impl Daemon {
             .get(&p.folder)
             .map_err(internal)?
             .ok_or_else(|| RpcError::new(codes::WALLPAPER_NOT_FOUND))?;
+        let dir = self.wallpapers_dir.join(&p.folder);
+        let bytes = row
+            .file
+            .as_ref()
+            .and_then(|f| std::fs::metadata(dir.join(f)).ok())
+            .map(|m| m.len());
         let Some(file) = row.file.filter(|_| row.valid) else {
             return to_value(ThumbnailResult {
                 state: "failed".into(),
                 problem: Some(codes::WALLPAPER_INVALID.into()),
+                bytes,
                 ..Default::default()
             });
         };
-        let dir = self.wallpapers_dir.join(&p.folder);
         let media = Media {
             file: dir.join(file),
             is_video: row.kind.as_deref() == Some("video"),
             preview: row.preview.map(|f| dir.join(f)),
         };
         let thumbs = self.thumbs.clone();
-        to_value(blocking(move || Ok(thumbs.get(&p.folder, media))).await?)
+        let found = blocking(move || Ok(thumbs.get(&p.folder, media))).await?;
+        to_value(ThumbnailResult { bytes, ..found })
     }
 
     fn status(&self) -> Result<StatusResult, RpcError> {
@@ -477,6 +494,7 @@ impl Daemon {
                 .as_str()
                 .to_string(),
             playback: Some(self.playback_info(false)),
+            pause: Some(self.pause_info(false)),
         })
     }
 
@@ -508,24 +526,64 @@ impl Daemon {
             new.fps_limit = playback::check_fps_limit(v).ok_or_else(range)?;
         }
         *self.playback.lock().unwrap_or_else(|p| p.into_inner()) = new;
-        let saved = self.save_playback(new);
+        let saved = self.save_settings(|s| s.playback = new);
         self.display.set_playback(new).await;
+        self.settings_changed();
         to_value(self.playback_info(!saved))
+    }
+
+    fn pause_info(&self, not_saved: bool) -> PauseInfo {
+        let p = *self.pause.lock().unwrap_or_else(|p| p.into_inner());
+        PauseInfo {
+            on_fullscreen: p.on_fullscreen,
+            on_maximized: p.on_maximized,
+            on_battery: p.on_battery,
+            on_lock: p.on_lock,
+            on_screen_off: p.on_screen_off,
+            not_saved,
+        }
+    }
+
+    /// Cambia cuándo se pausa el video (lo que venga), lo guarda en los ajustes y lo aplica.
+    async fn set_pause(&self, p: PauseSetParams) -> Result<Value, RpcError> {
+        let new = {
+            let mut now = self.pause.lock().unwrap_or_else(|p| p.into_inner());
+            *now = PauseSettings {
+                on_fullscreen: p.on_fullscreen.unwrap_or(now.on_fullscreen),
+                on_maximized: p.on_maximized.unwrap_or(now.on_maximized),
+                on_battery: p.on_battery.unwrap_or(now.on_battery),
+                on_lock: p.on_lock.unwrap_or(now.on_lock),
+                on_screen_off: p.on_screen_off.unwrap_or(now.on_screen_off),
+            };
+            *now
+        };
+        let saved = self.save_settings(|s| s.pause = new);
+        self.display.set_pause_rules(new).await;
+        self.settings_changed();
+        to_value(self.pause_info(!saved))
+    }
+
+    /// Para las otras ventanas y para quien lo cambió con `ctl`.
+    fn settings_changed(&self) {
+        let _ = self
+            .events
+            .send(Event::new(events::SETTINGS_CHANGED, json!({})));
     }
 
     /// Guarda en `settings.toml` sin tocar lo demás. Si el archivo está roto no se pisa
     /// (se perdería lo que la persona escribió): vale hasta reiniciar.
-    fn save_playback(&self, p: PlaybackSettings) -> bool {
-        let (mut settings, warnings) = Settings::load(&self.settings_file);
+    fn save_settings(&self, change: impl FnOnce(&mut Settings)) -> bool {
+        let file = self.settings_file.lock().unwrap_or_else(|p| p.into_inner());
+        let (mut settings, warnings) = Settings::load(&file);
         if warnings.contains(&miraishin_store::SettingsWarning::UnreadableFile) {
-            tracing::warn!("settings file is unreadable; playback settings not saved");
+            tracing::warn!("settings file is unreadable; the change was not saved");
             return false;
         }
-        settings.playback = p;
-        match settings.save(&self.settings_file) {
+        change(&mut settings);
+        match settings.save(&file) {
             Ok(()) => true,
             Err(e) => {
-                tracing::warn!(error = %e, "could not save the playback settings");
+                tracing::warn!(error = %e, "could not save the settings");
                 false
             }
         }
@@ -699,6 +757,7 @@ impl Handler for Daemon {
                 methods::PLAYBACK_PAUSE => self.playback(params, true).await,
                 methods::PLAYBACK_RESUME => self.playback(params, false).await,
                 methods::PLAYBACK_SET => self.set_playback(parse(params)?).await,
+                methods::PAUSE_SET => self.set_pause(parse(params)?).await,
                 methods::SHUTDOWN => {
                     self.shutdown.notify_one();
                     Ok(json!({ "stopping": true }))

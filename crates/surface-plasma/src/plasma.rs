@@ -237,19 +237,7 @@ impl Surface for PlasmaSurface {
     /// reproductor y al efecto de brillo). Los videos que se pongan después los traen.
     fn set_playback(&mut self, playback: &PlaybackSettings) -> Result<(), SurfaceError> {
         self.playback = *playback;
-        let entries = script::playback_entries(playback);
-        let entries: Vec<(&str, &str)> = entries.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        let mut videos: Vec<&String> = self.videos.iter().collect();
-        videos.sort();
-        for output in videos {
-            let reply = eval(
-                &self.dbus,
-                &script::write(output, &entries, package::plugin_id()),
-            );
-            if reply.as_deref().map(str::trim) != Ok("ok:") {
-                tracing::warn!(output = %output, reply = ?reply, "plasma did not take the playback settings");
-            }
-        }
+        self.write_all(&script::playback_entries(playback));
         Ok(())
     }
 
@@ -257,8 +245,10 @@ impl Surface for PlasmaSurface {
         true
     }
 
+    /// El complemento vuelve a decidir en el momento, también con el video ya puesto.
     fn set_window_rules(&mut self, settings: &PauseSettings) {
         self.pause_when = script::pause_when(settings.on_fullscreen, settings.on_maximized);
+        self.write_all(&[("PauseWhen", self.pause_when.clone())]);
     }
 
     /// Lo decide el complemento (Windows.qml) y lo deja en `Covered`.
@@ -299,6 +289,22 @@ impl Surface for PlasmaSurface {
 }
 
 impl PlasmaSurface {
+    /// Escribe esas claves en todos los monitores con video.
+    fn write_all(&self, entries: &[(&str, String)]) {
+        let entries: Vec<(&str, &str)> = entries.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let mut videos: Vec<&String> = self.videos.iter().collect();
+        videos.sort();
+        for output in videos {
+            let reply = eval(
+                &self.dbus,
+                &script::write(output, &entries, package::plugin_id()),
+            );
+            if reply.as_deref().map(str::trim) != Ok("ok:") {
+                tracing::warn!(output = %output, reply = ?reply, "plasma did not take the settings");
+            }
+        }
+    }
+
     /// Pone nuestro complemento en la pantalla de `output` con esa configuración, y recuerda
     /// el tipo de fondo que había antes.
     fn put(&mut self, output: &str, entries: &[(&str, String)]) -> Result<(), SurfaceError> {

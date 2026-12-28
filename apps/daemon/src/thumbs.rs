@@ -164,7 +164,7 @@ impl Shared {
             jpeg: Some(base64::engine::general_purpose::STANDARD.encode(jpeg)),
             width: Some(info.width),
             height: Some(info.height),
-            problem: None,
+            ..Default::default()
         })
     }
 
