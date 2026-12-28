@@ -37,6 +37,14 @@ pub mod methods {
     /// Cuándo se pausa el video solo (fase 4.3), para todos los monitores. Se guarda en los
     /// ajustes.
     pub const PAUSE_SET: &str = "pause.set";
+    /// Idioma, copia de ahorro y nivel del registro (fase 4.6). Se guarda en los ajustes.
+    pub const SETTINGS_SET: &str = "settings.set";
+    /// Usa otra carpeta de fondos (fase 4.6). No mueve ni borra nada de la anterior.
+    pub const FOLDER_SET: &str = "folder.set";
+    /// Que el daemon arranque solo al iniciar sesión (fase 4.6), o que deje de hacerlo.
+    pub const AUTOSTART_SET: &str = "autostart.set";
+    /// Abre la carpeta de los registros en el administrador de archivos (fase 4.6).
+    pub const LOGS_OPEN: &str = "logs.open";
     /// Las listas de fondos que cambian solas (fase 4.4), y dónde se usa cada una.
     pub const PLAYLISTS_LIST: &str = "playlists.list";
     pub const PLAYLISTS_CREATE: &str = "playlists.create";
@@ -60,7 +68,8 @@ pub mod events {
     pub const IMPORT_CHANGED: &str = "import_changed";
     /// Ya se puede pedir la miniatura de ese fondo (`FolderParams`), o se sabe por qué no.
     pub const THUMBNAIL_READY: &str = "thumbnail_ready";
-    /// Cambió la velocidad, el brillo, el límite de cuadros o cuándo se pausa: están en `status`.
+    /// Cambió algún ajuste (reproducción, pausas, idioma, carpeta, autoarranque…): están en
+    /// `status`.
     pub const SETTINGS_CHANGED: &str = "settings_changed";
     /// Cambió una lista, dónde se usa, o le tocó el turno a otro fondo.
     pub const PLAYLISTS_CHANGED: &str = "playlists_changed";
@@ -95,6 +104,24 @@ pub mod codes {
     pub const REMOVE_NOT_A_WALLPAPER: &str = "remove_not_a_wallpaper";
     /// Al quitar: el sistema no dejó borrar la carpeta (otro programa la está usando).
     pub const REMOVE_FAILED: &str = "remove_failed";
+    /// Al elegir la carpeta de fondos: no existe, o es un archivo.
+    pub const FOLDER_NOT_FOUND: &str = "folder_not_found";
+    /// Al elegir la carpeta de fondos: el sistema no deja leerla.
+    pub const FOLDER_UNREADABLE: &str = "folder_unreadable";
+    /// Al elegir la carpeta de fondos: se está importando un archivo a la de ahora.
+    pub const FOLDER_BUSY: &str = "folder_busy";
+    /// Autoarranque: el sistema no dejó guardarlo.
+    pub const AUTOSTART_FAILED: &str = "autostart_failed";
+    /// Autoarranque: la ruta del daemon tiene algo que el sistema no acepta, o es muy larga.
+    pub const AUTOSTART_BAD_PATH: &str = "autostart_bad_path";
+    /// Autoarranque: el escritorio dijo que no (Flatpak).
+    pub const AUTOSTART_DENIED: &str = "autostart_denied";
+    /// Autoarranque: este sistema no tiene cómo hacerlo.
+    pub const AUTOSTART_UNAVAILABLE: &str = "autostart_unavailable";
+    /// Autoarranque: queda puesto, pero este escritorio puede no hacerle caso (Sway, Hyprland).
+    pub const AUTOSTART_BY_HAND: &str = "autostart_by_hand";
+    /// No se pudo abrir la carpeta.
+    pub const OPEN_FAILED: &str = "open_failed";
     /// No hay una lista con ese número.
     pub const PLAYLIST_NOT_FOUND: &str = "playlist_not_found";
     /// Al usar una lista: no tiene ningún fondo que se pueda mostrar.
@@ -221,6 +248,76 @@ pub struct StatusResult {
     /// Cuándo se pausa el video solo (fase 4.3). `None` con un daemon anterior.
     #[serde(default)]
     pub pause: Option<PauseInfo>,
+    /// Los demás ajustes (fase 4.6). `None` con un daemon anterior.
+    #[serde(default)]
+    pub settings: Option<SettingsInfo>,
+}
+
+/// Idioma, copia de ahorro, registro, carpeta y autoarranque (fase 4.6): en `status` y como
+/// respuesta de `settings.set`, `folder.set` y `autostart.set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct SettingsInfo {
+    /// `system`, `es` o `en`.
+    #[serde(default)]
+    pub language: String,
+    /// `auto`, `on` u `off`.
+    #[serde(default)]
+    pub video_saver: String,
+    /// `error`, `warn`, `info`, `debug` o `trace`.
+    #[serde(default)]
+    pub log_level: String,
+    /// `RUST_LOG` manda sobre `log_level` mientras corra este daemon.
+    #[serde(default)]
+    pub log_level_forced: bool,
+    /// Ruta sin la carpeta personal (`~/…`).
+    #[serde(default)]
+    pub logs_dir: String,
+    /// Se usa la carpeta de fondos de siempre, no una elegida.
+    #[serde(default)]
+    pub default_folder: bool,
+    #[serde(default)]
+    pub autostart: AutostartInfo,
+    /// Solo en las respuestas: no se pudo guardar en los ajustes (vale hasta reiniciar).
+    #[serde(default)]
+    pub not_saved: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct AutostartInfo {
+    /// `on`, `off`, `asking` (el escritorio todavía no contestó) o `unavailable`.
+    #[serde(default)]
+    pub state: String,
+    /// Código de lo que hay que saber: por qué no se pudo, o qué falta hacer.
+    #[serde(default)]
+    pub problem: Option<String>,
+    /// Con `autostart_by_hand`: la orden para poner en la configuración del escritorio.
+    #[serde(default)]
+    pub command: Option<String>,
+}
+
+/// Para `settings.set`: lo que no viene no cambia.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct SettingsSetParams {
+    #[serde(default)]
+    pub language: Option<String>,
+    #[serde(default)]
+    pub video_saver: Option<String>,
+    #[serde(default)]
+    pub log_level: Option<String>,
+}
+
+/// Para `folder.set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FolderSetParams {
+    /// Ruta completa. Sin ella, la carpeta de siempre.
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+/// Para `autostart.set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct AutostartSetParams {
+    pub on: bool,
 }
 
 /// Velocidad, brillo y límite de cuadros (fase 3.5): en `status` y como respuesta de

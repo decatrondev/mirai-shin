@@ -257,6 +257,7 @@ fn start_full(
         power: Some(power),
         session: Some(session),
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
+        autostart: miraishin_daemon::autostart::Place::Nowhere,
     };
     tokio::spawn(async move {
         run(config).await.unwrap();
@@ -497,6 +498,7 @@ async fn sin_superficie_se_guarda_igual() {
         power: Some(miraishin_daemon::power::none()),
         session: Some(miraishin_daemon::session::none()),
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
+        autostart: miraishin_daemon::autostart::Place::Nowhere,
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     let mut c = connect(&ep).await;
@@ -1821,5 +1823,78 @@ async fn listas_esperan_si_nadie_mira() {
     assert_eq!(color(&screen, "DP-1"), Some(RED));
     power(false);
     wait_for(|| color(&screen, "DP-1") == Some(GREEN)).await;
+    stop(c, task).await;
+}
+
+#[tokio::test]
+async fn otra_carpeta_cambia_lo_que_se_ve() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    // El mismo nombre en las dos carpetas, y no es el mismo fondo.
+    image_wallpaper(&paths.default_wallpapers_dir(), "uno", RED);
+    image_wallpaper(&paths.default_wallpapers_dir(), "dos", RED);
+    let other = t.path().join("otra");
+    image_wallpaper(&other, "uno", BLUE);
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 40, 40, 120), out("DP-2", 40, 40, 120)],
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    for (folder, output) in [("uno", "DP-1"), ("dos", "DP-2")] {
+        let p = json!({ "folder": folder, "output": output });
+        c.call(methods::WALLPAPER_SET, p).await.unwrap();
+    }
+    c.call(methods::FOLDER_SET, json!({ "path": other }))
+        .await
+        .unwrap();
+    wait_for(|| color(&screen, "DP-1") == Some(BLUE)).await;
+    wait_for(|| color(&screen, "DP-2") == Some(FALLBACK)).await;
+    let list = c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(
+        list["items"][1]["problem"],
+        json!(codes::WALLPAPER_NOT_FOUND)
+    );
+    assert_eq!(list["items"][1]["wallpaper"], json!("dos"));
+
+    // Al volver, todo como estaba.
+    c.call(methods::FOLDER_SET, json!({})).await.unwrap();
+    wait_for(|| color(&screen, "DP-1") == Some(RED)).await;
+    wait_for(|| color(&screen, "DP-2") == Some(RED)).await;
+    stop(c, task).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn copia_de_ahorro_en_vivo() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    video_wallpaper(&paths.default_wallpapers_dir(), "mar");
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 1920, 1080, 120)],
+        plays_video: true,
+        ..Screen::default()
+    }));
+    let env = miraishin_daemon::VideoEnv {
+        ffmpeg: Some(fake_ffmpeg(t.path(), false)),
+        ..test_video_env()
+    };
+    let task = start_with(&paths, &ep, &screen, env);
+    let mut c = connect(&ep).await;
+    c.call(methods::WALLPAPER_SET, json!({"folder": "mar"}))
+        .await
+        .unwrap();
+    let ends = |with: &str| playing(&screen, "DP-1").is_some_and(|p| p.ends_with(with));
+    assert!(ends("v.mp4"));
+    c.call(methods::SETTINGS_SET, json!({"video_saver": "on"}))
+        .await
+        .unwrap();
+    wait_for(|| ends(".webm")).await;
+    c.call(methods::SETTINGS_SET, json!({"video_saver": "off"}))
+        .await
+        .unwrap();
+    wait_for(|| ends("v.mp4")).await;
     stop(c, task).await;
 }

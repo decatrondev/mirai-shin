@@ -5,14 +5,15 @@
 //! terminar: una copia a medias nunca aparece como fondo.
 
 use crate::thumbs::{self, Media};
+use crate::Folder;
 use miraishin_core::import::{free_name, kind_of, manifest_text, slug_of, title_of};
 use miraishin_core::manifest::WallpaperKind;
 use miraishin_ipc::{codes, events, Event, ImportStatus};
 use serde_json::json;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Mutex};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::broadcast;
 
@@ -30,27 +31,31 @@ struct Job {
 pub struct Importer {
     jobs: Mutex<mpsc::Sender<Job>>,
     next: AtomicU64,
+    /// Los que esperan o se están copiando.
+    pending: Arc<AtomicUsize>,
 }
 
 impl Importer {
     /// `imported` se llama con cada fondo nuevo ya en su carpeta (para releer la biblioteca).
     pub fn start(
-        wallpapers_dir: PathBuf,
+        wallpapers_dir: Folder,
         program: PathBuf,
         events: broadcast::Sender<Event>,
         imported: impl Fn() + Send + 'static,
     ) -> Self {
         let (jobs, rx) = mpsc::channel::<Job>();
+        let pending = Arc::new(AtomicUsize::new(0));
+        let left = pending.clone();
         // Termina solo cuando se suelta `Importer`.
         std::thread::spawn(move || {
-            clean_temporary(&wallpapers_dir);
+            clean_temporary(&wallpapers_dir.get());
             for mut job in rx {
                 let tell = |status: &ImportStatus| {
                     let _ = events.send(Event::new(events::IMPORT_CHANGED, json!(status)));
                 };
                 job.status.state = "copying".into();
                 tell(&job.status);
-                let result = import(&wallpapers_dir, &program, &job, |percent| {
+                let result = import(&wallpapers_dir.get(), &program, &job, |percent| {
                     tell(&ImportStatus {
                         percent,
                         ..job.status.clone()
@@ -70,13 +75,20 @@ impl Importer {
                         job.status.problem = Some(problem);
                     }
                 }
+                left.fetch_sub(1, Ordering::SeqCst);
                 tell(&job.status);
             }
         });
         Self {
             jobs: Mutex::new(jobs),
             next: AtomicU64::new(1),
+            pending,
         }
+    }
+
+    /// Hay algo copiándose o esperando su turno.
+    pub fn busy(&self) -> bool {
+        self.pending.load(Ordering::SeqCst) > 0
     }
 
     /// Revisa el archivo y lo pone en la cola. El error es un código.
@@ -106,6 +118,7 @@ impl Importer {
             status: status.clone(),
         };
         let jobs = self.jobs.lock().unwrap_or_else(|p| p.into_inner());
+        self.pending.fetch_add(1, Ordering::SeqCst);
         jobs.send(job).map_err(|_| codes::INTERNAL)?;
         Ok(status)
     }

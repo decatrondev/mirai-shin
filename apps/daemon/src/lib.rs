@@ -1,28 +1,34 @@
 //! Daemon: arranca, lee ajustes, mantiene la biblioteca, pone los fondos y responde por IPC.
 
+pub mod autostart;
 pub mod copies;
 pub mod display;
 pub mod import;
+pub mod open;
 pub mod playlists;
 pub mod power;
 pub mod session;
 pub mod thumbs;
 
+use autostart::Autostart;
 use chrono::Utc;
 use display::{Display, SurfaceFactory};
 use import::Importer;
+use miraishin_core::copies::VideoSaver;
 use miraishin_core::fit::FitMode;
 use miraishin_core::pause::PauseSettings;
 use miraishin_core::playback::{self, PlaybackSettings};
 use miraishin_ipc::{
-    codes, events, methods, serve, BindError, Endpoint, Event, FolderParams, Handler,
-    HandlerFuture, HelloParams, HelloResult, ImportParams, LibraryItem, LibraryList, Listener,
-    PauseInfo, PauseSetParams, PlaybackInfo, PlaybackParams, PlaybackSetParams, PlaylistIdParams,
-    PlaylistPlayParams, PlaylistStopParams, RescanResult, RpcError, StatusResult, ThumbnailResult,
-    WallpaperClearParams, WallpaperModeParams, WallpaperSetParams, PROTOCOL_VERSION,
+    codes, events, methods, serve, AutostartSetParams, BindError, Endpoint, Event, FolderParams,
+    FolderSetParams, Handler, HandlerFuture, HelloParams, HelloResult, ImportParams, LibraryItem,
+    LibraryList, Listener, PauseInfo, PauseSetParams, PlaybackInfo, PlaybackParams,
+    PlaybackSetParams, PlaylistIdParams, PlaylistPlayParams, PlaylistStopParams, RescanResult,
+    RpcError, SettingsInfo, SettingsSetParams, StatusResult, ThumbnailResult, WallpaperClearParams,
+    WallpaperModeParams, WallpaperSetParams, PROTOCOL_VERSION,
 };
 use miraishin_license::LicenseProvider;
 use miraishin_store::library::{StoreError, MISSING_MANIFEST};
+use miraishin_store::settings::{Language, LogLevel};
 use miraishin_store::{paths::redact, Library, Paths, Settings, ALL_OUTPUTS};
 use playlists::Playlists;
 use power::PowerState;
@@ -55,6 +61,10 @@ pub const METHODS: &[&str] = &[
     methods::PLAYBACK_RESUME,
     methods::PLAYBACK_SET,
     methods::PAUSE_SET,
+    methods::SETTINGS_SET,
+    methods::FOLDER_SET,
+    methods::AUTOSTART_SET,
+    methods::LOGS_OPEN,
     methods::PLAYLISTS_LIST,
     methods::PLAYLISTS_CREATE,
     methods::PLAYLISTS_UPDATE,
@@ -84,6 +94,26 @@ pub struct RunConfig {
     /// El programa que saca los cuadros de los videos (`thumbs::STILL_ARG`): el daemon mismo.
     /// En las pruebas no es el proceso que corre.
     pub program: PathBuf,
+    /// Dónde se anota el autoarranque (`autostart::system`; en las pruebas, una carpeta suya).
+    pub autostart: autostart::Place,
+}
+
+/// La carpeta de fondos que vale ahora: se puede cambiar con el daemon andando (fase 4.6).
+#[derive(Clone)]
+pub struct Folder(Arc<Mutex<PathBuf>>);
+
+impl Folder {
+    pub fn new(dir: PathBuf) -> Self {
+        Self(Arc::new(Mutex::new(dir)))
+    }
+
+    pub fn get(&self) -> PathBuf {
+        self.0.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    fn set(&self, dir: PathBuf) {
+        *self.0.lock().unwrap_or_else(|p| p.into_inner()) = dir;
+    }
 }
 
 /// Lo que en un equipo real se detecta solo (ver `RunConfig::video_env`).
@@ -108,15 +138,16 @@ impl From<anyhow::Error> for RunError {
 
 pub async fn run(config: RunConfig) -> Result<(), RunError> {
     let (settings, warnings) = Settings::load(&config.paths.settings_file());
-    let _log_guard = if config.init_logging {
-        Some(miraishin_logging::init(
+    let (_log_guard, log_level) = if config.init_logging {
+        let (guard, level) = miraishin_logging::init(
             &config.paths.logs_dir(),
             "daemon",
             settings.log_level.as_str(),
             config.console_logs,
-        )?)
+        )?;
+        (Some(guard), level)
     } else {
-        None
+        (None, miraishin_logging::Level::none())
     };
     tracing::info!(
         version = VERSION,
@@ -247,6 +278,7 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         events_tx.clone(),
     ));
     let playlists = Playlists::new(library.clone(), screen.clone(), events_tx.clone());
+    let wallpapers_dir = Folder::new(wallpapers_dir);
     let scanner = Scanner {
         library: library.clone(),
         wallpapers_dir: wallpapers_dir.clone(),
@@ -263,7 +295,7 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
             config.program,
             events_tx.clone(),
             move || {
-                if let Err(e) = scanner.scan() {
+                if let Err(e) = scanner.scan(false) {
                     tracing::warn!(code = %e.code, "scan after an import failed");
                 }
             },
@@ -281,7 +313,16 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         lock,
         playback: Mutex::new(settings.playback),
         pause: Mutex::new(settings.pause),
-        settings_file: Mutex::new(config.paths.settings_file()),
+        settings_file: Arc::new(Mutex::new(config.paths.settings_file())),
+        general: Mutex::new(General {
+            language: settings.language,
+            video_saver: settings.video_saver,
+            log_level: settings.log_level,
+            default_folder: settings.wallpapers_dir.is_none(),
+        }),
+        log_level,
+        autostart: Autostart::new(config.autostart, desktop_name(), settings.autostart),
+        paths: config.paths,
         events,
         wallpapers_dir,
         started: Instant::now(),
@@ -338,7 +379,7 @@ async fn termination() {
 #[derive(Clone)]
 struct Scanner {
     library: Arc<Mutex<Library>>,
-    wallpapers_dir: PathBuf,
+    wallpapers_dir: Folder,
     events: broadcast::Sender<Event>,
     display: Display,
     thumbs: Arc<Thumbs>,
@@ -346,11 +387,15 @@ struct Scanner {
 }
 
 impl Scanner {
-    /// Bloquea: lee el disco.
-    fn scan(&self) -> Result<RescanResult, RpcError> {
+    /// Bloquea: lee el disco. `other_folder`: la carpeta es otra, así que nada de lo que se
+    /// sabía de los fondos vale.
+    fn scan(&self, other_folder: bool) -> Result<RescanResult, RpcError> {
         let (report, folders) = {
             let mut lib = self.library.lock().unwrap_or_else(|p| p.into_inner());
-            let report = match lib.rescan(&self.wallpapers_dir, Utc::now()) {
+            if other_folder {
+                lib.forget_index().map_err(internal)?;
+            }
+            let report = match lib.rescan(&self.wallpapers_dir.get(), Utc::now()) {
                 Ok(r) => r,
                 Err(StoreError::WallpapersDirMissing) => {
                     return Err(RpcError::new(codes::WALLPAPERS_DIR_MISSING))
@@ -376,6 +421,14 @@ impl Scanner {
     }
 }
 
+/// Los ajustes sin otro lugar propio (fase 4.6).
+struct General {
+    language: Language,
+    video_saver: VideoSaver,
+    log_level: LogLevel,
+    default_folder: bool,
+}
+
 struct Daemon {
     library: Arc<Mutex<Library>>,
     scanner: Scanner,
@@ -391,9 +444,13 @@ struct Daemon {
     /// Cuándo se pausa el video solo (fase 4.3).
     pause: Mutex<PauseSettings>,
     /// Con candado: leer, cambiar y guardar el archivo va de a uno.
-    settings_file: Mutex<PathBuf>,
+    settings_file: Arc<Mutex<PathBuf>>,
+    general: Mutex<General>,
+    log_level: miraishin_logging::Level,
+    autostart: Autostart,
+    paths: Paths,
     events: broadcast::Sender<Event>,
-    wallpapers_dir: PathBuf,
+    wallpapers_dir: Folder,
     started: Instant,
     license: Box<dyn LicenseProvider>,
     shutdown: Arc<Notify>,
@@ -402,7 +459,7 @@ struct Daemon {
 impl Daemon {
     async fn rescan(&self) -> Result<RescanResult, RpcError> {
         let scanner = self.scanner.clone();
-        blocking(move || scanner.scan()).await
+        blocking(move || scanner.scan(false)).await
     }
 
     async fn import(&self, p: ImportParams) -> Result<Value, RpcError> {
@@ -411,7 +468,7 @@ impl Daemon {
         if !path.is_absolute() {
             return Err(RpcError::new(codes::INVALID_PARAMS));
         }
-        if !self.wallpapers_dir.is_dir() {
+        if !self.wallpapers_dir.get().is_dir() {
             return Err(RpcError::new(codes::WALLPAPERS_DIR_MISSING));
         }
         to_value(self.importer.add(&path).map_err(RpcError::new)?)
@@ -437,7 +494,7 @@ impl Daemon {
         if was_used {
             self.display.apply().await;
         }
-        let (dir, folder) = (self.wallpapers_dir.clone(), p.folder.clone());
+        let (dir, folder) = (self.wallpapers_dir.get(), p.folder.clone());
         let removed = blocking(move || Ok(import::remove_folder(&dir, &folder))).await?;
         if let Err(e) = removed {
             tracing::warn!(error = %e, "could not remove a wallpaper");
@@ -463,7 +520,7 @@ impl Daemon {
             .get(&p.folder)
             .map_err(internal)?
             .ok_or_else(|| RpcError::new(codes::WALLPAPER_NOT_FOUND))?;
-        let dir = self.wallpapers_dir.join(&p.folder);
+        let dir = self.wallpapers_dir.get().join(&p.folder);
         let bytes = row
             .file
             .as_ref()
@@ -489,12 +546,13 @@ impl Daemon {
 
     fn status(&self) -> Result<StatusResult, RpcError> {
         let (valid, invalid) = self.lock().counts().map_err(internal)?;
+        let wallpapers_dir = self.wallpapers_dir.get();
         Ok(StatusResult {
             version: VERSION.to_string(),
             protocol: PROTOCOL_VERSION,
             uptime_secs: self.started.elapsed().as_secs(),
-            wallpapers_dir: redact(&self.wallpapers_dir),
-            wallpapers_dir_exists: self.wallpapers_dir.is_dir(),
+            wallpapers_dir: redact(&wallpapers_dir),
+            wallpapers_dir_exists: wallpapers_dir.is_dir(),
             valid: valid as u64,
             invalid: invalid as u64,
             license: self.license.kind().to_string(),
@@ -516,6 +574,7 @@ impl Daemon {
                 .to_string(),
             playback: Some(self.playback_info(false)),
             pause: Some(self.pause_info(false)),
+            settings: Some(self.settings_info(false)),
         })
     }
 
@@ -584,6 +643,124 @@ impl Daemon {
         to_value(self.pause_info(!saved))
     }
 
+    fn general(&self) -> std::sync::MutexGuard<'_, General> {
+        self.general.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn settings_info(&self, not_saved: bool) -> SettingsInfo {
+        let g = self.general();
+        SettingsInfo {
+            language: g.language.as_str().into(),
+            video_saver: g.video_saver.as_str().into(),
+            log_level: g.log_level.as_str().into(),
+            log_level_forced: miraishin_logging::Level::forced(),
+            logs_dir: redact(&self.paths.logs_dir()),
+            default_folder: g.default_folder,
+            autostart: self.autostart.info(),
+            not_saved,
+        }
+    }
+
+    /// Cambia el idioma, la copia de ahorro o el nivel del registro (lo que venga), lo guarda y
+    /// lo aplica. Si algo no vale, no cambia nada.
+    async fn set_settings(&self, p: SettingsSetParams) -> Result<Value, RpcError> {
+        fn read<T>(v: Option<String>, parse: fn(&str) -> Option<T>) -> Result<Option<T>, RpcError> {
+            v.map(|v| parse(&v).ok_or_else(|| RpcError::new(codes::OUT_OF_RANGE)))
+                .transpose()
+        }
+        let language = read(p.language, Language::parse)?;
+        let saver = read(p.video_saver, VideoSaver::parse)?;
+        let level = read(p.log_level, LogLevel::parse)?;
+        let (new_saver, now) = {
+            let mut g = self.general();
+            let before = g.video_saver;
+            g.language = language.unwrap_or(g.language);
+            g.video_saver = saver.unwrap_or(g.video_saver);
+            g.log_level = level.unwrap_or(g.log_level);
+            (
+                (g.video_saver != before).then_some(g.video_saver),
+                (g.language, g.video_saver, g.log_level),
+            )
+        };
+        let saved = self.save_settings(|s| (s.language, s.video_saver, s.log_level) = now);
+        if let Some(level) = level {
+            self.log_level.set(level.as_str());
+        }
+        if let Some(saver) = new_saver {
+            self.display.set_saver(saver).await;
+        }
+        self.settings_changed();
+        to_value(self.settings_info(!saved))
+    }
+
+    /// Usa otra carpeta de fondos, o la de siempre. No mueve ni borra nada, y lo elegido por
+    /// monitor y las listas quedan: al volver a la carpeta de antes, vuelve todo.
+    async fn set_folder(&self, p: FolderSetParams) -> Result<Value, RpcError> {
+        let chosen = p.path.map(PathBuf::from);
+        let dir = match &chosen {
+            Some(dir) => dir.clone(),
+            None => {
+                let dir = self.paths.default_wallpapers_dir();
+                std::fs::create_dir_all(&dir).map_err(internal)?;
+                dir
+            }
+        };
+        if !dir.is_absolute() {
+            return Err(RpcError::new(codes::INVALID_PARAMS));
+        }
+        // Un archivo de ajustes solo guarda texto: con otra ruta, al reiniciar sería otra.
+        if !dir.is_dir() || dir.to_str().is_none() {
+            return Err(RpcError::new(codes::FOLDER_NOT_FOUND));
+        }
+        if std::fs::read_dir(&dir).is_err() {
+            return Err(RpcError::new(codes::FOLDER_UNREADABLE));
+        }
+        if self.importer.busy() {
+            return Err(RpcError::new(codes::FOLDER_BUSY));
+        }
+        let changed = self.wallpapers_dir.get() != dir;
+        self.general().default_folder = chosen.is_none();
+        let saved = self.save_settings(|s| s.wallpapers_dir = chosen);
+        if changed {
+            tracing::info!(folder = %redact(&dir), "wallpapers folder changed");
+            self.wallpapers_dir.set(dir.clone());
+            self.display.set_folder(dir).await;
+            let scanner = self.scanner.clone();
+            blocking(move || scanner.scan(true)).await?;
+        }
+        self.settings_changed();
+        to_value(self.settings_info(!saved))
+    }
+
+    fn set_autostart(&self, p: AutostartSetParams) -> Result<Value, RpcError> {
+        let (file, events) = (self.settings_file.clone(), self.events.clone());
+        self.autostart
+            .set(
+                p.on,
+                Box::new(move |answer| {
+                    if let Some(on) = answer {
+                        save_settings(&file, |s| s.autostart = Some(on));
+                    }
+                    let _ = events.send(Event::new(events::SETTINGS_CHANGED, json!({})));
+                }),
+            )
+            .map_err(RpcError::new)?;
+        self.settings_changed();
+        to_value(self.settings_info(false))
+    }
+
+    async fn open_logs(&self) -> Result<Value, RpcError> {
+        let dir = self.paths.logs_dir();
+        blocking(move || {
+            open::folder(&dir).map_err(|e| {
+                tracing::warn!(error = %e, "could not open the logs folder");
+                RpcError::new(codes::OPEN_FAILED)
+            })
+        })
+        .await?;
+        Ok(json!({}))
+    }
+
     /// Para las otras ventanas y para quien lo cambió con `ctl`.
     fn settings_changed(&self) {
         let _ = self
@@ -591,23 +768,8 @@ impl Daemon {
             .send(Event::new(events::SETTINGS_CHANGED, json!({})));
     }
 
-    /// Guarda en `settings.toml` sin tocar lo demás. Si el archivo está roto no se pisa
-    /// (se perdería lo que la persona escribió): vale hasta reiniciar.
     fn save_settings(&self, change: impl FnOnce(&mut Settings)) -> bool {
-        let file = self.settings_file.lock().unwrap_or_else(|p| p.into_inner());
-        let (mut settings, warnings) = Settings::load(&file);
-        if warnings.contains(&miraishin_store::SettingsWarning::UnreadableFile) {
-            tracing::warn!("settings file is unreadable; the change was not saved");
-            return false;
-        }
-        change(&mut settings);
-        match settings.save(&file) {
-            Ok(()) => true,
-            Err(e) => {
-                tracing::warn!(error = %e, "could not save the settings");
-                false
-            }
-        }
+        save_settings(&self.settings_file, change)
     }
 
     async fn set_wallpaper(&self, p: WallpaperSetParams) -> Result<Value, RpcError> {
@@ -726,6 +888,25 @@ impl Daemon {
     }
 }
 
+/// Guarda en `settings.toml` sin tocar lo demás. Si el archivo está roto no se pisa
+/// (se perdería lo que la persona escribió): vale hasta reiniciar.
+fn save_settings(file: &Mutex<PathBuf>, change: impl FnOnce(&mut Settings)) -> bool {
+    let file = file.lock().unwrap_or_else(|p| p.into_inner());
+    let (mut settings, warnings) = Settings::load(&file);
+    if warnings.contains(&miraishin_store::SettingsWarning::UnreadableFile) {
+        tracing::warn!("settings file is unreadable; the change was not saved");
+        return false;
+    }
+    change(&mut settings);
+    match settings.save(&file) {
+        Ok(()) => true,
+        Err(e) => {
+            tracing::warn!(error = %e, "could not save the settings");
+            false
+        }
+    }
+}
+
 /// Corre algo que lee o escribe el disco fuera de las tareas del IPC.
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, RpcError> + Send + 'static,
@@ -814,6 +995,10 @@ impl Handler for Daemon {
                 methods::PLAYBACK_RESUME => self.playback(params, false).await,
                 methods::PLAYBACK_SET => self.set_playback(parse(params)?).await,
                 methods::PAUSE_SET => self.set_pause(parse(params)?).await,
+                methods::SETTINGS_SET => self.set_settings(parse(params)?).await,
+                methods::FOLDER_SET => self.set_folder(parse(params)?).await,
+                methods::AUTOSTART_SET => self.set_autostart(parse(params)?),
+                methods::LOGS_OPEN => self.open_logs().await,
                 methods::PLAYLISTS_LIST => to_value(self.playlists.list()?),
                 methods::PLAYLISTS_CREATE => to_value(self.playlists.create(parse(params)?)?),
                 methods::PLAYLISTS_UPDATE => to_value(self.playlists.update(parse(params)?)?),

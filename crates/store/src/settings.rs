@@ -25,7 +25,7 @@ impl Language {
         }
     }
 
-    fn parse(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "system" => Some(Self::System),
             "es" => Some(Self::Es),
@@ -68,7 +68,7 @@ impl LogLevel {
         }
     }
 
-    fn parse(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "error" => Some(Self::Error),
             "warn" => Some(Self::Warn),
@@ -94,6 +94,10 @@ pub struct Settings {
     /// Velocidad, brillo y límite de cuadros (fase 3.5): `speed` (0,25–4), `brightness`
     /// (−100–100) y `fps_limit` (0 = sin límite, hasta 240).
     pub playback: PlaybackSettings,
+    /// Solo en Flatpak: lo último que contestó el escritorio al pedirle que el daemon arranque
+    /// solo (no hay cómo preguntárselo). `None` = nunca se le pidió. Fuera de Flatpak se mira
+    /// el sistema y esta clave no se usa.
+    pub autostart: Option<bool>,
 }
 
 /// Aviso al leer los ajustes: clave con valor no válido (se usó el valor por defecto),
@@ -143,6 +147,12 @@ impl Settings {
             match item.as_str().and_then(VideoSaver::parse) {
                 Some(v) => s.video_saver = v,
                 None => warnings.push(SettingsWarning::InvalidValue("video_saver")),
+            }
+        }
+        if let Some(item) = doc.get("autostart") {
+            match item.as_bool() {
+                Some(b) => s.autostart = Some(b),
+                None => warnings.push(SettingsWarning::InvalidValue("autostart")),
             }
         }
         let p = &mut s.pause;
@@ -209,6 +219,9 @@ impl Settings {
         doc["language"] = value(self.language.as_str());
         doc["log_level"] = value(self.log_level.as_str());
         doc["video_saver"] = value(self.video_saver.as_str());
+        if let Some(b) = self.autostart {
+            doc["autostart"] = value(b);
+        }
         let p = &self.pause;
         for (key, v) in [
             ("pause_on_fullscreen", p.on_fullscreen),
@@ -317,7 +330,12 @@ mod tests {
         assert_eq!(again.language, Language::Es);
         assert_eq!(again.wallpapers_dir, Some(PathBuf::from("/fondos")));
 
+        assert!(!text.contains("autostart"), "sin pedirlo no se escribe");
+
         let mut s = again;
+        s.autostart = Some(true);
+        s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).0.autostart, Some(true));
         s.playback.speed = 0.5;
         s.playback.fps_limit = 24;
         s.save(&path).unwrap();

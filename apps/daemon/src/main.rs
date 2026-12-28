@@ -1,9 +1,18 @@
-use miraishin_daemon::{run, thumbs, RunConfig, RunError};
+// Sin ventana de consola: con el autoarranque la abre Windows y se vería. Los registros van a
+// su archivo.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+use miraishin_daemon::{autostart, display, run, thumbs, RunConfig, RunError};
 use std::process::ExitCode;
+use std::time::Duration;
+
+/// Cuánto se espera a que el escritorio esté listo al arrancar con la sesión.
+const DESKTOP_PATIENCE: Duration = Duration::from_secs(60);
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
-    if args.next().is_some_and(|a| a == thumbs::STILL_ARG) {
+    let first = args.next();
+    if first.as_ref().is_some_and(|a| a == thumbs::STILL_ARG) {
         let file = args.next().unwrap_or_default();
         return match thumbs::still_command(file.as_ref()) {
             Ok(()) => ExitCode::SUCCESS,
@@ -28,16 +37,19 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let with_session = first.is_some_and(|a| a == autostart::ARG);
     let config = RunConfig {
+        surface: with_session
+            .then(|| display::patient_surface(paths.data_dir.clone(), DESKTOP_PATIENCE)),
         paths,
         endpoint,
         init_logging: true,
         console_logs: true,
-        surface: None,
         video_env: None,
         power: None,
         session: None,
         program: thumbs::own_program(),
+        autostart: autostart::system(),
     };
     match runtime.block_on(run(config)) {
         Ok(()) => ExitCode::SUCCESS,
