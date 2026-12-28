@@ -5,6 +5,7 @@ import { StoreContext, useDaemon } from './store'
 import { ListPanel } from './lists/ListPanel'
 import { Panel } from './panel/Panel'
 import { useSelection } from './panel/selection'
+import { MonitorPanel } from './monitors/MonitorPanel'
 import { DropFiles } from './DropFiles'
 import { TitleBar } from './TitleBar'
 import { StatusBar } from './StatusBar'
@@ -22,12 +23,13 @@ export function App({ backend }: { backend: Backend }) {
   const store = useDaemon(backend)
   const [section, setSection] = useState<Section>('library')
   const [search, setSearch] = useState('')
-  const { selection, pick, aim } = useSelection(store)
+  const { selection, pick, aim, aimed } = useSelection(store)
   const detail = section === 'library' ? selection : undefined
   const [listId, pickList] = useState<number>()
   // Sin elegir: la que se está usando, o la primera.
   const lists = store.daemon.state === 'on' ? store.playlists.data ?? [] : []
   const list = lists.find(l => l.id === listId) ?? lists.find(l => l.uses.length > 0) ?? lists[0]
+  const monitors = section === 'monitors' && store.daemon.state === 'on' && aimed !== undefined
   const toLibrary = useCallback(() => setSection('library'), [])
 
   // Buscar siempre muestra la biblioteca, que es donde se busca.
@@ -35,7 +37,7 @@ export function App({ backend }: { backend: Backend }) {
 
   return (
     <StoreContext value={store}>
-      <div className="app" data-panel={detail || (section === 'lists' && list) ? true : undefined}>
+      <div className="app" data-panel={detail || (section === 'lists' && list) || monitors ? true : undefined}>
         <TitleBar search={search} onSearch={onSearch} />
         <nav className="nav" aria-label={t('nav.label')}>
           {SECTIONS.map(s => (
@@ -48,11 +50,12 @@ export function App({ backend }: { backend: Backend }) {
           {section === 'explore' && <Explore onGo={setSection} />}
           {section === 'library' && <Library search={search} onClear={() => setSearch('')} selection={selection} onPick={pick} />}
           {section === 'lists' && <Lists list={list} onPick={pickList} onLibrary={toLibrary} />}
-          {section === 'monitors' && <Monitors />}
+          {section === 'monitors' && <Monitors aimed={aimed} onAim={aim} />}
           {section === 'settings' && <Settings />}
         </main>
         {detail && <Panel selection={detail} onAim={aim} />}
         {section === 'lists' && list && <ListPanel key={list.id} list={list} />}
+        {monitors && <MonitorPanel aimed={aimed} onChange={toLibrary} />}
         <StatusBar />
         <DropFiles onDrop={toLibrary} />
       </div>

@@ -7,12 +7,14 @@ import { useThumbnailOf } from '../thumbnails'
 import { ApplyBar } from './ApplyBar'
 import { PauseFields, PlaybackFields, usePlayback } from './Fields'
 import type { Selection } from './selection'
+import { FitImage } from '../monitors/FitImage'
+import { modeOf } from '../monitors/arrange'
 
 /** Lo más ancho que entra en la ventana angosta, y lo más alto sin comerse el panel. En `rem`. */
 export const PREVIEW: [number, number] = [16.8, 12.6]
 
 /** El fondo elegido: cómo queda en el monitor, sus datos y sus controles. «Aplicar» queda fijo al pie. */
-export function Panel({ selection, onAim }: { selection: Selection; onAim: (output: string) => void }) {
+export function Panel({ selection, onAim }: { selection: Selection; onAim: (output: string | null) => void }) {
   const { t } = useTranslation()
   const { item, output, number } = selection
   const playback = usePlayback()
@@ -39,13 +41,15 @@ export function Panel({ selection, onAim }: { selection: Selection; onAim: (outp
   )
 }
 
-function Preview({ selection: { item, output }, brightness, ref }: { selection: Selection; brightness: number; ref: React.Ref<HTMLDivElement> }) {
+function Preview({ selection: { item, output, all }, brightness, ref }: { selection: Selection; brightness: number; ref: React.Ref<HTMLDivElement> }) {
   const { t } = useTranslation()
-  const thumb = useThumbnailOf(useStore().thumbnails, item.folder)
+  const { thumbnails, outputs } = useStore()
+  const thumb = useThumbnailOf(thumbnails, item.folder)
+  const mode = modeOf(all ? outputs.data?.items ?? [] : output ? [output] : [])
   return (
     <Screen width={output?.width || 16} height={output?.height || 9} within={PREVIEW}>
       <div className="preview" ref={ref}>
-        {thumb?.jpeg && <img src={`data:image/jpeg;base64,${thumb.jpeg}`} alt="" draggable={false} />}
+        <FitImage thumb={thumb} output={output} mode={mode} />
         {thumb?.jpeg && brightness !== 0 && <i style={{ background: brightness < 0 ? '#000' : '#fff', opacity: Math.abs(brightness) / 100 }} />}
         {thumb?.state === 'failed' && <p>{codeText(t, 'thumbnail', thumb.problem ?? '')}</p>}
       </div>
@@ -54,11 +58,12 @@ function Preview({ selection: { item, output }, brightness, ref }: { selection: 
 }
 
 /** Si ese fondo ya está en ese monitor y algo pasa con él, se dice aquí. */
-function State({ selection: { item, output } }: { selection: Selection }) {
+function State({ selection: { item, output, all } }: { selection: Selection }) {
   const { t } = useTranslation()
-  const { playlists } = useStore()
+  const { outputs, playlists } = useStore()
   const list = playlists.data?.find(l => l.id === output?.playlist)
   if (!output) return null
+  if (all) return outputs.data?.items.some(o => o.playlist != null) ? <p className="panel-state" data-calm>{t('lists.willStopAll')}</p> : null
   // Aplicar otro corta la lista: se dice antes.
   const listed = list && <p className="panel-state" data-calm>{t('lists.willStop', { name: list.name })}</p>
   if (output.wallpaper !== item.folder) return listed
