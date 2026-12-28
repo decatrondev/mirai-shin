@@ -1417,6 +1417,33 @@ async fn velocidad_brillo_y_cuadros() {
     stop(c, task).await;
 }
 
+/// Volver a elegir un fondo que no se pudo mostrar lo intenta otra vez (fase 4.3).
+#[tokio::test]
+async fn volver_a_elegir_reintenta() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    let wall = paths.default_wallpapers_dir();
+    image_wallpaper(&wall, "rojo", RED);
+    let file = wall.join("rojo/a.png");
+    let good = std::fs::read(&file).unwrap();
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120)],
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    std::fs::write(&file, b"x").unwrap();
+    let set = json!({ "folder": "rojo", "output": "DP-1" });
+    let r = c.call(methods::WALLPAPER_SET, set.clone()).await.unwrap();
+    assert_ne!(r["items"][0]["problem"], Value::Null, "{r}");
+    std::fs::write(&file, good).unwrap();
+    let r = c.call(methods::WALLPAPER_SET, set).await.unwrap();
+    assert_eq!(r["items"][0]["problem"], Value::Null, "{r}");
+    assert_eq!(color(&screen, "DP-1"), Some(RED));
+    stop(c, task).await;
+}
+
 #[tokio::test]
 async fn quitar_un_fondo_puesto() {
     let t = tempfile::tempdir().unwrap();

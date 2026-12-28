@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Backend } from './backend'
 import { StoreContext, useDaemon } from './store'
+import { Panel } from './panel/Panel'
+import { useSelection } from './panel/selection'
 import { DropFiles } from './DropFiles'
 import { TitleBar } from './TitleBar'
 import { StatusBar } from './StatusBar'
@@ -19,6 +21,8 @@ export function App({ backend }: { backend: Backend }) {
   const store = useDaemon(backend)
   const [section, setSection] = useState<Section>('library')
   const [search, setSearch] = useState('')
+  const { selection, pick, aim } = useSelection(store)
+  const detail = section === 'library' ? selection : undefined
   const toLibrary = useCallback(() => setSection('library'), [])
 
   // Buscar siempre muestra la biblioteca, que es donde se busca.
@@ -26,7 +30,7 @@ export function App({ backend }: { backend: Backend }) {
 
   return (
     <StoreContext value={store}>
-      <div className="app">
+      <div className="app" data-panel={detail ? true : undefined}>
         <TitleBar search={search} onSearch={onSearch} />
         <nav className="nav" aria-label={t('nav.label')}>
           {SECTIONS.map(s => (
@@ -37,11 +41,12 @@ export function App({ backend }: { backend: Backend }) {
         </nav>
         <main className="main" key={section}>
           {section === 'explore' && <Explore onGo={setSection} />}
-          {section === 'library' && <Library search={search} onClear={() => setSearch('')} />}
+          {section === 'library' && <Library search={search} onClear={() => setSearch('')} selection={selection} onPick={pick} />}
           {section === 'lists' && <Lists />}
           {section === 'monitors' && <Monitors />}
           {section === 'settings' && <Settings />}
         </main>
+        {detail && <Panel selection={detail} onAim={aim} />}
         <StatusBar />
         <DropFiles onDrop={toLibrary} />
       </div>

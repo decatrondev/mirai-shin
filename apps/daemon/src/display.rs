@@ -368,8 +368,11 @@ impl Worker {
             match msg {
                 Msg::Apply(done) => {
                     if done.is_some() {
-                        // Un `set`/`rescan` explícito vuelve a intentar las copias fallidas.
+                        // Un `set`/`rescan` explícito vuelve a intentar lo que no se pudo mostrar.
                         self.failed.clear();
+                        let problems = &self.problems;
+                        self.shown
+                            .retain(|o, s| s.problem.is_none() && !problems.contains_key(o));
                     }
                     self.apply();
                     if let Some(d) = done {
