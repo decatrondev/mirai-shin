@@ -1,6 +1,6 @@
 # App de escritorio
 
-> En desarrollo: todavía no se publica. Por ahora maneja tu biblioteca (importar, ver y quitar fondos), pone un fondo en cada monitor, arma listas de fondos que cambian solos y cambia la velocidad, el brillo y las pausas de los videos. Lo demás (límite de cuadros, modos de encuadre, quitar el fondo de un monitor) se hace con [`miraishin-ctl`](daemon.md).
+> En desarrollo: todavía no se publica. Por ahora maneja tu biblioteca (importar, ver y quitar fondos), pone un fondo en cada monitor o el mismo en todos, arma listas de fondos que cambian solos y cambia la velocidad, el brillo y las pausas de los videos. Lo demás (el límite de cuadros) se hace con [`miraishin-ctl`](daemon.md).
 
 La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue trabajando cuando la cierras. La app no lee la base ni los archivos: todo se lo pide al daemon.
 
@@ -8,7 +8,7 @@ La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue t
 
 - **Mi biblioteca:** una miniatura de cada fondo, con su tipo, su tamaño y en qué monitor está puesto. Se filtra por video o imágenes, y el buscador de arriba, por nombre. Los fondos con problemas van aparte, cada uno con su motivo. «Volver a leer la carpeta» busca fondos nuevos.
 - **Listas:** grupos de fondos que cambian solos cada cierto tiempo ([más abajo](#listas)).
-- **Monitores:** cada monitor a escala, el fondo que tiene, si está en pausa y por qué, y qué hacer si el fondo no se pudo mostrar.
+- **Monitores:** tus pantallas dibujadas en su lugar real, con el fondo de cada una ([más abajo](#monitores)).
 - **Ajustes:** tema (oscuro, claro o como el sistema), idioma (español, inglés o como el sistema) y los datos del daemon.
 - **Explorar:** llega en una próxima versión.
 
@@ -16,10 +16,10 @@ La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue t
 
 Al elegir una miniatura, el panel de la derecha muestra ese fondo dentro del monitor elegido, con la forma real del monitor, y su tipo, su resolución y su peso. Es una imagen quieta, no el video en movimiento.
 
-1. En «Aplicar en», al pie del panel, elige el monitor. Las miniaturas de la biblioteca toman su forma: se recortan como va a quedar.
+1. En «Aplicar en», al pie del panel, elige el monitor, o «Todos». Las miniaturas de la biblioteca toman su forma: se recortan como va a quedar.
 2. Haz clic en «Aplicar fondo». Si el video necesita una [copia compatible](daemon.md#copias-compatibles-de-los-videos), el botón muestra cuánto falta y mientras tanto sigue el fondo de antes.
 
-El fondo llena el monitor y se recorta lo que sobra. Si no se pudo mostrar, el panel dice por qué y el botón pasa a «Intentar otra vez». Si en tu escritorio todavía no se pueden mostrar los fondos, lo que elijas se guarda para todos los monitores.
+El fondo se acomoda como esté elegido en ese monitor; al principio, llena la pantalla y se recorta lo que sobra. Se cambia en [Monitores](#monitores). Con «Todos», un monitor que conectes después también lo recibe. Si no se pudo mostrar, el panel dice por qué y el botón pasa a «Intentar otra vez». Si en tu escritorio todavía no se pueden mostrar los fondos, lo que elijas se guarda para todos los monitores.
 
 **Velocidad y brillo** valen para los videos de todos los monitores; las imágenes no cambian. «Volver a lo normal» deja los dos como al principio.
 
@@ -39,6 +39,17 @@ Lo que cambias en una lista en uso vale en el momento. El panel dice la hora del
 - Si aplicas un fondo a mano en un monitor, ese monitor deja de seguir la lista.
 - Dejar de usar una lista, o borrarla, no quita el fondo que se ve ni borra fondos de tu biblioteca.
 - Los fondos que ya no están o tienen problemas quedan marcados y se saltan.
+
+## Monitores
+
+Arriba están tus pantallas, en la posición y el tamaño que tienen en el sistema, cada una con su fondo. Debajo hay una fila por monitor: qué muestra, qué lista usa, o por qué está en pausa. Si el sistema no dice dónde está cada pantalla, o están duplicadas, se dibujan en fila.
+
+Al elegir una pantalla, o «Todos los monitores», el panel derecho permite:
+
+- **Cambiar fondo:** abre Mi biblioteca con ese monitor ya elegido.
+- **Cómo se acomoda:** «Rellenar» cubre la pantalla y recorta lo que sobra; «Ajustar» muestra el fondo entero y puede dejar bordes; «Estirar» la cubre sin recortar y puede deformarlo; «Centrar» lo deja a su tamaño real. No corta la lista que se esté usando. En un monitor que sigue la lista de todos, el cambio vale para todos los que la siguen.
+- **Poner este fondo en todos** (o **Usar esta lista en todos**): los demás monitores pasan a mostrar lo mismo.
+- **Quitar el fondo:** el monitor deja de mostrar un fondo de la app y deja su lista. No borra nada de tu biblioteca.
 
 ## Importar un archivo
 
