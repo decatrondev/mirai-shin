@@ -1,6 +1,6 @@
 # Desktop app
 
-> In development: not released yet. For now it manages your library (import, view and remove wallpapers), sets a wallpaper on each monitor, builds playlists of wallpapers that change on their own and changes the speed, brightness and pauses of the videos. The rest (frame limit, fit modes, removing the wallpaper of a monitor) is done with [`miraishin-ctl`](daemon.md).
+> In development: not released yet. For now it manages your library (import, view and remove wallpapers), sets a wallpaper on each monitor or the same one on all, builds playlists of wallpapers that change on their own and changes the speed, brightness and pauses of the videos. The rest (the frame limit) is done with [`miraishin-ctl`](daemon.md).
 
 The app is only a window. The wallpaper is set by the [daemon](daemon.md), which keeps working after you close it. The app does not read the database or the files: it asks the daemon for everything.
 
@@ -8,7 +8,7 @@ The app is only a window. The wallpaper is set by the [daemon](daemon.md), which
 
 - **My library:** a thumbnail of each wallpaper, with its type, its size and the monitor it is set on. You can filter by video or images, and by name with the search box at the top. Wallpapers with problems are listed apart, each with its reason. "Read the folder again" looks for new wallpapers.
 - **Playlists:** groups of wallpapers that change on their own every so often ([below](#playlists)).
-- **Monitors:** each monitor to scale, its wallpaper, whether it is paused and why, and what to do if the wallpaper could not be shown.
+- **Monitors:** your screens drawn in their real place, with the wallpaper of each one ([below](#monitors)).
 - **Settings:** theme (dark, light or same as system), language (Spanish, English or same as system) and the daemon details.
 - **Explore:** it comes in an upcoming version.
 
@@ -16,10 +16,10 @@ The app is only a window. The wallpaper is set by the [daemon](daemon.md), which
 
 When you choose a thumbnail, the panel on the right shows that wallpaper inside the chosen monitor, with the real shape of the monitor, and its type, resolution and file size. It is a still picture, not the moving video.
 
-1. Under "Apply to", at the bottom of the panel, choose the monitor. The library thumbnails take its shape: they are cropped the way it will look.
+1. Under "Apply to", at the bottom of the panel, choose the monitor, or "All". The library thumbnails take its shape: they are cropped the way it will look.
 2. Click "Apply wallpaper". If the video needs a [compatible copy](daemon.md#compatible-copies-of-videos), the button shows the progress and the previous wallpaper stays until then.
 
-The wallpaper fills the monitor and what does not fit is cropped. If it could not be shown, the panel says why and the button becomes "Try again". If wallpapers cannot be shown on your desktop yet, what you choose is saved for every monitor.
+The wallpaper fits the way that monitor is set to; at first, it fills the screen and what does not fit is cropped. You can change it in [Monitors](#monitors). With "All", a monitor you connect later gets it too. If it could not be shown, the panel says why and the button becomes "Try again". If wallpapers cannot be shown on your desktop yet, what you choose is saved for every monitor.
 
 **Speed and brightness** apply to the videos on every monitor; images do not change. "Back to normal" resets both.
 
@@ -39,6 +39,17 @@ What you change in a playlist that is in use applies right away. The panel shows
 - If you apply a wallpaper by hand on a monitor, that monitor stops following the playlist.
 - Stopping a playlist, or deleting it, does not remove the wallpaper you see nor delete wallpapers from your library.
 - Wallpapers that are gone or have problems are marked and skipped.
+
+## Monitors
+
+At the top are your screens, in the position and size they have in the system, each with its wallpaper. Below there is a row per monitor: what it shows, which playlist it uses, or why it is paused. If the system does not say where each screen is, or they are mirrored, they are drawn in a row.
+
+When you choose a screen, or "All monitors", the right panel lets you:
+
+- **Change wallpaper:** opens My library with that monitor already chosen.
+- **How it fits:** "Fill" covers the screen and crops what does not fit; "Fit" shows the whole wallpaper and may leave borders; "Stretch" covers the screen without cropping and may distort it; "Center" keeps its real size. It does not stop the playlist in use. On a monitor that follows the playlist for all, the change applies to every monitor that follows it.
+- **Set this wallpaper on all** (or **Use this playlist on all**): the other monitors show the same.
+- **Remove the wallpaper:** the monitor stops showing a wallpaper from the app and leaves its playlist. Nothing is deleted from your library.
 
 ## Importing a file
 
