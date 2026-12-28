@@ -1,6 +1,6 @@
 # Desktop app
 
-> In development: not released yet. For now it manages your library (import, view and remove wallpapers) and shows your monitors and the daemon status. Choosing the wallpaper of each monitor and playlists come in upcoming versions; until then, use [`miraishin-ctl`](daemon.md).
+> In development: not released yet. For now it manages your library (import, view and remove wallpapers), sets a wallpaper on each monitor and changes the speed, brightness and pauses of the videos. Playlists come in an upcoming version. The rest (frame limit, fit modes, removing the wallpaper of a monitor) is done with [`miraishin-ctl`](daemon.md).
 
 The app is only a window. The wallpaper is set by the [daemon](daemon.md), which keeps working after you close it. The app does not read the database or the files: it asks the daemon for everything.
 
@@ -10,6 +10,19 @@ The app is only a window. The wallpaper is set by the [daemon](daemon.md), which
 - **Monitors:** each monitor to scale, its wallpaper, whether it is paused and why, and what to do if the wallpaper could not be shown.
 - **Settings:** theme (dark, light or same as system), language (Spanish, English or same as system) and the daemon details.
 - **Explore** and **Playlists:** they come in upcoming versions.
+
+## Setting a wallpaper
+
+When you choose a thumbnail, the panel on the right shows that wallpaper inside the chosen monitor, with the real shape of the monitor, and its type, resolution and file size. It is a still picture, not the moving video.
+
+1. Under "Apply to", at the bottom of the panel, choose the monitor. The library thumbnails take its shape: they are cropped the way it will look.
+2. Click "Apply wallpaper". If the video needs a [compatible copy](daemon.md#compatible-copies-of-videos), the button shows the progress and the previous wallpaper stays until then.
+
+The wallpaper fills the monitor and what does not fit is cropped. If it could not be shown, the panel says why and the button becomes "Try again". If wallpapers cannot be shown on your desktop yet, what you choose is saved for every monitor.
+
+**Speed and brightness** apply to the videos on every monitor; images do not change. "Back to normal" resets both.
+
+**Pause videos** saves power: with an app in full screen, with a maximized window, on battery, while the screen is locked or while the screen is off. Each one is turned on or off separately, and applies to every monitor. If your computer does not report battery use or locking, the panel says so.
 
 ## Importing a file
 

@@ -1,6 +1,6 @@
 # App de escritorio
 
-> En desarrollo: todavía no se publica. Por ahora maneja tu biblioteca (importar, ver y quitar fondos) y muestra tus monitores y el estado del daemon. Elegir el fondo de cada monitor y las listas llegan en próximas versiones; mientras tanto se usa [`miraishin-ctl`](daemon.md).
+> En desarrollo: todavía no se publica. Por ahora maneja tu biblioteca (importar, ver y quitar fondos), pone un fondo en cada monitor y cambia la velocidad, el brillo y las pausas de los videos. Las listas llegan en una próxima versión. Lo demás (límite de cuadros, modos de encuadre, quitar el fondo de un monitor) se hace con [`miraishin-ctl`](daemon.md).
 
 La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue trabajando cuando la cierras. La app no lee la base ni los archivos: todo se lo pide al daemon.
 
@@ -10,6 +10,19 @@ La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue t
 - **Monitores:** cada monitor a escala, el fondo que tiene, si está en pausa y por qué, y qué hacer si el fondo no se pudo mostrar.
 - **Ajustes:** tema (oscuro, claro o como el sistema), idioma (español, inglés o como el sistema) y los datos del daemon.
 - **Explorar** y **Listas:** llegan en próximas versiones.
+
+## Poner un fondo
+
+Al elegir una miniatura, el panel de la derecha muestra ese fondo dentro del monitor elegido, con la forma real del monitor, y su tipo, su resolución y su peso. Es una imagen quieta, no el video en movimiento.
+
+1. En «Aplicar en», al pie del panel, elige el monitor. Las miniaturas de la biblioteca toman su forma: se recortan como va a quedar.
+2. Haz clic en «Aplicar fondo». Si el video necesita una [copia compatible](daemon.md#copias-compatibles-de-los-videos), el botón muestra cuánto falta y mientras tanto sigue el fondo de antes.
+
+El fondo llena el monitor y se recorta lo que sobra. Si no se pudo mostrar, el panel dice por qué y el botón pasa a «Intentar otra vez». Si en tu escritorio todavía no se pueden mostrar los fondos, lo que elijas se guarda para todos los monitores.
+
+**Velocidad y brillo** valen para los videos de todos los monitores; las imágenes no cambian. «Volver a lo normal» deja los dos como al principio.
+
+**Pausar los videos** ahorra energía: con una app en pantalla completa, con una ventana maximizada, con batería, con la pantalla bloqueada o con la pantalla apagada. Cada una se enciende o se apaga por separado, y vale para todos los monitores. Si tu equipo no avisa de la batería o del bloqueo, el panel lo dice.
 
 ## Importar un archivo
 
