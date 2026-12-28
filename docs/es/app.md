@@ -1,15 +1,16 @@
 # App de escritorio
 
-> En desarrollo: todavía no se publica. Por ahora maneja tu biblioteca (importar, ver y quitar fondos), pone un fondo en cada monitor y cambia la velocidad, el brillo y las pausas de los videos. Las listas llegan en una próxima versión. Lo demás (límite de cuadros, modos de encuadre, quitar el fondo de un monitor) se hace con [`miraishin-ctl`](daemon.md).
+> En desarrollo: todavía no se publica. Por ahora maneja tu biblioteca (importar, ver y quitar fondos), pone un fondo en cada monitor, arma listas de fondos que cambian solos y cambia la velocidad, el brillo y las pausas de los videos. Lo demás (límite de cuadros, modos de encuadre, quitar el fondo de un monitor) se hace con [`miraishin-ctl`](daemon.md).
 
 La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue trabajando cuando la cierras. La app no lee la base ni los archivos: todo se lo pide al daemon.
 
 ## Qué hay
 
 - **Mi biblioteca:** una miniatura de cada fondo, con su tipo, su tamaño y en qué monitor está puesto. Se filtra por video o imágenes, y el buscador de arriba, por nombre. Los fondos con problemas van aparte, cada uno con su motivo. «Volver a leer la carpeta» busca fondos nuevos.
+- **Listas:** grupos de fondos que cambian solos cada cierto tiempo ([más abajo](#listas)).
 - **Monitores:** cada monitor a escala, el fondo que tiene, si está en pausa y por qué, y qué hacer si el fondo no se pudo mostrar.
 - **Ajustes:** tema (oscuro, claro o como el sistema), idioma (español, inglés o como el sistema) y los datos del daemon.
-- **Explorar** y **Listas:** llegan en próximas versiones.
+- **Explorar:** llega en una próxima versión.
 
 ## Poner un fondo
 
@@ -23,6 +24,21 @@ El fondo llena el monitor y se recorta lo que sobra. Si no se pudo mostrar, el p
 **Velocidad y brillo** valen para los videos de todos los monitores; las imágenes no cambian. «Volver a lo normal» deja los dos como al principio.
 
 **Pausar los videos** ahorra energía: con una app en pantalla completa, con una ventana maximizada, con batería, con la pantalla bloqueada o con la pantalla apagada. Cada una se enciende o se apaga por separado, y vale para todos los monitores. Si tu equipo no avisa de la batería o del bloqueo, el panel lo dice.
+
+## Listas
+
+1. En «Listas», elige «Nueva lista» y ponle un nombre.
+2. Con «Añadir fondos», marca los que quieres de tu biblioteca. También puedes hacerlo desde «Mi biblioteca», con «Añadir a una lista» en el panel derecho.
+3. Ordénalos arrastrando las miniaturas o con las flechas que aparecen sobre cada una.
+4. En el panel derecho elige cada cuánto cambia (de 1 minuto a 30 días) y si va en orden o al azar.
+5. Al pie del panel elige un monitor o «Todos», y «Usar».
+
+Lo que cambias en una lista en uso vale en el momento. El panel dice la hora del próximo cambio. Los cambios siguen con la ventana cerrada; con la pantalla bloqueada o apagada esperan ([detalles](daemon.md#listas)).
+
+- Con «Todos», los monitores muestran el mismo fondo y cambian juntos.
+- Si aplicas un fondo a mano en un monitor, ese monitor deja de seguir la lista.
+- Dejar de usar una lista, o borrarla, no quita el fondo que se ve ni borra fondos de tu biblioteca.
+- Los fondos que ya no están o tienen problemas quedan marcados y se saltan.
 
 ## Importar un archivo
 

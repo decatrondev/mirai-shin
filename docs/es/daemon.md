@@ -31,6 +31,8 @@ Herramienta de consola para hablar con el daemon. Se entrega con la app, para di
 | `speed <n>` | Velocidad del video en todos los monitores, de 0,25 a 4 (`1` = normal; vale `1.5` o `1,5`). Se guarda en los ajustes |
 | `brightness <n>` | Brillo del video en todos los monitores, de -100 (negro) a 100 (blanco); `0` = normal. Se guarda en los ajustes |
 | `fps <n>` | Como mucho esa cantidad de cuadros por segundo en todos los monitores, de 1 a 240; `fps off` quita el límite. Se guarda en los ajustes |
+| `playlists` | Listas de fondos: número, nombre, cada cuánto cambian, si van en orden o al azar y en qué monitores se usan. Se crean y se editan desde la [app](app.md#listas) |
+| `play <número> [--monitor <nombre>] [--mode <modo>]` | Usa esa lista: el fondo cambia solo. Sin `--monitor`, en todos los monitores a la vez, con el mismo fondo. `play off` deja de cambiar y queda el fondo que se ve |
 | `ping` | Comprueba que el daemon responde |
 | `shutdown` | Apaga el daemon |
 
@@ -50,6 +52,16 @@ Un video en pausa deja de decodificarse: en Sway y Hyprland se pausa mpv (si dos
 
 Con `--json` muestra la respuesta del daemon tal cual. Códigos de salida: `0` bien, `1` error, `2` el daemon no está corriendo (no es una falla). Los textos salen en el idioma de los ajustes o, si es `system`, en el de `LANG`.
 
+## Listas
+
+Los cambios los hace el daemon, así que siguen con la app cerrada. No mira el reloj a cada rato: duerme hasta el próximo cambio.
+
+- El tiempo entre cambios va de 1 minuto a 30 días. Hay hasta 100 listas, con hasta 500 fondos cada una.
+- Al azar, ninguno se repite hasta que salen todos.
+- Si nadie puede ver la pantalla (sesión bloqueada, monitor apagado o desconectado, equipo suspendido), espera. Al volver, si ya tocaba, cambia una sola vez. Una app en pantalla completa no frena los cambios.
+- Los fondos que faltan o tienen problemas se saltan.
+- Poner un fondo a mano (`set`) o quitarlo (`clear`) hace que ese monitor deje de seguir la lista.
+
 ## Archivos
 
 | Qué | Linux | Windows |
@@ -61,7 +73,7 @@ Con `--json` muestra la respuesta del daemon tal cual. Códigos de salida: `0` b
 | Logs (uno por día, los 7 últimos) | `…/logs/` | `…\logs\` |
 | IPC | `$XDG_RUNTIME_DIR/app/net.decatron.MiraiShin/daemon.sock` (solo tu usuario) | named pipe `\\.\pipe\net.decatron.MiraiShin-<usuario>` |
 
-La biblioteca también guarda lo elegido para cada monitor.
+La biblioteca también guarda lo elegido para cada monitor y las listas.
 
 Las miniaturas se hacen cuando la app las pide, de a una y una sola vez. Las de los videos salen de un cuadro que saca libmpv, sin usar la tarjeta gráfica, en un proceso aparte que termina enseguida: un archivo raro no puede cerrar el daemon. Si el fondo trae su propia imagen (`preview`), se usa esa.
 
