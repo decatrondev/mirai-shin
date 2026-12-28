@@ -3,7 +3,7 @@ mod i18n;
 use i18n::{fill, t};
 use miraishin_ipc::{
     codes, methods, CallError, Client, Endpoint, LibraryList, OutputsList, PlaybackInfo,
-    RescanResult, StatusResult,
+    PlaylistInfo, PlaylistsList, RescanResult, StatusResult,
 };
 use miraishin_store::{Language, Paths, Settings};
 use serde_json::{json, Value};
@@ -95,7 +95,18 @@ fn parse(args: &[String]) -> Parsed {
                 None => Parsed::Bad("bad_number", v.to_string()),
             }
         }
-        ["speed" | "brightness" | "fps"] => Parsed::Bad("needs_value", positional[0].to_string()),
+        ["playlists"] => run(methods::PLAYLISTS_LIST, Value::Null),
+        ["play", "off"] => run(methods::PLAYLISTS_STOP, json!({ "output": monitor })),
+        ["play", v] => match integer(v) {
+            Some(id) => run(
+                methods::PLAYLISTS_PLAY,
+                json!({ "id": id, "output": monitor, "mode": mode }),
+            ),
+            None => Parsed::Bad("bad_number", v.to_string()),
+        },
+        ["speed" | "brightness" | "fps" | "play"] => {
+            Parsed::Bad("needs_value", positional[0].to_string())
+        }
         [cmd, ..] if KNOWN.contains(cmd) => {
             Parsed::Bad("extra_argument", positional[1..].join(" "))
         }
@@ -117,6 +128,8 @@ const KNOWN: &[&str] = &[
     "speed",
     "brightness",
     "fps",
+    "playlists",
+    "play",
     "help",
 ];
 
@@ -306,7 +319,20 @@ fn print_human(lang: Language, method: &str, value: Value) {
             }
         }
         methods::OUTPUTS_LIST => print_outputs(lang, value),
-        methods::WALLPAPER_SET | methods::WALLPAPER_CLEAR => {
+        methods::PLAYLISTS_LIST => {
+            let list: PlaylistsList = serde_json::from_value(value).unwrap_or_default();
+            if list.items.is_empty() {
+                println!("{}", t(lang, "playlists_empty"));
+            }
+            for p in &list.items {
+                println!("{}", playlist_line(lang, p));
+            }
+        }
+        methods::PLAYLISTS_STOP => {
+            println!("{}", t(lang, "playlist_stopped"));
+            print_outputs(lang, value);
+        }
+        methods::WALLPAPER_SET | methods::WALLPAPER_CLEAR | methods::PLAYLISTS_PLAY => {
             let list: OutputsList = serde_json::from_value(value.clone()).unwrap_or_default();
             if list.surface_available {
                 println!("{}", t(lang, "applied"));
@@ -397,6 +423,8 @@ fn explained(code: &str) -> Option<&'static str> {
         codes::UNKNOWN_OUTPUT => "err_unknown_output",
         codes::INVALID_MODE => "err_invalid_mode",
         codes::OUT_OF_RANGE => "err_out_of_range",
+        codes::PLAYLIST_NOT_FOUND => "err_playlist_not_found",
+        codes::PLAYLIST_EMPTY => "err_playlist_empty",
         _ => return None,
     })
 }
@@ -431,6 +459,36 @@ fn playback_line(lang: Language, p: &PlaybackInfo) -> String {
         t(lang, "playback_line"),
         &[&speed_text(p.speed), &p.brightness.to_string(), &fps],
     )
+}
+
+/// «  3  Noche — 5 fondos, cambia cada 30 min, al azar — en uso: DP-1».
+fn playlist_line(lang: Language, p: &PlaylistInfo) -> String {
+    let order = if p.shuffle {
+        "playlist_shuffle"
+    } else {
+        "playlist_in_order"
+    };
+    let mut line = fill(
+        t(lang, "playlist_line"),
+        &[
+            &p.id.to_string(),
+            &p.name,
+            &p.folders.len().to_string(),
+            &uptime(p.every_secs),
+            t(lang, order),
+        ],
+    );
+    if !p.uses.is_empty() {
+        let all = t(lang, "playlist_all");
+        let uses: Vec<&str> = p
+            .uses
+            .iter()
+            .map(|u| u.output.as_deref().unwrap_or(all))
+            .collect();
+        line.push_str(" — ");
+        line.push_str(&fill(t(lang, "playlist_used"), &[&uses.join(", ")]));
+    }
+    line
 }
 
 /// `1`, `1.5`, `0.25` (sin ceros de más).
@@ -586,6 +644,46 @@ mod tests {
         assert_eq!(
             p(&["pause", "x"]),
             Parsed::Bad("extra_argument", "x".into())
+        );
+    }
+
+    #[test]
+    fn listas() {
+        let run = |args: &[&str]| match p(args) {
+            Parsed::Run(c) => (c.method, c.params),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(run(&["playlists"]), (methods::PLAYLISTS_LIST, Value::Null));
+        assert_eq!(
+            run(&["play", "3", "--monitor", "DP-1"]),
+            (
+                methods::PLAYLISTS_PLAY,
+                json!({"id": 3, "output": "DP-1", "mode": null})
+            )
+        );
+        assert_eq!(
+            run(&["play", "off"]),
+            (methods::PLAYLISTS_STOP, json!({"output": null}))
+        );
+        assert_eq!(p(&["play"]), Parsed::Bad("needs_value", "play".into()));
+        assert_eq!(
+            p(&["play", "Noche"]),
+            Parsed::Bad("bad_number", "Noche".into())
+        );
+        let line = playlist_line(
+            Language::Es,
+            &PlaylistInfo {
+                id: 3,
+                name: "Noche".into(),
+                every_secs: 1800,
+                folders: vec!["a".into(), "b".into()],
+                uses: vec![Default::default()],
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            line,
+            "  3  Noche — 2 fondos, cambia cada 30 min 0 s, en orden — en uso: todos los monitores"
         );
     }
 

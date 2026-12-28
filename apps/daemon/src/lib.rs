@@ -3,6 +3,7 @@
 pub mod copies;
 pub mod display;
 pub mod import;
+pub mod playlists;
 pub mod power;
 pub mod session;
 pub mod thumbs;
@@ -16,13 +17,14 @@ use miraishin_core::playback::{self, PlaybackSettings};
 use miraishin_ipc::{
     codes, events, methods, serve, BindError, Endpoint, Event, FolderParams, Handler,
     HandlerFuture, HelloParams, HelloResult, ImportParams, LibraryItem, LibraryList, Listener,
-    PauseInfo, PauseSetParams, PlaybackInfo, PlaybackParams, PlaybackSetParams, RescanResult,
-    RpcError, StatusResult, ThumbnailResult, WallpaperClearParams, WallpaperSetParams,
-    PROTOCOL_VERSION,
+    PauseInfo, PauseSetParams, PlaybackInfo, PlaybackParams, PlaybackSetParams, PlaylistIdParams,
+    PlaylistPlayParams, PlaylistStopParams, RescanResult, RpcError, StatusResult, ThumbnailResult,
+    WallpaperClearParams, WallpaperSetParams, PROTOCOL_VERSION,
 };
 use miraishin_license::LicenseProvider;
 use miraishin_store::library::{StoreError, MISSING_MANIFEST};
 use miraishin_store::{paths::redact, Library, Paths, Settings, ALL_OUTPUTS};
+use playlists::Playlists;
 use power::PowerState;
 use serde_json::{json, Value};
 use session::{LockState, SessionEvent};
@@ -52,6 +54,13 @@ pub const METHODS: &[&str] = &[
     methods::PLAYBACK_RESUME,
     methods::PLAYBACK_SET,
     methods::PAUSE_SET,
+    methods::PLAYLISTS_LIST,
+    methods::PLAYLISTS_CREATE,
+    methods::PLAYLISTS_UPDATE,
+    methods::PLAYLISTS_ADD,
+    methods::PLAYLISTS_DELETE,
+    methods::PLAYLISTS_PLAY,
+    methods::PLAYLISTS_STOP,
 ];
 
 pub struct RunConfig {
@@ -236,12 +245,14 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         config.program.clone(),
         events_tx.clone(),
     ));
+    let playlists = Playlists::new(library.clone(), screen.clone(), events_tx.clone());
     let scanner = Scanner {
         library: library.clone(),
         wallpapers_dir: wallpapers_dir.clone(),
         events: events_tx.clone(),
         display: screen.clone(),
         thumbs: thumbs.clone(),
+        playlists: playlists.clone(),
     };
     let events = events_tx.clone();
     let importer = {
@@ -264,6 +275,7 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         thumbs,
         video_copies_dir: config.paths.video_copies_dir(),
         display: screen.clone(),
+        playlists: playlists.clone(),
         power,
         lock,
         playback: Mutex::new(settings.playback),
@@ -279,6 +291,8 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         Ok(r) => tracing::info!(valid = r.valid, invalid = r.invalid, "library scanned"),
         Err(e) => tracing::warn!(code = %e.code, "initial scan skipped"),
     }
+    // Después de leer la carpeta: ya se sabe qué fondos se pueden mostrar.
+    let turns = tokio::spawn(playlists.run());
 
     let stop = shutdown.clone();
     serve(listener, daemon, events_tx, async move {
@@ -291,6 +305,7 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
     // Deja salir la respuesta a `shutdown` antes de cerrar.
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     // Espera a que el hilo del fondo suelte la superficie (bloquea: fuera del runtime).
+    turns.abort();
     let _ = tokio::task::spawn_blocking(move || screen.stop()).await;
     tracing::info!("daemon stopped");
     Ok(())
@@ -326,6 +341,7 @@ struct Scanner {
     events: broadcast::Sender<Event>,
     display: Display,
     thumbs: Arc<Thumbs>,
+    playlists: Playlists,
 }
 
 impl Scanner {
@@ -354,6 +370,7 @@ impl Scanner {
             .send(Event::new(events::LIBRARY_CHANGED, json!(result)));
         // Un fondo puesto pudo cambiar o desaparecer.
         self.display.apply_nowait();
+        self.playlists.changed();
         Ok(result)
     }
 }
@@ -365,6 +382,7 @@ struct Daemon {
     thumbs: Arc<Thumbs>,
     video_copies_dir: PathBuf,
     display: Display,
+    playlists: Playlists,
     power: Arc<Mutex<PowerState>>,
     lock: Arc<Mutex<LockState>>,
     /// Velocidad, brillo y límite de cuadros que valen ahora (fase 3.5).
@@ -432,6 +450,8 @@ impl Daemon {
         }
         let copies = copies::folder_dir(&self.video_copies_dir, &p.folder);
         let _ = std::fs::remove_dir_all(copies);
+        // Donde se usaba una lista con ese fondo, pasa al siguiente.
+        self.playlists.forget(&p.folder);
         tracing::info!(folder = %p.folder, "wallpaper removed");
         to_value(self.rescan().await?)
     }
@@ -590,10 +610,7 @@ impl Daemon {
     }
 
     async fn set_wallpaper(&self, p: WallpaperSetParams) -> Result<Value, RpcError> {
-        let mode = match p.mode.as_deref() {
-            None => FitMode::default(),
-            Some(m) => FitMode::parse(m).ok_or_else(|| RpcError::new(codes::INVALID_MODE))?,
-        };
+        let mode = good_mode(p.mode.as_deref())?;
         let row = self
             .lock()
             .get(&p.folder)
@@ -610,6 +627,7 @@ impl Daemon {
             .assign(&output, &p.folder, mode.as_str(), Utc::now())
             .map_err(internal)?;
         self.display.apply().await;
+        self.playlists.changed();
         to_value(self.display.outputs().await)
     }
 
@@ -619,6 +637,20 @@ impl Daemon {
             .unassign(&output, Utc::now())
             .map_err(internal)?;
         self.display.apply().await;
+        self.playlists.changed();
+        to_value(self.display.outputs().await)
+    }
+
+    async fn play_playlist(&self, p: PlaylistPlayParams) -> Result<Value, RpcError> {
+        let mode = good_mode(p.mode.as_deref())?;
+        let output = self.checked_output(p.output).await?;
+        self.playlists.play(p.id, &output, mode.as_str()).await?;
+        to_value(self.display.outputs().await)
+    }
+
+    async fn stop_playlist(&self, p: PlaylistStopParams) -> Result<Value, RpcError> {
+        let output = self.checked_output(p.output).await?;
+        self.playlists.stop(&output)?;
         to_value(self.display.outputs().await)
     }
 
@@ -684,6 +716,14 @@ async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, RpcError> + Send + 'static,
 ) -> Result<T, RpcError> {
     tokio::task::spawn_blocking(f).await.map_err(internal)?
+}
+
+/// Cómo encuadrar el fondo; sin decirlo, «rellenar».
+fn good_mode(mode: Option<&str>) -> Result<FitMode, RpcError> {
+    let Some(m) = mode else {
+        return Ok(FitMode::default());
+    };
+    FitMode::parse(m).ok_or_else(|| RpcError::new(codes::INVALID_MODE))
 }
 
 /// Error interno: al log con detalle, al cliente solo el código.
@@ -758,6 +798,24 @@ impl Handler for Daemon {
                 methods::PLAYBACK_RESUME => self.playback(params, false).await,
                 methods::PLAYBACK_SET => self.set_playback(parse(params)?).await,
                 methods::PAUSE_SET => self.set_pause(parse(params)?).await,
+                methods::PLAYLISTS_LIST => to_value(self.playlists.list()?),
+                methods::PLAYLISTS_CREATE => to_value(self.playlists.create(parse(params)?)?),
+                methods::PLAYLISTS_UPDATE => to_value(self.playlists.update(parse(params)?)?),
+                methods::PLAYLISTS_ADD => to_value(self.playlists.add(parse(params)?)?),
+                methods::PLAYLISTS_DELETE => {
+                    let p: PlaylistIdParams = parse(params)?;
+                    self.playlists.delete(p.id)?;
+                    to_value(self.playlists.list()?)
+                }
+                methods::PLAYLISTS_PLAY => self.play_playlist(parse(params)?).await,
+                methods::PLAYLISTS_STOP => {
+                    let p = if params.is_null() {
+                        PlaylistStopParams::default()
+                    } else {
+                        parse(params)?
+                    };
+                    self.stop_playlist(p).await
+                }
                 methods::SHUTDOWN => {
                     self.shutdown.notify_one();
                     Ok(json!({ "stopping": true }))

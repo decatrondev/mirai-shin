@@ -8,7 +8,7 @@
 
 use chrono::{DateTime, Utc};
 use miraishin_core::manifest::{self, Issue};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_assignments.sql"),
+    include_str!("../migrations/0003_playlists.sql"),
 ];
 
 /// Nombre de monitor que significa «todos los monitores» en `assignments`.
@@ -91,6 +92,26 @@ pub struct Assignment {
     /// `None` = ese monitor sin fondo.
     pub folder: Option<String>,
     pub mode: String,
+}
+
+/// Una lista de fondos que cambian solos (fase 4.4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Playlist {
+    pub id: i64,
+    pub name: String,
+    pub every_secs: u64,
+    pub shuffle: bool,
+    /// Carpetas, en orden.
+    pub folders: Vec<String>,
+}
+
+/// Una lista puesta en un monitor (o en todos, con `ALL_OUTPUTS`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistUse {
+    pub output: String,
+    pub playlist: i64,
+    pub changed_at: DateTime<Utc>,
+    pub seen: Vec<String>,
 }
 
 pub struct Library {
@@ -294,7 +315,7 @@ impl Library {
     }
 
     /// Elige un fondo. Para todos (`ALL_OUTPUTS`) borra lo elegido por monitor: queda el
-    /// mismo en todos. Para un monitor, solo cambia ese.
+    /// mismo en todos. Para un monitor, solo cambia ese. Si usaba una lista, deja de usarla.
     pub fn assign(
         &mut self,
         output: &str,
@@ -303,14 +324,7 @@ impl Library {
         now: DateTime<Utc>,
     ) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
-        if output == ALL_OUTPUTS {
-            tx.execute("DELETE FROM assignments", [])?;
-        }
-        tx.execute(
-            "INSERT INTO assignments (output, folder, mode, updated_at) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(output) DO UPDATE SET folder = ?2, mode = ?3, updated_at = ?4",
-            params![output, folder, mode, now.to_rfc3339()],
-        )?;
+        put(&tx, output, folder, mode, now)?;
         tx.commit()?;
         Ok(())
     }
@@ -318,15 +332,18 @@ impl Library {
     /// Quita el fondo. De todos (`ALL_OUTPUTS`): borra todo lo elegido. De un monitor: ese
     /// queda sin fondo aunque haya uno para todos.
     pub fn unassign(&mut self, output: &str, now: DateTime<Utc>) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        leave_playlists(&tx, output)?;
         if output == ALL_OUTPUTS {
-            self.conn.execute("DELETE FROM assignments", [])?;
+            tx.execute("DELETE FROM assignments", [])?;
         } else {
-            self.conn.execute(
+            tx.execute(
                 "INSERT INTO assignments (output, folder, mode, updated_at) VALUES (?1, NULL, 'fill', ?2)
                  ON CONFLICT(output) DO UPDATE SET folder = NULL, updated_at = ?2",
                 params![output, now.to_rfc3339()],
             )?;
         }
+        tx.commit()?;
         Ok(())
     }
 
@@ -368,6 +385,220 @@ impl Library {
         tx.commit()?;
         Ok(())
     }
+
+    // ---- Listas (fase 4.4)
+
+    pub fn playlists(&self) -> Result<Vec<Playlist>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, name, every_secs, shuffle FROM playlists ORDER BY id")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(Playlist {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                every_secs: r.get::<_, i64>(2)?.max(0) as u64,
+                shuffle: r.get(3)?,
+                folders: Vec::new(),
+            })
+        })?;
+        let mut lists: Vec<Playlist> = rows.collect::<Result<_, _>>()?;
+        let mut stmt = self.conn.prepare(
+            "SELECT folder FROM playlist_items WHERE playlist_id = ?1 ORDER BY position",
+        )?;
+        for list in &mut lists {
+            let rows = stmt.query_map([list.id], |r| r.get(0))?;
+            list.folders = rows.collect::<Result<_, _>>()?;
+        }
+        Ok(lists)
+    }
+
+    pub fn playlist(&self, id: i64) -> Result<Option<Playlist>, StoreError> {
+        Ok(self.playlists()?.into_iter().find(|p| p.id == id))
+    }
+
+    /// Crea una lista vacía y devuelve su número.
+    pub fn create_playlist(
+        &mut self,
+        name: &str,
+        every_secs: u64,
+        now: DateTime<Utc>,
+    ) -> Result<i64, StoreError> {
+        self.conn.execute(
+            "INSERT INTO playlists (name, every_secs, shuffle, created_at, updated_at)
+             VALUES (?1, ?2, 0, ?3, ?3)",
+            params![name, every_secs as i64, now.to_rfc3339()],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Deja la lista exactamente como `list`. Sin carpetas repetidas.
+    pub fn save_playlist(&mut self, list: &Playlist, now: DateTime<Utc>) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "UPDATE playlists SET name = ?2, every_secs = ?3, shuffle = ?4, updated_at = ?5
+             WHERE id = ?1",
+            params![
+                list.id,
+                list.name,
+                list.every_secs as i64,
+                list.shuffle,
+                now.to_rfc3339()
+            ],
+        )?;
+        tx.execute(
+            "DELETE FROM playlist_items WHERE playlist_id = ?1",
+            [list.id],
+        )?;
+        for (i, folder) in list.folders.iter().enumerate() {
+            tx.execute(
+                "INSERT OR IGNORE INTO playlist_items (playlist_id, folder, position)
+                 VALUES (?1, ?2, ?3)",
+                params![list.id, folder, i as i64],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Borra la lista. Los monitores que la usaban se quedan con el fondo que tenían.
+    pub fn delete_playlist(&mut self, id: i64) -> Result<bool, StoreError> {
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM playlist_outputs WHERE playlist_id = ?1", [id])?;
+        tx.execute("DELETE FROM playlist_items WHERE playlist_id = ?1", [id])?;
+        let gone = tx.execute("DELETE FROM playlists WHERE id = ?1", [id])?;
+        tx.commit()?;
+        Ok(gone > 0)
+    }
+
+    /// Saca un fondo de todas las listas (se quitó de la biblioteca).
+    pub fn forget_in_playlists(&mut self, folder: &str) -> Result<bool, StoreError> {
+        let gone = self
+            .conn
+            .execute("DELETE FROM playlist_items WHERE folder = ?1", [folder])?;
+        Ok(gone > 0)
+    }
+
+    pub fn playlist_uses(&self) -> Result<Vec<PlaylistUse>, StoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT output, playlist_id, changed_at, seen FROM playlist_outputs ORDER BY output",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            let (at, seen): (String, String) = (r.get(2)?, r.get(3)?);
+            Ok(PlaylistUse {
+                output: r.get(0)?,
+                playlist: r.get(1)?,
+                // Una fecha ilegible cuenta como «hace mucho»: cambia y queda bien escrita.
+                changed_at: DateTime::parse_from_rfc3339(&at)
+                    .map_or(DateTime::UNIX_EPOCH, |d| d.with_timezone(&Utc)),
+                seen: serde_json::from_str(&seen).unwrap_or_default(),
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Pone una lista en un monitor (o en todos, y entonces borra lo de cada uno), empezando
+    /// por `folder`.
+    pub fn play(
+        &mut self,
+        output: &str,
+        playlist: i64,
+        folder: &str,
+        mode: &str,
+        seen: &[String],
+        now: DateTime<Utc>,
+    ) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        put(&tx, output, folder, mode, now)?;
+        tx.execute(
+            "INSERT INTO playlist_outputs (output, playlist_id, changed_at, seen)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![output, playlist, now.to_rfc3339(), json_list(seen)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Cambia al siguiente fondo de la lista que usa `output`.
+    pub fn turn(
+        &mut self,
+        output: &str,
+        folder: &str,
+        seen: &[String],
+        now: DateTime<Utc>,
+    ) -> Result<(), StoreError> {
+        let stamp = now.to_rfc3339();
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "UPDATE playlist_outputs SET changed_at = ?2, seen = ?3 WHERE output = ?1",
+            params![output, stamp, json_list(seen)],
+        )?;
+        // Puede faltar: al quitar de la biblioteca el fondo de «todos» se borra su fila.
+        tx.execute(
+            "INSERT INTO assignments (output, folder, mode, updated_at) VALUES (?1, ?2, 'fill', ?3)
+             ON CONFLICT(output) DO UPDATE SET folder = ?2, updated_at = ?3",
+            params![output, folder, stamp],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Deja de cambiar el fondo; queda el que se ve. De todos (`ALL_OUTPUTS`): en todos los
+    /// monitores. En uno que seguía la lista de todos: ese se queda con el de ahora y los
+    /// demás siguen cambiando.
+    pub fn stop_playlist(&mut self, output: &str, now: DateTime<Utc>) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        let gone = leave_playlists(&tx, output)?;
+        if gone == 0 && output != ALL_OUTPUTS {
+            let follows: Option<i64> = tx
+                .query_row(
+                    "SELECT playlist_id FROM playlist_outputs WHERE output = ?1",
+                    [ALL_OUTPUTS],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if follows.is_some() {
+                tx.execute(
+                    "INSERT OR IGNORE INTO assignments (output, folder, mode, updated_at)
+                     SELECT ?1, folder, mode, ?3 FROM assignments WHERE output = ?2",
+                    params![output, ALL_OUTPUTS, now.to_rfc3339()],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+/// Elige un fondo para un monitor o para todos, y suelta la lista que lo cambiaba.
+fn put(
+    conn: &Connection,
+    output: &str,
+    folder: &str,
+    mode: &str,
+    now: DateTime<Utc>,
+) -> rusqlite::Result<()> {
+    leave_playlists(conn, output)?;
+    if output == ALL_OUTPUTS {
+        conn.execute("DELETE FROM assignments", [])?;
+    }
+    conn.execute(
+        "INSERT INTO assignments (output, folder, mode, updated_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(output) DO UPDATE SET folder = ?2, mode = ?3, updated_at = ?4",
+        params![output, folder, mode, now.to_rfc3339()],
+    )?;
+    Ok(())
+}
+
+/// Un monitor deja su lista; «todos» las suelta todas. Devuelve cuántas.
+fn leave_playlists(conn: &Connection, output: &str) -> rusqlite::Result<usize> {
+    conn.execute(
+        "DELETE FROM playlist_outputs WHERE output = ?1 OR ?1 = ?2",
+        [output, ALL_OUTPUTS],
+    )
+}
+
+fn json_list(list: &[String]) -> String {
+    serde_json::to_string(list).unwrap_or_else(|_| "[]".into())
 }
 
 /// Abre y comprueba que el archivo sea una base SQLite sana.
@@ -754,6 +985,79 @@ mod tests {
         let (mut lib, _) =
             Library::open(&t.path().join("library.db"), &t.path().join("b"), at(1)).unwrap();
         assert_eq!(lib.rescan(&wall, at(1)).unwrap().invalid, 1);
+    }
+
+    #[test]
+    fn listas() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut lib, _) =
+            Library::open(&t.path().join("library.db"), &t.path().join("b"), at(1)).unwrap();
+        let id = lib.create_playlist("Noche", 1800, at(1)).unwrap();
+        let other = lib.create_playlist("Día", 60, at(1)).unwrap();
+        let list = Playlist {
+            id,
+            name: "Noche larga".into(),
+            every_secs: 300,
+            shuffle: true,
+            folders: vec!["mar".into(), "lluvia".into(), "bosque".into()],
+        };
+        lib.save_playlist(&list, at(2)).unwrap();
+        assert_eq!(lib.playlist(id).unwrap(), Some(list.clone()));
+        assert!(lib.playlist(other).unwrap().unwrap().folders.is_empty());
+
+        // En todos, y otra en un monitor.
+        lib.assign("DP-9", "x", "fill", at(2)).unwrap();
+        lib.play(ALL_OUTPUTS, id, "mar", "fit", &["mar".into()], at(3))
+            .unwrap();
+        lib.play("DP-1", other, "x", "fill", &[], at(3)).unwrap();
+        let uses = lib.playlist_uses().unwrap();
+        assert_eq!(uses.len(), 2);
+        assert_eq!(
+            uses[0],
+            PlaylistUse {
+                output: ALL_OUTPUTS.into(),
+                playlist: id,
+                changed_at: at(3),
+                seen: vec!["mar".into()]
+            }
+        );
+        let shown = |lib: &Library, o: &str| {
+            let all = lib.assignments().unwrap();
+            let a = all.iter().find(|a| a.output == o)?;
+            Some((a.folder.clone()?, a.mode.clone()))
+        };
+        assert_eq!(lib.assignments().unwrap().len(), 2, "lo de DP-9 se borró");
+
+        // El cambio conserva el encuadre y no toca al otro monitor.
+        lib.turn(ALL_OUTPUTS, "lluvia", &[], at(4)).unwrap();
+        assert_eq!(shown(&lib, "*"), Some(("lluvia".into(), "fit".into())));
+        assert_eq!(shown(&lib, "DP-1"), Some(("x".into(), "fill".into())));
+        assert_eq!(lib.playlist_uses().unwrap()[0].changed_at, at(4));
+
+        // Un monitor que seguía la de todos se queda con el de ahora; el resto sigue.
+        lib.stop_playlist("DP-2", at(5)).unwrap();
+        assert_eq!(shown(&lib, "DP-2"), Some(("lluvia".into(), "fit".into())));
+        assert_eq!(lib.playlist_uses().unwrap().len(), 2);
+        // Uno con la suya propia: la suelta y conserva el fondo.
+        lib.stop_playlist("DP-1", at(5)).unwrap();
+        assert_eq!(shown(&lib, "DP-1"), Some(("x".into(), "fill".into())));
+        assert_eq!(lib.playlist_uses().unwrap().len(), 1);
+        // Elegir un fondo o quitarlo también la suelta.
+        lib.play("DP-1", other, "x", "fill", &[], at(6)).unwrap();
+        lib.assign("DP-1", "mar", "fill", at(6)).unwrap();
+        lib.play("DP-2", other, "x", "fill", &[], at(6)).unwrap();
+        lib.unassign("DP-2", at(6)).unwrap();
+        assert_eq!(lib.playlist_uses().unwrap().len(), 1);
+
+        // Un fondo que ya no existe sale de las listas, y borrar una deja el fondo puesto.
+        assert!(lib.forget_in_playlists("mar").unwrap());
+        assert!(!lib.forget_in_playlists("mar").unwrap());
+        let left = lib.playlist(id).unwrap().unwrap().folders;
+        assert_eq!(left, ["lluvia", "bosque"]);
+        assert!(lib.delete_playlist(id).unwrap());
+        assert!(!lib.delete_playlist(id).unwrap());
+        assert!(lib.playlist_uses().unwrap().is_empty());
+        assert_eq!(shown(&lib, "*"), Some(("lluvia".into(), "fit".into())));
     }
 
     #[test]

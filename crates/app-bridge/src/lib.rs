@@ -35,6 +35,13 @@ pub const ALLOWED: &[&str] = &[
     methods::WALLPAPER_SET,
     methods::PLAYBACK_SET,
     methods::PAUSE_SET,
+    methods::PLAYLISTS_LIST,
+    methods::PLAYLISTS_CREATE,
+    methods::PLAYLISTS_UPDATE,
+    methods::PLAYLISTS_ADD,
+    methods::PLAYLISTS_DELETE,
+    methods::PLAYLISTS_PLAY,
+    methods::PLAYLISTS_STOP,
 ];
 
 /// Lo que se puede importar: para el filtro del selector de archivos.

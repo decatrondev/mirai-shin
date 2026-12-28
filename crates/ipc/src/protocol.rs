@@ -35,6 +35,19 @@ pub mod methods {
     /// Cuándo se pausa el video solo (fase 4.3), para todos los monitores. Se guarda en los
     /// ajustes.
     pub const PAUSE_SET: &str = "pause.set";
+    /// Las listas de fondos que cambian solas (fase 4.4), y dónde se usa cada una.
+    pub const PLAYLISTS_LIST: &str = "playlists.list";
+    pub const PLAYLISTS_CREATE: &str = "playlists.create";
+    /// Cambia el nombre, los fondos y su orden, cada cuánto cambia, o si va al azar.
+    pub const PLAYLISTS_UPDATE: &str = "playlists.update";
+    /// Suma un fondo al final. Si ya está, no cambia nada.
+    pub const PLAYLISTS_ADD: &str = "playlists.add";
+    /// Borra la lista (los fondos no). Donde se usaba queda el fondo que se veía.
+    pub const PLAYLISTS_DELETE: &str = "playlists.delete";
+    /// Usa una lista en un monitor o en todos.
+    pub const PLAYLISTS_PLAY: &str = "playlists.play";
+    /// Deja de cambiar el fondo de un monitor o de todos; queda el que se ve.
+    pub const PLAYLISTS_STOP: &str = "playlists.stop";
 }
 
 pub mod events {
@@ -47,6 +60,8 @@ pub mod events {
     pub const THUMBNAIL_READY: &str = "thumbnail_ready";
     /// Cambió la velocidad, el brillo, el límite de cuadros o cuándo se pausa: están en `status`.
     pub const SETTINGS_CHANGED: &str = "settings_changed";
+    /// Cambió una lista, dónde se usa, o le tocó el turno a otro fondo.
+    pub const PLAYLISTS_CHANGED: &str = "playlists_changed";
 }
 
 /// Códigos de error. Nunca se manda el mensaje interno, solo el código.
@@ -78,6 +93,14 @@ pub mod codes {
     pub const REMOVE_NOT_A_WALLPAPER: &str = "remove_not_a_wallpaper";
     /// Al quitar: el sistema no dejó borrar la carpeta (otro programa la está usando).
     pub const REMOVE_FAILED: &str = "remove_failed";
+    /// No hay una lista con ese número.
+    pub const PLAYLIST_NOT_FOUND: &str = "playlist_not_found";
+    /// Al usar una lista: no tiene ningún fondo que se pueda mostrar.
+    pub const PLAYLIST_EMPTY: &str = "playlist_empty";
+    /// El nombre de la lista está vacío o es demasiado largo.
+    pub const PLAYLIST_BAD_NAME: &str = "playlist_bad_name";
+    /// Demasiadas listas, o demasiados fondos en una.
+    pub const PLAYLIST_LIMIT: &str = "playlist_limit";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -393,6 +416,9 @@ pub struct OutputItem {
     /// La copia (o la que se está creando) es por el límite de cuadros: a cuántos (KDE).
     #[serde(default)]
     pub fps_copy: Option<u32>,
+    /// La lista que cambia su fondo (fase 4.4): la suya o la de todos.
+    #[serde(default)]
+    pub playlist: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -408,6 +434,97 @@ pub struct OutputsList {
     pub all: Option<String>,
     #[serde(default)]
     pub all_mode: Option<String>,
+    /// La lista que se usa en todos los monitores (fase 4.4), si hay.
+    #[serde(default)]
+    pub all_playlist: Option<i64>,
+}
+
+/// Una lista de fondos (fase 4.4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlaylistInfo {
+    pub id: i64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub every_secs: u64,
+    #[serde(default)]
+    pub shuffle: bool,
+    /// Carpetas, en orden. Puede haber alguna que ya no esté en la biblioteca: se salta.
+    #[serde(default)]
+    pub folders: Vec<String>,
+    #[serde(default)]
+    pub uses: Vec<PlaylistUseInfo>,
+}
+
+/// Dónde se usa una lista.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlaylistUseInfo {
+    /// `None` = en todos los monitores.
+    #[serde(default)]
+    pub output: Option<String>,
+    /// Cuándo es el próximo cambio (RFC 3339). `None` si no va a cambiar por ahora.
+    #[serde(default)]
+    pub next_at: Option<String>,
+    /// El cambio espera porque nadie ve la pantalla (bloqueada, apagada, desconectada).
+    #[serde(default)]
+    pub waiting: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlaylistsList {
+    #[serde(default)]
+    pub items: Vec<PlaylistInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlaylistCreateParams {
+    pub name: String,
+    #[serde(default)]
+    pub folders: Vec<String>,
+}
+
+/// Para `playlists.update`: lo que no viene no cambia.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlaylistUpdateParams {
+    pub id: i64,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub every_secs: Option<i64>,
+    #[serde(default)]
+    pub shuffle: Option<bool>,
+    /// Todos los fondos de la lista, en su orden nuevo.
+    #[serde(default)]
+    pub folders: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlaylistAddParams {
+    pub id: i64,
+    pub folder: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlaylistIdParams {
+    pub id: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlaylistPlayParams {
+    pub id: i64,
+    /// Sin monitor: en todos.
+    #[serde(default)]
+    pub output: Option<String>,
+    /// Como en `wallpaper.set`.
+    #[serde(default)]
+    pub mode: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlaylistStopParams {
+    /// Sin monitor: en todos.
+    #[serde(default)]
+    pub output: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
