@@ -51,7 +51,7 @@
 .ms-check { display: flex; align-items: flex-start; gap: .6rem; cursor: pointer; }
 .ms-check input { flex: none; width: 1.05rem; height: 1.05rem; margin: .2rem 0 0; accent-color: var(--accent); cursor: pointer; }
 .ms-field-top { display: flex; justify-content: space-between; gap: .8rem; }
-.ms-field-top b { color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ms-field-top b { color: var(--fg); font-weight: 500; }
 .ms-field input:disabled { opacity: .5; cursor: default; }
 .ms-check small { display: block; color: var(--muted); font-size: .86rem; line-height: 1.35; }
 .ms-screen-neck { width: 1rem; height: .9rem; background: var(--stand); }
