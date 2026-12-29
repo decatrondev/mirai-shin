@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest. Mirai Shin is at an early stage: the plan is done and the foundation is being built.
+Thanks for your interest. Mirai Shin is in development: the app works, but there is no version to download yet.
 
 ## License of contributions
 

@@ -13,6 +13,7 @@
     "typecheck": "npm run typecheck -w @mirai-shin/landing && npm run typecheck -w @mirai-shin/app",
     "check:i18n": "node packages/i18n/scripts/check.mjs",
     "check:brand": "node scripts/check-brand.mjs",
-    "check": "npm run check:i18n && npm run check:brand && npm run typecheck && npm run build && npm run build:app"
+    "check:docs": "node scripts/check-docs.mjs",
+    "check": "npm run check:i18n && npm run check:brand && npm run check:docs && npm run typecheck && npm run build && npm run build:app"
   }
 }

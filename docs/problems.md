@@ -1,0 +1,62 @@
+# Problems and solutions
+
+The app says on screen what is wrong and how to fix it. This page puts it all together, with the code that [`miraishin-ctl`](daemon.md#miraishin-ctl) and the logs show. When a wallpaper cannot be shown, that monitor shows a plain graphite color, the fallback color, and nothing is deleted.
+
+## The wallpaper does not show
+
+| What you see | What to do |
+|---|---|
+| "The wallpaper service is not running" | Click "Start the service". Your library and your choices are still saved. |
+| "The two parts are not the same version" | Update, then restart the computer so the new service takes over. |
+| KDE Plasma asks you to log out (`kde_plugin_needs_restart`) | Log out and back in, only the first time: that is how Plasma sees the wallpaper add-on. |
+| "Your desktop is still opening" (`desktop_waiting`) | Wait a moment: the wallpapers show up on their own. |
+| Could not talk to KDE Plasma (`kde_plasma_unavailable`) | Log out and back in. |
+| The Plasma add-on could not be installed (`kde_plugin_install_failed`) | Check that `~/.local/share/plasma/wallpapers` is writable. |
+| Your session does not use Wayland (`no_wayland`) | If your login screen offers a "Wayland" session, choose it. X11 comes in an upcoming version. |
+| Your desktop does not allow it yet, for example GNOME (`no_layer_shell`) | It comes in an upcoming version. What you choose is saved. |
+| The Windows desktop was not found (`windows_no_desktop`) | File Explorer is not running. Restarting the computer fixes it. |
+| The wallpaper is not in the current folder (`wallpaper_not_found`) | Choose another one, or go back in Settings to the folder that has it. |
+
+## A video does not show, or stutters
+
+| Code | What happens | What to do |
+|---|---|---|
+| `mpv_unavailable` | libmpv, which plays the videos, is missing | On Linux, install your distribution's `mpv` package (the Flatpak includes it). On Windows, reinstall the app. |
+| `video_no_decoder` | This computer cannot read that format | Try another format, for example WebM. |
+| `video_no_gpu`, `video_gl_failed` | The graphics card could not be used | Check its driver. Images still work. |
+| `video_no_frames` | The video opened, but nothing reached the screen | Try a lower-resolution video, for example 720p. It happens in virtual machines or without the graphics card driver. |
+| `video_too_slow` | The computer cannot keep up | In Settings, set "Use a lighter copy of the video" to "Always", or try a 720p video. |
+| `video_damaged`, `video_unplayable` | The file is damaged, or is not a video | Download or copy it again. |
+| `video_unreadable` | The video file is missing | Read the folder again in My library. |
+| `video_no_window` | Windows Explorer did not respond | Restart Explorer: the wallpaper comes back by itself. |
+| `copy_unavailable` | A [compatible copy](daemon.md#compatible-copies-of-videos) is needed and there is no `ffmpeg` | Install the `ffmpeg` package (the Flatpak includes it). |
+| `copy_failed` | The compatible copy could not be made | Check the free disk space and choose the wallpaper again. |
+
+## The video is still
+
+It is probably paused, which saves power. "Monitors" says why: an app in full screen, a maximized window, battery, or a locked or turned off screen. You choose which ones count in the panel of any wallpaper, under "Pause videos".
+
+If it says "by you", it was paused with `miraishin-ctl pause`: `miraishin-ctl resume` plays it again.
+
+## My wallpapers do not come back when I log in
+
+"Show my wallpapers when I log in", in Settings, is off by default.
+
+- **Sway, Hyprland and similar desktops** may need a command in their configuration: the app shows it.
+- **If you moved the app** to another folder, turn the option off and on again.
+- **On Windows**, if you disabled it in the Task Manager, enable it there too: the app does not see that change.
+
+More in [autostart](daemon.md#autostart).
+
+## A file cannot be imported
+
+- **Formats:** videos `mp4`, `webm` or `mkv`; images `png`, `jpg`, `jpeg` or `webp`, up to 67 million pixels.
+- **Damaged or incomplete:** download or copy it again.
+- **No space:** free some disk space. Nothing is left half done.
+- **It is a folder:** drag the files, not the folder.
+
+Wallpapers with problems in your library are explained in [wallpaper format](wallpaper-format.md#problems).
+
+## If it still fails
+
+In Settings, under "Logs", choose "Detailed", repeat what fails and open the folder with the button. The logs are not sent to anyone; they may contain the names of your folders, so read them before sharing them. You can tell us about it on [GitHub](https://github.com/decatrondev/mirai-shin/issues).

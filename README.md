@@ -4,26 +4,28 @@
 
 Animated wallpapers for Linux and Windows, built to use as little as possible. Rust + Tauri. Open source under AGPL-3.0.
 
-**Status:** in development. The plan is done and the foundation is being built. There is nothing to download yet.
+**Status:** in development. The app already works on KDE Plasma and on Windows 11, but there is no version to download yet. What it does today is in the [documentation](docs/README.md).
 
 Website: <https://miraishin.net>
 
-## What it will do
+## What it does
 
 - **Pauses on its own** when you play full screen, run on battery or lock the screen.
-- **Real Linux support:** native Wayland on KDE, Hyprland and Sway. GNOME and X11 later.
+- **Real Linux support:** native Wayland on KDE, Hyprland and Sway (Hyprland and Sway not tested on a real desktop yet). GNOME and X11 later.
 - **One wallpaper per monitor**, or the same one on all of them.
+- **Playlists** that change the wallpaper on their own, in order or shuffled.
+- **Shows how much it uses:** CPU, GPU and memory, in the app itself.
 
-Platforms: Linux first, then Windows. Mac in the future.
+Platforms: Linux and Windows. Mac in the future.
 
 ## Layout
 
 ```
 brand.json          product identity (name, kanji, motto, links)
-apps/landing/       website (React, Vite, TypeScript)        in progress
-apps/daemon/        background process that draws the wallpaper   phase 1
-apps/ctl/           console tool to talk to the daemon       phase 1
-apps/app/           desktop app (Tauri and React)            phase 4, in progress
+apps/landing/       website (React, Vite, TypeScript)
+apps/daemon/        background process that draws the wallpaper
+apps/ctl/           console tool to talk to the daemon
+apps/app/           desktop app (Tauri and React)
 crates/core/        pure rules: wallpaper format, surface contract, framing
 crates/surface-wayland/  wallpaper on Sway/Hyprland (wlr-layer-shell)
 crates/surface-plasma/   wallpaper on KDE Plasma (own wallpaper add-on)
@@ -42,7 +44,7 @@ packages/i18n/      English and Spanish texts
 docs/  docs/es/     documentation (English and Spanish)
 ```
 
-The Tauri app is added in phase 4. Build and test the Rust part with `cargo build --workspace` and `cargo test --workspace`.
+Build and test the Rust part with `cargo build --workspace` and `cargo test --workspace` (on Windows add `--exclude miraishin-web`: the website's API is Linux only). The app is built apart: [how to build it](docs/app.md#building).
 
 ## License
 

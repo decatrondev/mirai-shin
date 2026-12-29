@@ -1,6 +1,6 @@
 # Cómo contribuir
 
-Gracias por tu interés. Mirai Shin está en una etapa temprana: el plan está cerrado y se está construyendo la base.
+Gracias por tu interés. Mirai Shin está en desarrollo: la app funciona, pero todavía no hay una versión para descargar.
 
 ## Licencia de los aportes
 
