@@ -7,7 +7,7 @@
 
 mod launch;
 
-pub use launch::{daemon_path, start_daemon, LaunchError};
+pub use launch::{daemon_path, open_url, start_daemon, LaunchError};
 
 use miraishin_ipc::{methods, CallError, Client, Endpoint, Event, HelloResult, PROTOCOL_VERSION};
 use serde::Serialize;

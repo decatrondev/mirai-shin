@@ -12,6 +12,17 @@ The app is only a window. The wallpaper is set by the [daemon](daemon.md), which
 - **Settings:** theme, language, showing your wallpapers when you log in, the wallpapers folder, how much the videos use, the logs and the daemon details ([below](#settings)).
 - **Explore:** it comes in an upcoming version.
 
+Each section says what it is for and how to use it: the "Guide" button is next to its title, and the same button takes you back. It can also be read while the service is not running.
+
+## My library
+
+Your wallpapers, in thumbnails. They come from the files you [import](#importing-a-file), or from the [folders you make by hand](wallpaper-format.md).
+
+- **All, Video and Images** choose what is shown, with how many there are of each. The search box at the top looks by name.
+- Each thumbnail says which monitor its wallpaper is set on, and "New" if you just imported it.
+- Wallpapers with problems are at the end, each with its reason. They cannot be used, but nothing is deleted.
+- "Read the folder again" looks for what you added or changed by hand in the folder.
+
 ## Setting a wallpaper
 
 When you choose a thumbnail, the panel on the right shows that wallpaper inside the chosen monitor, with the real shape of the monitor, and its type, resolution and file size. It is a still picture, not the moving video.

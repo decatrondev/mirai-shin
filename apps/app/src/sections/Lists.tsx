@@ -14,13 +14,7 @@ import type { Playlist } from '../types'
 type Props = { list?: Playlist; onPick: (id: number) => void; onLibrary: () => void }
 
 export function Lists(props: Props) {
-  const { t } = useTranslation()
-  return (
-    <>
-      <h1>{t('lists.title')}</h1>
-      <DaemonGate><Loaded {...props} /></DaemonGate>
-    </>
-  )
+  return <DaemonGate><Loaded {...props} /></DaemonGate>
 }
 
 function Loaded({ list, onPick, onLibrary }: Props) {

@@ -37,6 +37,17 @@ for (const name of files) {
   }
 }
 
+// Las direcciones que abren las guías de la app, comprobadas contra los archivos de aquí.
+const { base, ...languages } = JSON.parse(read(join(root, 'apps/app/docs.json')))
+for (const [lang, sections] of Object.entries(languages)) {
+  for (const [section, href] of Object.entries(sections)) {
+    const [path, hash] = href.split('#')
+    const target = join(root, 'docs', path)
+    if (!existsSync(target) || (hash && !titles(target).some(t => anchor(t.title) === hash))) problems.push(`apps/app/docs.json: ${lang}, ${section}: «${href}» no existe`)
+  }
+}
+if (!base.endsWith('/docs/')) problems.push('apps/app/docs.json: «base» ya no es la carpeta docs/: hay que cambiar esta comprobación')
+
 if (problems.length) {
   console.error(`Documentación: ${problems.length} problema(s).\n  ` + problems.join('\n  '))
   process.exit(1)

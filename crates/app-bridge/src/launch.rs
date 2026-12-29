@@ -46,6 +46,30 @@ pub fn start_daemon(app_exe: &Path) -> Result<(), LaunchError> {
     Ok(())
 }
 
+/// Abre una dirección en el navegador de la persona. Espera a que la orden termine, que en Linux
+/// puede ser al cerrar el navegador: no llamarla desde la interfaz.
+pub fn open_url(url: &str) -> std::io::Result<()> {
+    // En el Flatpak, `xdg-open` se lo pide al portal del escritorio.
+    let mut cmd = if cfg!(windows) {
+        let mut cmd = Command::new("rundll32.exe");
+        cmd.arg("url.dll,FileProtocolHandler");
+        cmd
+    } else {
+        Command::new("xdg-open")
+    };
+    cmd.arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    detach(&mut cmd);
+    let status = cmd.status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(status.to_string()))
+    }
+}
+
 /// Grupo propio: cerrar la app o su terminal no se lleva al daemon.
 #[cfg(unix)]
 fn detach(cmd: &mut Command) {

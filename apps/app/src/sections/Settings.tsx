@@ -20,7 +20,6 @@ export function Settings({ language, choose }: Props) {
 
   return (
     <>
-      <h1>{t('settings.title')}</h1>
       <Group title={t('settings.look')}>
         <Segmented
           label={t('settings.theme')} value={theme} onChange={v => { setTheme(v); saveTheme(v) }}
