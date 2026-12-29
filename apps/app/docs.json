@@ -1,5 +1,17 @@
 {
   "base": "https://github.com/decatrondev/mirai-shin/blob/main/docs/",
-  "es": { "library": "es/app.md#mi-biblioteca" },
-  "en": { "library": "app.md#my-library" }
+  "es": {
+    "explore": "es/app.md#qu%C3%A9-hay",
+    "library": "es/app.md#mi-biblioteca",
+    "lists": "es/app.md#listas",
+    "monitors": "es/app.md#monitores",
+    "settings": "es/app.md#ajustes"
+  },
+  "en": {
+    "explore": "app.md#what-it-has",
+    "library": "app.md#my-library",
+    "lists": "app.md#playlists",
+    "monitors": "app.md#monitors",
+    "settings": "app.md#settings"
+  }
 }

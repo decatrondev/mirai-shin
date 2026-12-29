@@ -24,6 +24,9 @@
     "docs": "Read the full documentation",
     "docsText": "It opens in your browser, on GitHub.",
     "docsFailed": "The browser could not be opened. Copy this address:",
+    "explore": {
+      "lead": "$t(nav.explore) comes in an upcoming version. Meanwhile, your wallpapers are in $t(nav.library)."
+    },
     "library": {
       "lead": "These are the videos and images you can set as your wallpaper.",
       "steps": [
@@ -41,11 +44,11 @@
         },
         {
           "title": "Apply it",
-          "text": "Click “$t(panel.apply)”. You can close this window now: the wallpaper stays."
+          "text": "Click “$t(panel.apply)”, or “$t(panel.applyAll)” if you picked all the monitors. You can close this window now: the wallpaper stays."
         },
         {
           "title": "Make it come back on its own",
-          "text": "In Settings, turn on “$t(settings.autostart)”. It is off at first."
+          "text": "In $t(nav.settings), turn on “$t(settings.autostart)”. It is off at first."
         }
       ],
       "examples": [
@@ -55,15 +58,133 @@
         },
         {
           "title": "Several wallpapers that change on their own",
-          "text": "In the panel of each wallpaper, use “$t(lists.addTo)”. Then go to Playlists and use it."
+          "text": "In the panel of each wallpaper, use “$t(lists.addTo)”. Then go to $t(nav.lists) and use it."
         }
       ],
       "notes": [
         "Videos can be mp4, webm or mkv, and images png, jpg, jpeg or webp.",
         "Videos play without sound.",
-        "If a video is still, it may be paused to save power. Monitors says why.",
+        "If a video is still, it may be paused to save power. $t(nav.monitors) says why.",
         "Speed, brightness and pauses apply to the videos on every monitor.",
         "Removing a wallpaper deletes its copy from the library, and it cannot be undone."
+      ]
+    },
+    "lists": {
+      "lead": "A playlist groups several wallpapers and changes them on its own every so often.",
+      "steps": [
+        {
+          "title": "Create a playlist",
+          "text": "Use “$t(lists.new)” and give it a name. You need wallpapers in $t(nav.library) first."
+        },
+        {
+          "title": "Add wallpapers",
+          "text": "With “$t(lists.pick)”, tick the ones you want and click “$t(lists.save)”."
+        },
+        {
+          "title": "Put them in order",
+          "text": "Drag the thumbnails, or use the arrows that appear when you point at each one. If you would rather have no order, under “$t(lists.order)” choose “$t(lists.shuffle)”."
+        },
+        {
+          "title": "Choose how often they change",
+          "text": "In the panel of the playlist, under “$t(lists.every)”: from 1 minute to 30 days."
+        },
+        {
+          "title": "Use it",
+          "text": "Under “$t(lists.useIn)”, pick a monitor or “$t(lists.all)”. The button below says “$t(lists.useOn, {\"number\": 1})”, with the number of the one you picked, or “$t(lists.useAll)”."
+        }
+      ],
+      "examples": [
+        {
+          "title": "A different wallpaper every day",
+          "text": "Under “$t(lists.every)”, type 1 and choose “$t(lists.days)”."
+        },
+        {
+          "title": "A playlist on each monitor",
+          "text": "Use one playlist on monitor 1 and another on monitor 2. Each one changes on its own."
+        }
+      ],
+      "notes": [
+        "The wallpapers keep changing after you close this window.",
+        "While the screen is locked or off, the change waits until you are back.",
+        "With “$t(lists.all)”, the monitors show the same wallpaper and change together.",
+        "If you apply a wallpaper by hand on a monitor, that monitor stops following the playlist.",
+        "With a single wallpaper the playlist does not change: add another one.",
+        "Deleting a playlist keeps its wallpapers in your library."
+      ]
+    },
+    "monitors": {
+      "lead": "These are your screens, with the wallpaper each one shows.",
+      "steps": [
+        {
+          "title": "Choose a screen",
+          "text": "Click its drawing or its row. If you have more than one, you can also choose “$t(monitors.all)”."
+        },
+        {
+          "title": "Give it a wallpaper",
+          "text": "Click “$t(monitors.choose)”, or “$t(monitors.change)” if it already has one. With “$t(monitors.all)” chosen it may say “$t(monitors.changeAll)”. $t(nav.library) opens with the same screen picked."
+        },
+        {
+          "title": "Choose how it fits",
+          "text": "“$t(monitors.fit_fill)” covers the screen and crops what does not fit. “$t(monitors.fit_fit)” shows the whole wallpaper. “$t(monitors.fit_stretch)” covers it without cropping, but may distort it. “$t(monitors.fit_center)” keeps its real size."
+        },
+        {
+          "title": "Use it on the others",
+          "text": "With “$t(monitors.toAll)”, they all show the same. If that screen uses a playlist, the button says “$t(monitors.listToAll)”."
+        }
+      ],
+      "examples": [
+        {
+          "title": "A different wallpaper on each screen",
+          "text": "Choose a screen and give it its wallpaper. Then do the same with the other one."
+        },
+        {
+          "title": "A photo that looks cropped",
+          "text": "Choose its screen and try “$t(monitors.fit_fit)”. You see all of it, though there may be borders."
+        }
+      ],
+      "notes": [
+        "If a video is paused, the row of its screen says why.",
+        "“$t(monitors.fit)” appears when the screen has a wallpaper. Changing it does not stop the playlist in use.",
+        "“$t(monitors.clear)” and “$t(monitors.clearAll)” delete nothing from your library. If a playlist was in use there, it stops being used.",
+        "When you connect another monitor, it shows up here on its own."
+      ]
+    },
+    "settings": {
+      "lead": "Here you change how the app looks and how the service that sets your wallpapers works.",
+      "steps": [
+        {
+          "title": "Choose the theme and the language",
+          "text": "They are under “$t(settings.look)”. With “$t(settings.system)” they follow your computer."
+        },
+        {
+          "title": "Make your wallpapers come back on their own",
+          "text": "Turn on “$t(settings.autostart)”. It is off at first. If something is missing, it says so below."
+        },
+        {
+          "title": "Check the wallpapers folder",
+          "text": "What you import is saved there. To use another one, click “$t(settings.folderChoose)”."
+        },
+        {
+          "title": "Choose how hard the videos work",
+          "text": "Under “$t(settings.saver)”, “$t(settings.saver_auto)” is recommended. Under “$t(settings.fps)”, a lower number means less work for the computer."
+        }
+      ],
+      "examples": [
+        {
+          "title": "A computer with little power",
+          "text": "Under “$t(settings.saver)” choose “$t(settings.saver_on)”, and under “$t(settings.fps)”, 30."
+        },
+        {
+          "title": "Something fails and you want to know why",
+          "text": "Under “$t(settings.logLevel)” choose “$t(settings.log_debug)” and repeat what fails. Then click “$t(settings.logOpen)”."
+        }
+      ],
+      "notes": [
+        "Changes take effect at once.",
+        "While the service is not running, only the theme and the language can be changed.",
+        "Changing the folder does not move or delete your wallpapers. If you go back to the previous one, they show up again.",
+        "The lighter copy has less detail and takes some disk space. Your original video does not change.",
+        "The logs stay on your computer: they are not sent to anyone."
       ]
     }
   },

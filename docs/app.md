@@ -28,7 +28,7 @@ Your wallpapers, in thumbnails. They come from the files you [import](#importing
 When you choose a thumbnail, the panel on the right shows that wallpaper inside the chosen monitor, with the real shape of the monitor, and its type, resolution and file size. It is a still picture, not the moving video.
 
 1. Under "Apply to", at the bottom of the panel, choose the monitor, or "All". The library thumbnails take its shape: they are cropped the way it will look.
-2. Click "Apply wallpaper". If the video needs a [compatible copy](daemon.md#compatible-copies-of-videos), the button shows the progress and the previous wallpaper stays until then.
+2. Click "Apply wallpaper", or "Apply to all" if you chose "All". If the video needs a [compatible copy](daemon.md#compatible-copies-of-videos), the button shows the progress and the previous wallpaper stays until then.
 
 The wallpaper fits the way that monitor is set to; at first, it fills the screen and what does not fit is cropped. You can change it in [Monitors](#monitors). With "All", a monitor you connect later gets it too. If it could not be shown, the panel says why and the button becomes "Try again". If wallpapers cannot be shown on your desktop yet, what you choose is saved for every monitor.
 

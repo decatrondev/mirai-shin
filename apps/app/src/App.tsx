@@ -7,7 +7,7 @@ import { Panel } from './panel/Panel'
 import { useSelection } from './panel/selection'
 import { MonitorPanel } from './monitors/MonitorPanel'
 import { DropFiles } from './DropFiles'
-import { Guide, hasGuide } from './Guide'
+import { Guide } from './Guide'
 import { TitleBar } from './TitleBar'
 import { useLanguage } from './useLanguage'
 import { StatusBar } from './StatusBar'
@@ -64,13 +64,9 @@ export function App({ backend }: { backend: Backend }) {
           <header className="section-head">
             <h1>{t(`${section}.title`)}</h1>
             {/* El mismo botón abre y vuelve: así el foco no se pierde. */}
-            {hasGuide(section) && (
-              <button type="button" className="ms-ghost" onClick={toggleGuide}>
-                {t(guide ? 'guide.close' : 'guide.open')}
-              </button>
-            )}
+            <button type="button" className="ms-ghost" onClick={toggleGuide}>{t(guide ? 'guide.close' : 'guide.open')}</button>
           </header>
-          {guide && hasGuide(section) && <Guide section={section} />}
+          {guide && <Guide section={section} />}
           {/* Con la guía abierta la sección sigue ahí, escondida: al volver está como se dejó. */}
           <div className="section" hidden={guide}>
             {section === 'explore' && <Explore onGo={go} />}
