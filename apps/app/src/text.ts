@@ -21,12 +21,12 @@ export const titleOf = (library: LibraryItem[] | undefined, folder: string | nul
   return (item ? item.title : folder && seen.get(folder)) || folder
 }
 
-/** Las cifras de consumo como se leen. Lo que no se sabe se dice; algo muy chico no se redondea a cero. */
+/** Las cifras de consumo como se leen. Lo que no se sabe se dice; algo muy chico no se redondea a cero. La unidad va con un espacio que no se parte. */
 export const usageText = (t: TFunction, language: string, u: Usage) => {
   const number = (n: number, digits: number) => n.toLocaleString(language, { maximumFractionDigits: digits })
   const percent = (n: number | null) => n === null ? t('usage.none')
     : n > 0 && n < 0.1 ? t('usage.under', { n: number(0.1, 1) }) : t('usage.percent', { n: number(n, n < 10 ? 1 : 0) })
-  return { cpu: percent(u.cpu), gpu: percent(u.gpu), memory: u.memory === null ? t('usage.none') : `${number(Math.max(1, u.memory / 1048576), 0)} MB` }
+  return { cpu: percent(u.cpu), gpu: percent(u.gpu), memory: u.memory === null ? t('usage.none') : `${number(Math.max(1, u.memory / 1048576), 0)}\u00a0MB` }
 }
 
 /** Para buscar, sin tildes ni mayúsculas: «orbita» encuentra «Órbita». */
