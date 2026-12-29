@@ -16,6 +16,57 @@
     "outdatedText": "Esta ventana y el servicio de fondos no se entienden entre sí (el servicio es la versión {{version}}). Actualiza {{brand}}, y después reinicia el equipo para que el servicio nuevo tome su lugar.",
     "outdatedCalm": "Tus fondos no se tocan: siguen en su carpeta."
   },
+  "guide": {
+    "open": "Guía",
+    "close": "Cerrar la guía",
+    "examples": "Ejemplos",
+    "notes": "Ten en cuenta",
+    "docs": "Leer la documentación completa",
+    "docsText": "Se abre en tu navegador, en GitHub.",
+    "docsFailed": "No se pudo abrir el navegador. Copia esta dirección:",
+    "library": {
+      "lead": "Aquí están los videos y las imágenes que puedes poner de fondo.",
+      "steps": [
+        {
+          "title": "Importa un archivo",
+          "text": "Usa «$t(import.button)» o arrástralo a esta ventana. Se guarda una copia: tu original no se toca."
+        },
+        {
+          "title": "Elige un fondo",
+          "text": "Al hacer clic en su miniatura se abre su panel, donde ves cómo queda en tu monitor."
+        },
+        {
+          "title": "Elige dónde va",
+          "text": "En «$t(panel.applyIn)» marca un monitor. Si tienes varios, también puedes marcar «$t(lists.all)»."
+        },
+        {
+          "title": "Aplícalo",
+          "text": "Pulsa «$t(panel.apply)». Ya puedes cerrar esta ventana: el fondo sigue puesto."
+        },
+        {
+          "title": "Haz que vuelva solo",
+          "text": "En Ajustes, activa «$t(settings.autostart)». Al principio está apagado."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Un video en un monitor y una foto en el otro",
+          "text": "Elige el video, marca su monitor y aplícalo. Después haz lo mismo con la foto y el otro monitor."
+        },
+        {
+          "title": "Varios fondos que cambian solos",
+          "text": "En el panel de cada fondo, usa «$t(lists.addTo)». Después ve a Listas y ponla en uso."
+        }
+      ],
+      "notes": [
+        "Sirven videos mp4, webm y mkv, e imágenes png, jpg, jpeg y webp.",
+        "Los videos se reproducen sin sonido.",
+        "Si un video está quieto, puede estar en pausa para ahorrar energía. En Monitores dice por qué.",
+        "La velocidad, el brillo y las pausas valen para los videos de todos los monitores.",
+        "Al quitar un fondo se borra su copia de la biblioteca, y no se puede deshacer."
+      ]
+    }
+  },
   "explore": {
     "title": "Explorar",
     "soonTitle": "Explorar llega en una próxima versión",

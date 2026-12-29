@@ -15,13 +15,7 @@ type Filter = typeof FILTERS[number]
 type Props = { search: string; onClear: () => void; selection?: Selection; onPick: (folder: string) => void }
 
 export function Library(props: Props) {
-  const { t } = useTranslation()
-  return (
-    <>
-      <h1>{t('library.title')}</h1>
-      <DaemonGate><Loaded {...props} /></DaemonGate>
-    </>
-  )
+  return <DaemonGate><Loaded {...props} /></DaemonGate>
 }
 
 function Loaded({ search, onClear, selection, onPick }: Props) {

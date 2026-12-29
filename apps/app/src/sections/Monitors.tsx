@@ -11,13 +11,7 @@ import type { Output } from '../types'
 type Props = { aimed: Output | null | undefined; onAim: (output: string | null) => void }
 
 export function Monitors(props: Props) {
-  const { t } = useTranslation()
-  return (
-    <>
-      <h1>{t('monitors.title')}</h1>
-      <DaemonGate><Loaded {...props} /></DaemonGate>
-    </>
-  )
+  return <DaemonGate><Loaded {...props} /></DaemonGate>
 }
 
 function Loaded({ aimed, onAim }: Props) {

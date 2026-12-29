@@ -16,6 +16,57 @@
     "outdatedText": "This window and the wallpaper service do not understand each other (the service is version {{version}}). Update {{brand}}, then restart the computer so the new service takes over.",
     "outdatedCalm": "Your wallpapers are not touched: they stay in their folder."
   },
+  "guide": {
+    "open": "Guide",
+    "close": "Close the guide",
+    "examples": "Examples",
+    "notes": "Keep in mind",
+    "docs": "Read the full documentation",
+    "docsText": "It opens in your browser, on GitHub.",
+    "docsFailed": "The browser could not be opened. Copy this address:",
+    "library": {
+      "lead": "These are the videos and images you can set as your wallpaper.",
+      "steps": [
+        {
+          "title": "Import a file",
+          "text": "Use “$t(import.button)” or drag it onto this window. A copy is saved: your original is not touched."
+        },
+        {
+          "title": "Choose a wallpaper",
+          "text": "Clicking its thumbnail opens its panel, where you see how it looks on your monitor."
+        },
+        {
+          "title": "Choose where it goes",
+          "text": "Under “$t(panel.applyIn)”, pick a monitor. If you have more than one, you can also pick “$t(lists.all)”."
+        },
+        {
+          "title": "Apply it",
+          "text": "Click “$t(panel.apply)”. You can close this window now: the wallpaper stays."
+        },
+        {
+          "title": "Make it come back on its own",
+          "text": "In Settings, turn on “$t(settings.autostart)”. It is off at first."
+        }
+      ],
+      "examples": [
+        {
+          "title": "A video on one monitor and a photo on the other",
+          "text": "Choose the video, pick its monitor and apply it. Then do the same with the photo and the other monitor."
+        },
+        {
+          "title": "Several wallpapers that change on their own",
+          "text": "In the panel of each wallpaper, use “$t(lists.addTo)”. Then go to Playlists and use it."
+        }
+      ],
+      "notes": [
+        "Videos can be mp4, webm or mkv, and images png, jpg, jpeg or webp.",
+        "Videos play without sound.",
+        "If a video is still, it may be paused to save power. Monitors says why.",
+        "Speed, brightness and pauses apply to the videos on every monitor.",
+        "Removing a wallpaper deletes its copy from the library, and it cannot be undone."
+      ]
+    }
+  },
   "explore": {
     "title": "Explore",
     "soonTitle": "Explore comes in an upcoming version",

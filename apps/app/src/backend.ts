@@ -17,6 +17,8 @@ export interface Backend {
   /** El selector de carpetas del sistema. `null` si se cierra sin elegir. */
   pickFolder(): Promise<string | null>
   onFiles(fn: (files: DraggedFiles) => void): () => void
+  /** Abre en el navegador la documentación de una sección (`docs.json`). */
+  openDocs(section: string, language: string): Promise<void>
   window: {
     minimize(): void
     toggleMaximize(): void
@@ -38,6 +40,7 @@ const tauri: Backend = {
   pickFiles: label => invoke('pick_files', { label }),
   pickFolder: () => invoke('pick_folder'),
   onFiles: fn => until(listen<DraggedFiles>('files-dragged', e => fn(e.payload))),
+  openDocs: (section, language) => invoke('open_docs', { section, language }),
   window: {
     minimize: () => void getCurrentWindow().minimize(),
     toggleMaximize: () => void getCurrentWindow().toggleMaximize(),

@@ -106,6 +106,7 @@ export function demo(): Backend {
     },
     pickFiles: async () => ['/home/ana/Descargas/Calle de neón.mp4', '/home/ana/Descargas/animado.gif'],
     pickFolder: async () => '/home/ana/Imágenes/Fondos',
+    openDocs: async () => { await wait(80); if (new URLSearchParams(location.search).has('fail')) throw 'failed' },
     onFiles: fn => {
       const show = (state: DraggedFiles['state']) => () => fn({ state, paths: [] })
       if (scene === 'drop' || scene === 'dropoff') show('over')()

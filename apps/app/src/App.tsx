@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Backend } from './backend'
 import { StoreContext, useDaemon } from './store'
@@ -7,6 +7,7 @@ import { Panel } from './panel/Panel'
 import { useSelection } from './panel/selection'
 import { MonitorPanel } from './monitors/MonitorPanel'
 import { DropFiles } from './DropFiles'
+import { Guide, hasGuide } from './Guide'
 import { TitleBar } from './TitleBar'
 import { useLanguage } from './useLanguage'
 import { StatusBar } from './StatusBar'
@@ -24,39 +25,63 @@ export function App({ backend }: { backend: Backend }) {
   const store = useDaemon(backend)
   const language = useLanguage(store)
   const [section, setSection] = useState<Section>('library')
+  const [guide, setGuide] = useState(false)
+  const main = useRef<HTMLElement>(null)
+  /** Hasta dónde se había bajado antes de abrir la guía: al volver se sigue ahí. */
+  const scrolled = useRef(0)
   const [search, setSearch] = useState('')
   const { selection, pick, aim, aimed } = useSelection(store)
-  const detail = section === 'library' ? selection : undefined
+  const detail = section === 'library' && !guide ? selection : undefined
   const [listId, pickList] = useState<number>()
   // Sin elegir: la que se está usando, o la primera.
   const lists = store.daemon.state === 'on' ? store.playlists.data ?? [] : []
   const list = lists.find(l => l.id === listId) ?? lists.find(l => l.uses.length > 0) ?? lists[0]
-  const monitors = section === 'monitors' && store.daemon.state === 'on' && aimed !== undefined
-  const toLibrary = useCallback(() => setSection('library'), [])
+  const listPanel = section === 'lists' && !guide ? list : undefined
+  const monitors = section === 'monitors' && !guide && store.daemon.state === 'on' && aimed !== undefined
+  const go = useCallback((s: Section) => { setSection(s); setGuide(false) }, [])
+  const toLibrary = useCallback(() => go('library'), [go])
+  const toggleGuide = () => {
+    if (!guide) scrolled.current = main.current?.scrollTop ?? 0
+    setGuide(!guide)
+  }
+  useLayoutEffect(() => { main.current?.scrollTo(0, guide ? 0 : scrolled.current) }, [guide])
 
   // Buscar siempre muestra la biblioteca, que es donde se busca.
-  const onSearch = (text: string) => { setSearch(text); if (text) setSection('library') }
+  const onSearch = (text: string) => { setSearch(text); if (text) go('library') }
 
   return (
     <StoreContext value={store}>
-      <div className="app" data-panel={detail || (section === 'lists' && list) || monitors ? true : undefined}>
+      <div className="app" data-panel={detail || listPanel || monitors ? true : undefined}>
         <TitleBar search={search} onSearch={onSearch} />
         <nav className="nav" aria-label={t('nav.label')}>
           {SECTIONS.map(s => (
-            <button key={s} type="button" aria-current={s === section ? 'page' : undefined} onClick={() => setSection(s)}>
+            <button key={s} type="button" aria-current={s === section ? 'page' : undefined} onClick={() => go(s)}>
               {t(`nav.${s}`)}
             </button>
           ))}
         </nav>
-        <main className="main" key={section}>
-          {section === 'explore' && <Explore onGo={setSection} />}
-          {section === 'library' && <Library search={search} onClear={() => setSearch('')} selection={selection} onPick={pick} />}
-          {section === 'lists' && <Lists list={list} onPick={pickList} onLibrary={toLibrary} />}
-          {section === 'monitors' && <Monitors aimed={aimed} onAim={aim} />}
-          {section === 'settings' && <Settings {...language} />}
+        <main className="main" key={section} ref={main}>
+          <header className="section-head">
+            <h1>{t(`${section}.title`)}</h1>
+            {/* El mismo botón abre y vuelve: así el foco no se pierde. */}
+            {hasGuide(section) && (
+              <button type="button" className="ms-ghost" onClick={toggleGuide}>
+                {t(guide ? 'guide.close' : 'guide.open')}
+              </button>
+            )}
+          </header>
+          {guide && hasGuide(section) && <Guide section={section} />}
+          {/* Con la guía abierta la sección sigue ahí, escondida: al volver está como se dejó. */}
+          <div className="section" hidden={guide}>
+            {section === 'explore' && <Explore onGo={go} />}
+            {section === 'library' && <Library search={search} onClear={() => setSearch('')} selection={selection} onPick={pick} />}
+            {section === 'lists' && <Lists list={list} onPick={pickList} onLibrary={toLibrary} />}
+            {section === 'monitors' && <Monitors aimed={aimed} onAim={aim} />}
+            {section === 'settings' && <Settings {...language} />}
+          </div>
         </main>
         {detail && <Panel selection={detail} onAim={aim} />}
-        {section === 'lists' && list && <ListPanel key={list.id} list={list} />}
+        {listPanel && <ListPanel key={listPanel.id} list={listPanel} />}
         {monitors && <MonitorPanel aimed={aimed} onChange={toLibrary} />}
         <StatusBar />
         <DropFiles onDrop={toLibrary} />

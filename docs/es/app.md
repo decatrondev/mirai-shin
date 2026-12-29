@@ -12,6 +12,17 @@ La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue t
 - **Ajustes:** tema, idioma, que los fondos aparezcan al iniciar sesión, la carpeta de fondos, cuánto gastan los videos, el registro y los datos del daemon ([más abajo](#ajustes)).
 - **Explorar:** llega en una próxima versión.
 
+Cada sección explica para qué sirve y cómo se usa: el botón «Guía» está junto a su título, y el mismo botón te lleva de vuelta. También se puede leer con el servicio apagado.
+
+## Mi biblioteca
+
+Tus fondos, en miniaturas. Salen de los archivos que [importas](#importar-un-archivo) o de las [carpetas que armas a mano](wallpaper-format.md).
+
+- **Todos, Video e Imágenes** eligen qué se muestra, con cuántos hay de cada uno. El buscador de arriba busca por nombre.
+- Cada miniatura dice en qué monitor está puesto su fondo, y «Nuevo» si lo acabas de importar.
+- Los fondos con problemas van al final, cada uno con su motivo. No se pueden usar, pero no se borra nada.
+- «Volver a leer la carpeta» busca lo que agregaste o cambiaste a mano en la carpeta.
+
 ## Poner un fondo
 
 Al elegir una miniatura, el panel de la derecha muestra ese fondo dentro del monitor elegido, con la forma real del monitor, y su tipo, su resolución y su peso. Es una imagen quieta, no el video en movimiento.

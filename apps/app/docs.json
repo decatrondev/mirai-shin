@@ -1,0 +1,5 @@
+{
+  "base": "https://github.com/decatrondev/mirai-shin/blob/main/docs/",
+  "es": { "library": "es/app.md#mi-biblioteca" },
+  "en": { "library": "app.md#my-library" }
+}

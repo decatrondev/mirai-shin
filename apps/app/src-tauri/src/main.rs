@@ -3,7 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use miraishin_app_bridge::{
-    start_daemon, Bridge, LaunchError, Notice, State, Timing, IMPORT_EXTENSIONS,
+    open_url, start_daemon, Bridge, LaunchError, Notice, State, Timing, IMPORT_EXTENSIONS,
 };
 use miraishin_ipc::Endpoint;
 use serde_json::{json, Value};
@@ -76,6 +76,24 @@ async fn pick_folder(window: tauri::WebviewWindow) -> Option<String> {
     Some(folder.path().to_string_lossy().into_owned())
 }
 
+/// Las direcciones de la documentación. La interfaz dice cuál quiere, no a dónde ir: así no puede
+/// abrir otra cosa.
+fn docs_url(section: &str, language: &str) -> Option<String> {
+    let docs: Value = serde_json::from_str(include_str!("../../docs.json")).ok()?;
+    let page = docs.get(language)?.get(section)?.as_str()?;
+    Some(format!("{}{page}", docs["base"].as_str()?))
+}
+
+/// Abre en el navegador la documentación de una sección.
+#[tauri::command]
+async fn open_docs(section: String, language: String) -> Result<(), String> {
+    let url = docs_url(&section, &language).ok_or("unknown_page")?;
+    tauri::async_runtime::spawn_blocking(move || open_url(&url))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
 /// Archivos que se arrastran sobre la ventana: la interfaz lo muestra y los importa al soltar.
 fn dragged(event: &DragDropEvent) -> Option<Value> {
     Some(match event {
@@ -99,7 +117,8 @@ fn main() {
             daemon_start,
             daemon_retry,
             pick_files,
-            pick_folder
+            pick_folder,
+            open_docs
         ])
         .on_window_event(|window, event| match event {
             WindowEvent::DragDrop(event) => {
@@ -159,6 +178,15 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn solo_se_abre_la_documentacion() {
+        let url = super::docs_url("library", "es").unwrap();
+        assert!(url.starts_with(&format!("{}/", miraishin_brand::get().repo)));
+        assert!(url.contains("docs/es/"));
+        assert_eq!(super::docs_url("library", "base"), None);
+        assert_eq!(super::docs_url("https://example.com", "es"), None);
+    }
+
     #[test]
     fn el_identificador_es_el_de_la_marca() {
         let conf: serde_json::Value =
