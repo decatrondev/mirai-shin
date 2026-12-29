@@ -11,9 +11,15 @@ export const issueText = (t: TFunction, issue: string) => {
   return t([`issue.${code}`, 'issue.other'], { code: issue, field })
 }
 
-/** El título de un fondo por su carpeta; si no está en la biblioteca o no tiene título, la carpeta. */
-export const titleOf = (library: LibraryItem[] | undefined, folder: string | null) =>
-  library?.find(i => i.folder === folder)?.title || folder
+/** Los títulos vistos desde que se abrió la ventana: un fondo puesto puede no estar en la carpeta de fondos de ahora. */
+const seen = new Map<string, string>()
+export const rememberTitles = (items: LibraryItem[]) => { for (const i of items) if (i.title) seen.set(i.folder, i.title); return items }
+
+/** El título de un fondo por su carpeta; si no está en la biblioteca, el que tenía; si no se sabe, la carpeta. */
+export const titleOf = (library: LibraryItem[] | undefined, folder: string | null) => {
+  const item = library?.find(i => i.folder === folder)
+  return (item ? item.title : folder && seen.get(folder)) || folder
+}
 
 /** Para buscar, sin tildes ni mayúsculas: «orbita» encuentra «Órbita». */
 export const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
