@@ -361,6 +361,7 @@
     "folder_not_found": "No se encuentra esa carpeta, o su nombre tiene algo que no se puede guardar. Elige otra.",
     "folder_unreadable": "El sistema no deja leer esa carpeta. Revisa sus permisos o elige otra.",
     "folder_busy": "Se está importando un archivo. Cuando termine, cambia la carpeta.",
+    "autostart_blocked": "Windows no deja cambiar los programas de inicio de tu usuario. Puede haberlos bloqueado otro programa, de seguridad o de optimización: revísalo e inténtalo otra vez.",
     "autostart_failed": "El sistema no dejó guardar este cambio. Revisa los permisos de la carpeta «autostart», dentro de la de configuración de tu usuario.",
     "autostart_bad_path": "La carpeta donde está {{brand}} tiene una ruta muy larga o con un signo que el sistema no acepta aquí (por ejemplo «=»). Muévelo a otra carpeta e inténtalo otra vez.",
     "autostart_denied": "Tu escritorio no le dio permiso a {{brand}} para arrancar solo. Puedes dárselo en los ajustes de tu sistema e intentarlo otra vez.",

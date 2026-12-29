@@ -62,10 +62,13 @@ fn dirs_autostart() -> Option<PathBuf> {
 pub type Answered = Box<dyn FnOnce(Option<bool>) + Send>;
 
 struct Memory {
+    /// Lo último que contestó el portal.
+    #[cfg(target_os = "linux")]
     on: bool,
     asking: bool,
     problem: Option<&'static str>,
     /// Para descartar la respuesta a un pedido viejo.
+    #[cfg(target_os = "linux")]
     turn: u64,
 }
 
@@ -79,13 +82,17 @@ pub struct Autostart {
 impl Autostart {
     /// `remembered`: lo último que contestó el portal (`Settings::autostart`).
     pub fn new(place: Place, desktop: String, remembered: Option<bool>) -> Self {
+        #[cfg(not(target_os = "linux"))]
+        let _ = remembered;
         Self {
             place,
             desktop,
             memory: Arc::new(Mutex::new(Memory {
+                #[cfg(target_os = "linux")]
                 on: remembered.unwrap_or(false),
                 asking: false,
                 problem: None,
+                #[cfg(target_os = "linux")]
                 turn: 0,
             })),
         }
@@ -105,7 +112,8 @@ impl Autostart {
             #[cfg(target_os = "linux")]
             Place::Portal { .. } => m.on,
             #[cfg(windows)]
-            Place::RunKey { .. } => miraishin_surface_windows::autostart::get(run_name()).is_some(),
+            Place::RunKey { .. } => miraishin_surface_windows::autostart::get(run_name())
+                .is_some_and(|line| run_is_on(&line, |p| p.is_file())),
         };
         let by_hand = on && !m.asking && ignores_autostart(&self.desktop);
         AutostartInfo {
@@ -306,6 +314,16 @@ fn run_line(program: &Path) -> Option<String> {
     (line.encode_utf16().count() <= 260).then_some(line)
 }
 
+/// Si la app se movió de carpeta, la orden guardada ya no abre nada.
+#[cfg(any(windows, test))]
+fn run_is_on(line: &str, exists: impl Fn(&Path) -> bool) -> bool {
+    let program = match line.strip_prefix('"') {
+        Some(rest) => rest.split('"').next(),
+        None => line.split(' ').next(),
+    };
+    program.is_some_and(|p| exists(Path::new(p)))
+}
+
 #[cfg(windows)]
 fn run_key(on: bool, program: &Path) -> Result<(), &'static str> {
     use miraishin_surface_windows::autostart;
@@ -315,7 +333,7 @@ fn run_key(on: bool, program: &Path) -> Result<(), &'static str> {
     } else {
         autostart::remove(run_name())
     };
-    ok.then_some(()).ok_or(codes::AUTOSTART_FAILED)
+    ok.then_some(()).ok_or(codes::AUTOSTART_BLOCKED)
 }
 
 #[cfg(target_os = "linux")]
@@ -424,6 +442,16 @@ mod tests {
             info.command.unwrap(),
             format!("\"{}\" --autostart", program.display())
         );
+    }
+
+    #[test]
+    fn clave_run_de_una_app_que_se_movio() {
+        let here = |p: &Path| p == Path::new(r"C:\Mirai Shin\miraishin-daemon.exe");
+        let line = r#""C:\Mirai Shin\miraishin-daemon.exe" --autostart"#;
+        assert!(run_is_on(line, here));
+        assert!(!run_is_on(line, |_| false));
+        assert!(!run_is_on("", here));
+        assert!(run_is_on(r"C:\a.exe --autostart", |p| p == Path::new(r"C:\a.exe")));
     }
 
     #[test]

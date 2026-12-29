@@ -361,6 +361,7 @@
     "folder_not_found": "That folder cannot be found, or its name has something that cannot be saved. Choose another one.",
     "folder_unreadable": "The system does not allow reading that folder. Check its permissions or choose another one.",
     "folder_busy": "A file is being imported. Change the folder when it finishes.",
+    "autostart_blocked": "Windows does not allow changing your user’s startup programs. Another program, for security or optimization, may have blocked them: check it and try again.",
     "autostart_failed": "The system did not allow saving this change. Check the permissions of the “autostart” folder, inside your user’s configuration folder.",
     "autostart_bad_path": "The folder {{brand}} is in has a very long path, or a character the system does not accept here (for example “=”). Move it to another folder and try again.",
     "autostart_denied": "Your desktop did not allow {{brand}} to start on its own. You can allow it in your system settings and try again.",
