@@ -8,6 +8,7 @@ pub mod open;
 pub mod playlists;
 pub mod power;
 pub mod session;
+pub mod stats;
 pub mod thumbs;
 
 use autostart::Autostart;
@@ -24,7 +25,7 @@ use miraishin_ipc::{
     LibraryList, Listener, PauseInfo, PauseSetParams, PlaybackInfo, PlaybackParams,
     PlaybackSetParams, PlaylistIdParams, PlaylistPlayParams, PlaylistStopParams, RescanResult,
     RpcError, SettingsInfo, SettingsSetParams, StatusResult, ThumbnailResult, WallpaperClearParams,
-    WallpaperModeParams, WallpaperSetParams, PROTOCOL_VERSION,
+    WallpaperModeParams, WallpaperSetParams, Watching, PROTOCOL_VERSION,
 };
 use miraishin_license::LicenseProvider;
 use miraishin_store::library::{StoreError, MISSING_MANIFEST};
@@ -34,6 +35,7 @@ use playlists::Playlists;
 use power::PowerState;
 use serde_json::{json, Value};
 use session::{LockState, SessionEvent};
+use stats::Stats;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -72,6 +74,7 @@ pub const METHODS: &[&str] = &[
     methods::PLAYLISTS_DELETE,
     methods::PLAYLISTS_PLAY,
     methods::PLAYLISTS_STOP,
+    methods::STATS_WATCH,
 ];
 
 pub struct RunConfig {
@@ -98,6 +101,8 @@ pub struct RunConfig {
     pub program: PathBuf,
     /// Dónde se anota el autoarranque (`autostart::system`; en las pruebas, una carpeta suya).
     pub autostart: autostart::Place,
+    /// De dónde sale el consumo. `None` = de este equipo (`stats::system`).
+    pub stats: Option<stats::ProbeFactory>,
 }
 
 /// La carpeta de fondos que vale ahora: se puede cambiar con el daemon andando (fase 4.6).
@@ -298,7 +303,16 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
             },
         )
     };
+    let stats = Stats::start(
+        config.stats.unwrap_or_else(|| {
+            let display = screen.clone();
+            stats::system(move || display.surface().0 == "plasma")
+        }),
+        stats::Pace::default(),
+        events_tx.clone(),
+    );
     let daemon = Arc::new(Daemon {
+        stats,
         library,
         scanner,
         importer,
@@ -427,6 +441,7 @@ struct General {
 }
 
 struct Daemon {
+    stats: Stats,
     library: Arc<Mutex<Library>>,
     scanner: Scanner,
     importer: Importer,
@@ -953,6 +968,10 @@ fn to_value(v: impl serde::Serialize) -> Result<Value, RpcError> {
 }
 
 impl Handler for Daemon {
+    fn watch_stats(&self) -> Option<Watching> {
+        Some(Box::new(self.stats.watch()))
+    }
+
     fn handle(&self, method: String, params: Value) -> HandlerFuture<'_> {
         Box::pin(async move {
             match method.as_str() {

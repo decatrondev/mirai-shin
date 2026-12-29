@@ -1,8 +1,8 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced|windows|sandbox|novm|oldstats|idle */
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
-import type { DaemonState, DraggedFiles, General, Import, LibraryItem, Output, Outputs, Pauses, Playback, Playlist, Status, Thumbnail } from './types'
+import type { DaemonState, DraggedFiles, General, Import, LibraryItem, Output, Outputs, Pauses, Playback, Playlist, Stats, Status, Thumbnail } from './types'
 
 const item = (folder: string, title: string | null, kind: string | null, extra: Partial<LibraryItem> = {}): LibraryItem =>
   ({ folder, title, kind, valid: true, newer_schema: false, issues: [], ...extra })
@@ -67,7 +67,7 @@ export function demo(): Backend {
     status: {
       version: '0.1.0', wallpapers_dir: general.default_folder ? usual : '/run/media/ana/Disco externo/Fondos', wallpapers_dir_exists: scene !== 'nofolder' && scene !== 'gone',
       valid: items.filter(i => i.valid).length, invalid: items.filter(i => !i.valid).length,
-      surface, surface_available: scene !== 'nosurface', desktop: 'KDE', session: 'wayland', power: 'ac', lock: 'unavailable',
+      surface, surface_available: scene !== 'nosurface', desktop: scene === 'windows' ? 'Windows' : 'KDE', session: 'wayland', power: 'ac', lock: 'unavailable',
       ...(scene === 'old' ? {} : { playback, pause, settings: general }),
     } satisfies Status,
     'library.list': { items },
@@ -80,6 +80,12 @@ export function demo(): Backend {
   const listeners = new Set<(s: DaemonState) => void>()
   const onEvent = new Set<(name: string, data: unknown) => void>()
   const send = (name: string, data: unknown) => onEvent.forEach(f => f(name, data))
+  const MB = 1048576
+  const usage: Stats = scene === 'windows' ? { service: { cpu: 0.34, gpu: 2.1, memory: 48.2 * MB }, desktop: null }
+    : scene === 'sandbox' ? { service: { cpu: 0.04, gpu: 0, memory: 22.7 * MB }, desktop: { usage: { cpu: null, gpu: null, memory: null }, problem: 'usage_sandbox' } }
+    : scene === 'novm' ? { service: { cpu: 0, gpu: null, memory: 21.3 * MB }, desktop: { usage: { cpu: 18.6, gpu: null, memory: 402 * MB }, problem: null } }
+    : { service: { cpu: 0.04, gpu: 0, memory: 22.7 * MB }, desktop: { usage: { cpu: 1.2, gpu: 10.4, memory: 397 * MB }, problem: null } }
+  let measuring = 0
   let jobs = 0
   let example = 0
   let maximized = false
@@ -108,6 +114,12 @@ export function demo(): Backend {
     call: async <T,>(method: string, params?: unknown) => {
       const { folder = '', path = '' } = (params ?? {}) as { folder?: string; path?: string }
       if (scene === 'old' && method.startsWith('playlists.')) throw 'unknown_method'
+      if (method === 'stats.watch') {
+        if (scene === 'oldstats' || scene === 'old') throw 'unknown_method'
+        clearTimeout(measuring)
+        if ((params as { on: boolean }).on && scene !== 'idle') measuring = window.setTimeout(() => send('stats', usage), 200)
+        return params as T
+      }
       if (method.startsWith('playlists.') && method !== 'playlists.list') {
         await wait(80)
         if (new URLSearchParams(location.search).has('fail')) throw 'playlist_not_found'

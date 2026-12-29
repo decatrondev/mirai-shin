@@ -74,6 +74,7 @@ async fn ciclo_completo() {
         session: Some(miraishin_daemon::session::none()),
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart: miraishin_daemon::autostart::Place::Nowhere,
+        stats: None,
     }));
     let mut c = connect(&ep).await;
 
@@ -137,6 +138,7 @@ async fn ciclo_completo() {
         session: Some(miraishin_daemon::session::none()),
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart: miraishin_daemon::autostart::Place::Nowhere,
+        stats: None,
     })
     .await;
     assert!(matches!(second, Err(RunError::AlreadyRunning)));
@@ -186,6 +188,7 @@ async fn carpeta_elegida_que_no_existe() {
         session: Some(miraishin_daemon::session::none()),
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart: miraishin_daemon::autostart::Place::Nowhere,
+        stats: None,
     }));
     let mut c = connect(&ep).await;
     let status = c.call(methods::STATUS, Value::Null).await.unwrap();

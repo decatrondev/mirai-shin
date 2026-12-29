@@ -357,6 +357,30 @@
     "power_battery": "on battery"
   },
   "status": { "label": "Status", "noScreens": "No monitor with a wallpaper" },
+  "usage": {
+    "cpu": "CPU",
+    "gpu": "GPU",
+    "memory": "RAM",
+    "none": "not available",
+    "percent": "{{n}}%",
+    "under": "under {{n}}%",
+    "service": "Service",
+    "plasma": "Plasma (whole desktop)",
+    "waiting": "Measuring usage…",
+    "old": "Usage: not available with this version of the service",
+    "open": "See what the usage includes",
+    "title": "How much {{brand}} uses",
+    "what": "“Service” is the part of {{brand}} that shows the wallpapers and keeps working when you close this window. What the window uses is not included. Percentages are of your whole computer.",
+    "plasmaWhat": "On KDE, Plasma draws the videos. Its figure also includes the panel and the rest of the desktop: the system does not say how much is only the wallpaper.",
+    "noGpu": "Where it says “not available”, your computer or its driver does not report it. This is normal in a virtual machine and with some graphics cards. It is not an error, and wallpapers work the same.",
+    "when": "It is measured only while this window is in view. Closed or minimized, nothing is measured.",
+    "close": "Close",
+    "problem": {
+      "usage_sandbox": "On KDE, Plasma draws the videos. This version of {{brand}} (Flatpak) runs isolated and cannot see how much the desktop uses. It is not an error.",
+      "usage_not_found": "On KDE, Plasma draws the videos, and its usage could not be read just now. It may be restarting.",
+      "other": "Could not read how much Plasma uses ({{code}})."
+    }
+  },
   "error": {
     "folder_not_found": "That folder cannot be found, or its name has something that cannot be saved. Choose another one.",
     "folder_unreadable": "The system does not allow reading that folder. Check its permissions or choose another one.",

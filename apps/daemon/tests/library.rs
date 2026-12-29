@@ -50,6 +50,7 @@ async fn start() -> Daemon {
         session: Some(miraishin_daemon::session::none()),
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart: miraishin_daemon::autostart::Place::Nowhere,
+        stats: None,
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     for _ in 0..200 {

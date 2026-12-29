@@ -262,6 +262,7 @@ fn start_full(
         session: Some(session),
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart: miraishin_daemon::autostart::Place::Nowhere,
+        stats: None,
     };
     tokio::spawn(async move {
         run(config).await.unwrap();
@@ -504,6 +505,7 @@ async fn sin_superficie_se_guarda_igual() {
         session: Some(miraishin_daemon::session::none()),
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart: miraishin_daemon::autostart::Place::Nowhere,
+        stats: None,
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     let mut c = connect(&ep).await;
@@ -1980,6 +1982,7 @@ async fn contesta_mientras_espera_al_escritorio() {
         session: Some(miraishin_daemon::session::none()),
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart: miraishin_daemon::autostart::Place::Nowhere,
+        stats: None,
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     let mut c = connect(&ep).await;

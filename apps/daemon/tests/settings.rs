@@ -39,6 +39,7 @@ async fn start(root: &Path, autostart: Place) -> (Client, tokio::task::JoinHandl
         session: Some(miraishin_daemon::session::none()),
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart,
+        stats: None,
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     for _ in 0..200 {
@@ -394,4 +395,52 @@ mod portal {
         stop(c, task).await;
         drop(server);
     }
+}
+
+/// El consumo (fase 4.7): solo se mide mientras alguien lo pide, y cada conexión pide lo suyo.
+#[tokio::test]
+async fn consumo_solo_mientras_se_mira() {
+    let t = tempfile::tempdir().unwrap();
+    let (mut c, task) = start(t.path(), Place::Nowhere).await;
+    async fn next(c: &mut Client, wait: u64) -> Option<Value> {
+        let look = async {
+            loop {
+                let e = c.next_event().await.unwrap();
+                if e.event == events::STATS {
+                    return e.data;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_millis(wait), look)
+            .await
+            .ok()
+    }
+    assert!(next(&mut c, 1500).await.is_none());
+    assert_eq!(
+        code(c.call(methods::STATS_WATCH, Value::Null).await),
+        codes::INVALID_PARAMS
+    );
+
+    let mut window = Client::connect(&endpoint(t.path())).await.unwrap();
+    let on = json!({ "on": true });
+    window.call(methods::STATS_WATCH, on.clone()).await.unwrap();
+    window.call(methods::STATS_WATCH, on).await.unwrap();
+    let data = next(&mut c, 5000).await.expect("no llegó el consumo");
+    if cfg!(any(windows, target_os = "linux")) {
+        assert!(data["service"]["cpu"].as_f64().is_some(), "{data}");
+        assert!(data["service"]["memory"].as_u64().unwrap() > 0, "{data}");
+    }
+    // La ventana se cierra sin avisar.
+    drop(window);
+    while next(&mut c, 3000).await.is_some() {}
+
+    c.call(methods::STATS_WATCH, json!({ "on": true }))
+        .await
+        .unwrap();
+    assert!(next(&mut c, 5000).await.is_some());
+    c.call(methods::STATS_WATCH, json!({ "on": false }))
+        .await
+        .unwrap();
+    while next(&mut c, 3000).await.is_some() {}
+    stop(c, task).await;
 }

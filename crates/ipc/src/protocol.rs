@@ -58,6 +58,9 @@ pub mod methods {
     pub const PLAYLISTS_PLAY: &str = "playlists.play";
     /// Deja de cambiar el fondo de un monitor o de todos; queda el que se ve.
     pub const PLAYLISTS_STOP: &str = "playlists.stop";
+    /// Empieza o deja de medir el consumo (fase 4.7), con avisos `stats`. Vale para esta
+    /// conexión: al cortarse, se deja de medir.
+    pub const STATS_WATCH: &str = "stats.watch";
 }
 
 pub mod events {
@@ -73,6 +76,8 @@ pub mod events {
     pub const SETTINGS_CHANGED: &str = "settings_changed";
     /// Cambió una lista, dónde se usa, o le tocó el turno a otro fondo.
     pub const PLAYLISTS_CHANGED: &str = "playlists_changed";
+    /// El consumo de este rato (`StatsInfo`). Solo mientras alguien lo pidió con `stats.watch`.
+    pub const STATS: &str = "stats";
 }
 
 /// Códigos de error. Nunca se manda el mensaje interno, solo el código.
@@ -122,6 +127,10 @@ pub mod codes {
     pub const AUTOSTART_UNAVAILABLE: &str = "autostart_unavailable";
     /// Autoarranque: queda puesto, pero este escritorio puede no hacerle caso (Sway, Hyprland).
     pub const AUTOSTART_BY_HAND: &str = "autostart_by_hand";
+    /// Consumo: el video lo dibuja el escritorio y el Flatpak no puede ver sus programas.
+    pub const USAGE_SANDBOX: &str = "usage_sandbox";
+    /// Consumo: no se encontró el programa del escritorio, o el sistema no deja leerlo.
+    pub const USAGE_NOT_FOUND: &str = "usage_not_found";
     /// No se pudo abrir la carpeta.
     pub const OPEN_FAILED: &str = "open_failed";
     /// No hay una lista con ese número.
@@ -186,6 +195,46 @@ impl Event {
 }
 
 // ---- parámetros y resultados de cada método (todo opcional tiene valor por defecto)
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct StatsWatchParams {
+    pub on: bool,
+}
+
+/// El consumo de un programa. Lo que no se pudo leer es `None`, nunca cero.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct UsageInfo {
+    /// Porcentaje de todo el procesador, de 0 a 100.
+    #[serde(default)]
+    pub cpu: Option<f64>,
+    /// Porcentaje del motor más ocupado de la tarjeta gráfica, de 0 a 100.
+    #[serde(default)]
+    pub gpu: Option<f64>,
+    /// Bytes.
+    #[serde(default)]
+    pub memory: Option<u64>,
+}
+
+/// Consumo de Mirai Shin (fase 4.7).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct StatsInfo {
+    /// El daemon y los programas que abre para trabajar.
+    #[serde(default)]
+    pub service: UsageInfo,
+    /// Donde el video lo dibuja el escritorio (KDE), lo que gasta su programa. Incluye el
+    /// escritorio entero.
+    #[serde(default)]
+    pub desktop: Option<DesktopUsage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct DesktopUsage {
+    #[serde(default)]
+    pub usage: UsageInfo,
+    /// Código de por qué no se puede leer nada.
+    #[serde(default)]
+    pub problem: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct HelloParams {

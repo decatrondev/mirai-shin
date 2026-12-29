@@ -237,9 +237,16 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 .facts dt { color: var(--muted); } .facts dd { margin: 0; }
 
 .status { grid-area: status; display: flex; justify-content: space-between; align-items: center; gap: 1.2rem; background: var(--win-bar); border-top: 1px solid var(--line); padding: .5rem 1.1rem; font-size: .88rem; color: var(--muted); }
-.status-screens { display: flex; gap: 1.3rem; min-width: 0; overflow: hidden; white-space: nowrap; }
+.status-screens { flex: 1 1 auto; display: flex; gap: 1.3rem; min-width: 0; overflow: hidden; white-space: nowrap; }
 .status-screens span { overflow: hidden; text-overflow: ellipsis; } .status-screens b { color: var(--fg); }
 .status-screens .is-paused { color: var(--pause); }
+.status-usage, .status-desktop { white-space: nowrap; }
+.status-usage { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 1.3rem; }
+button.status-usage { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: .1rem .4rem; margin: -.1rem -.4rem; cursor: pointer; }
+button.status-usage:hover { background: var(--hover); color: var(--fg); }
+.usage-group { display: flex; gap: .8rem; } .status-usage b { color: var(--fg); font-weight: 600; }
+.usage-table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+.usage-table th, .usage-table td { text-align: left; padding: .45rem .8rem .45rem 0; border-bottom: 1px solid var(--line); } .usage-table thead th { color: var(--muted); font-weight: 400; } .usage-table tbody th { font-weight: 600; }
 .status-daemon { white-space: nowrap; display: flex; align-items: center; gap: .5rem; }
 .status-daemon::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; background: var(--line); }
 .status-daemon[data-state="on"]::before { background: var(--accent); }
@@ -256,6 +263,8 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
   .apply { gap: .45rem; padding-block: .6rem .7rem; }
   .panel-body { padding-top: .8rem; } .panel-body .ms-screen { zoom: .6; } .panel-caption { margin-bottom: .7rem; }
 }
+/* Con dos consumos (KDE), uno sobre otro para no cortar los nombres. */
+@media (min-width: 821px) and (max-width: 1500px) { .status-usage { flex-direction: column; align-items: flex-end; } }
 /* Ventana angosta: las secciones pasan arriba. */
 @media (max-width: 820px) {
   .app { grid-template: "title" 3.2rem "nav" auto "main" minmax(0, 1fr) "status" auto / minmax(0, 1fr); }
@@ -266,6 +275,7 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
   .nav button { padding: .5rem .8rem; } .nav button:last-child { margin: 0; }
   .nav button[aria-current]::before { left: .8rem; right: .8rem; top: auto; bottom: .12rem; width: auto; height: .2rem; transform: none; }
   .main { padding: 1.1rem 1.1rem 1.5rem; }
+  .status { flex-wrap: wrap; gap: .1rem 1.2rem; } .status-screens { flex-basis: 100%; } .status-usage:has(.usage-group + .usage-group) { flex: 1 0 100%; justify-content: flex-start; }
 }
 @media (max-width: 640px) {
   .app[data-panel] { grid-template: "title" 3.2rem "nav" auto "main" minmax(0, 2fr) "panel" minmax(0, 3fr) "status" auto / minmax(0, 1fr); }
@@ -280,7 +290,7 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
   .library-bar { flex-direction: column-reverse; align-items: stretch; gap: .5rem; } .library-bar .ms-ghost { align-self: flex-start; margin: 0; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.2rem .9rem; }
   .facts > div { grid-template-columns: minmax(0, 1fr); gap: 0; } .facts { gap: .8rem; }
-  .status { flex-direction: column; align-items: flex-start; gap: .2rem; } .status-screens { flex-direction: column; gap: 0; max-width: 100%; }
+  .status { flex-flow: column nowrap; align-items: flex-start; gap: .2rem; } .status-screens, .status-usage, .status-usage:has(.usage-group + .usage-group) { flex: none; } .status-usage { justify-content: flex-start; white-space: normal; text-align: left; } .usage-group { flex-wrap: wrap; gap: 0 .8rem; } .status-screens { flex-direction: column; gap: 0; max-width: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .ms-action, .ms-ghost, .nav button, .title-buttons button { transition: background-color .12s, color .12s, filter .12s; }

@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { LibraryItem, Output } from './types'
+import type { LibraryItem, Output, Usage } from './types'
 
 /** El texto de un código del daemon (`error.*`, `pause.*`, `problem.*`, `surface.*`), o el genérico si es uno que esta versión no conoce. */
 export const codeText = (t: TFunction, group: 'error' | 'pause' | 'problem' | 'surface' | 'thumbnail', code: string) =>
@@ -19,6 +19,14 @@ export const rememberTitles = (items: LibraryItem[]) => { for (const i of items)
 export const titleOf = (library: LibraryItem[] | undefined, folder: string | null) => {
   const item = library?.find(i => i.folder === folder)
   return (item ? item.title : folder && seen.get(folder)) || folder
+}
+
+/** Las cifras de consumo como se leen. Lo que no se sabe se dice; algo muy chico no se redondea a cero. */
+export const usageText = (t: TFunction, language: string, u: Usage) => {
+  const number = (n: number, digits: number) => n.toLocaleString(language, { maximumFractionDigits: digits })
+  const percent = (n: number | null) => n === null ? t('usage.none')
+    : n > 0 && n < 0.1 ? t('usage.under', { n: number(0.1, 1) }) : t('usage.percent', { n: number(n, n < 10 ? 1 : 0) })
+  return { cpu: percent(u.cpu), gpu: percent(u.gpu), memory: u.memory === null ? t('usage.none') : `${number(Math.max(1, u.memory / 1048576), 0)} MB` }
 }
 
 /** Para buscar, sin tildes ni mayúsculas: «orbita» encuentra «Órbita». */

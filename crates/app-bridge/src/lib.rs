@@ -48,6 +48,7 @@ pub const ALLOWED: &[&str] = &[
     methods::PLAYLISTS_DELETE,
     methods::PLAYLISTS_PLAY,
     methods::PLAYLISTS_STOP,
+    methods::STATS_WATCH,
 ];
 
 /// Lo que se puede importar: para el filtro del selector de archivos.
