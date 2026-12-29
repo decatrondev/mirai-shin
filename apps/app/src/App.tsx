@@ -27,7 +27,7 @@ export function App({ backend }: { backend: Backend }) {
   const [section, setSection] = useState<Section>('library')
   const [guide, setGuide] = useState(false)
   const main = useRef<HTMLElement>(null)
-  /** Hasta dónde se había bajado antes de abrir la guía: al volver se sigue ahí. */
+  /** Hasta dónde se había bajado antes de abrir la guía: al cerrarla en la misma sección se sigue ahí. */
   const scrolled = useRef(0)
   const [search, setSearch] = useState('')
   const { selection, pick, aim, aimed } = useSelection(store)
@@ -44,6 +44,8 @@ export function App({ backend }: { backend: Backend }) {
     if (!guide) scrolled.current = main.current?.scrollTop ?? 0
     setGuide(!guide)
   }
+  // Otra sección empieza arriba, se llegue como se llegue. Va antes que el de abajo, que ya usa el valor.
+  useLayoutEffect(() => { scrolled.current = 0 }, [section])
   useLayoutEffect(() => { main.current?.scrollTo(0, guide ? 0 : scrolled.current) }, [guide])
 
   // Buscar siempre muestra la biblioteca, que es donde se busca.
