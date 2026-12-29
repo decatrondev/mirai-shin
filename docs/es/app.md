@@ -61,6 +61,17 @@ Cada cambio vale en el momento. Menos el tema y el idioma, todo necesita el daem
 - **Usar una copia más liviana del video** y **cuadros por segundo, como mucho:** para gastar menos ([detalles](daemon.md#copias-compatibles-de-los-videos)). En KDE Plasma el límite de cuadros se hace con una copia de cada video, que la primera vez tarda un poco.
 - **Registro:** cuánto anota el daemon, y un botón para abrir la carpeta de esos archivos. No se envían a nadie.
 
+## Barra de estado
+
+Abajo: qué muestra cada monitor, cuánto gasta Mirai Shin, tu escritorio y si el servicio está encendido. Haz clic en las cifras para ver qué cuenta cada una.
+
+- **Servicio** es la parte que pone los fondos y sigue trabajando cuando cierras la ventana, más los programas que abre para trabajar (como `ffmpeg`). Lo que gasta la ventana no está en la cuenta.
+- **CPU** es un porcentaje de todo el equipo. **GPU** es el motor más ocupado de la tarjeta gráfica, como en el Administrador de tareas de Windows. **RAM** es la memoria que usa solo el servicio; en Linux, la que comparte con otros programas se reparte entre ellos.
+- **En KDE hay un segundo grupo, Plasma**, porque es quien dibuja los videos. Incluye el panel y el resto del escritorio: el sistema no dice cuánto es solo del fondo. El Flatpak corre aislado y no puede leerlo.
+- Lo que no se puede leer dice «no disponible», nunca cero. En la GPU es normal en una máquina virtual y con controladores que no dan el dato.
+
+Se mide cada 2 segundos, y solo mientras la ventana está a la vista: cerrada o minimizada, no se mide nada.
+
 ## Importar un archivo
 
 Con «Importar archivo», o arrastrando uno o varios archivos a la ventana. Sirven videos `mp4`, `webm` y `mkv`, e imágenes `png`, `jpg`, `jpeg` y `webp`.
