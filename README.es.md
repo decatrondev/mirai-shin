@@ -4,26 +4,28 @@
 
 Fondos de pantalla animados para Linux y Windows, pensados para gastar lo mínimo. Rust + Tauri. Código abierto con licencia AGPL-3.0.
 
-**Estado:** en desarrollo. El plan está cerrado y se está construyendo la base. Todavía no hay nada para descargar.
+**Estado:** en desarrollo. La app ya funciona en KDE Plasma y en Windows 11, pero todavía no hay una versión para descargar. Lo que hace hoy está en la [documentación](docs/es/README.md).
 
 Sitio: <https://miraishin.net>
 
-## Qué hará
+## Qué hace
 
 - **Se pausa solo** cuando juegas en pantalla completa, con batería o con la pantalla bloqueada.
-- **Linux de verdad:** Wayland nativo en KDE, Hyprland y Sway. GNOME y X11, después.
+- **Linux de verdad:** Wayland nativo en KDE, Hyprland y Sway (Hyprland y Sway, sin probar todavía en un escritorio real). GNOME y X11, después.
 - **Un fondo por monitor**, o el mismo en todos.
+- **Listas** que cambian el fondo solas, en orden o al azar.
+- **Muestra cuánto gasta:** CPU, GPU y memoria, en la propia app.
 
-Plataformas: Linux primero, luego Windows. Mac a futuro.
+Plataformas: Linux y Windows. Mac a futuro.
 
 ## Estructura
 
 ```
 brand.json          identidad del producto (nombre, kanji, lema, enlaces)
-apps/landing/       sitio web (React, Vite, TypeScript)       en curso
-apps/daemon/        proceso de fondo que dibuja el fondo     fase 1
-apps/ctl/           consola para hablar con el daemon        fase 1
-apps/app/           app de escritorio (Tauri y React)           fase 4, en curso
+apps/landing/       sitio web (React, Vite, TypeScript)
+apps/daemon/        proceso de fondo que dibuja el fondo
+apps/ctl/           consola para hablar con el daemon
+apps/app/           app de escritorio (Tauri y React)
 crates/core/        reglas puras: formato de fondo, contrato de superficie, encuadre
 crates/surface-wayland/  fondo en Sway/Hyprland (wlr-layer-shell)
 crates/surface-plasma/   fondo en KDE Plasma (complemento de fondo propio)
@@ -42,7 +44,7 @@ packages/i18n/      textos en inglés y español
 docs/  docs/es/     documentación (inglés y español)
 ```
 
-La app Tauri se agrega en la fase 4. La parte de Rust se compila y prueba con `cargo build --workspace` y `cargo test --workspace`.
+La parte de Rust se compila y prueba con `cargo build --workspace` y `cargo test --workspace` (en Windows agrega `--exclude miraishin-web`: la API del sitio es solo para Linux). La app se compila aparte: [cómo compilarla](docs/es/app.md#compilar).
 
 ## Licencia
 

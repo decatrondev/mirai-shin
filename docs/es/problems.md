@@ -1,0 +1,62 @@
+# Problemas y soluciones
+
+La app dice en pantalla qué pasa y cómo arreglarlo. Esta página lo junta todo, con el código que muestran [`miraishin-ctl`](daemon.md#miraishin-ctl) y el registro. Cuando un fondo no se puede mostrar, en ese monitor se ve un color grafito liso, el color de respaldo, y no se borra nada.
+
+## El fondo no se ve
+
+| Qué ves | Qué hacer |
+|---|---|
+| «El servicio de fondos está apagado» | Usa «Encender el servicio». Tu biblioteca y lo que elegiste siguen guardados. |
+| «Las dos partes no son de la misma versión» | Actualiza y reinicia el equipo, para que el servicio nuevo tome su lugar. |
+| KDE Plasma pide cerrar la sesión (`kde_plugin_needs_restart`) | Cierra tu sesión y vuelve a entrar, solo la primera vez: así Plasma ve el complemento de fondos. |
+| «Tu escritorio todavía se está abriendo» (`desktop_waiting`) | Espera un momento: los fondos aparecen solos. |
+| No se pudo hablar con KDE Plasma (`kde_plasma_unavailable`) | Cierra tu sesión y vuelve a entrar. |
+| No se pudo instalar el complemento de Plasma (`kde_plugin_install_failed`) | Revisa que `~/.local/share/plasma/wallpapers` se pueda escribir. |
+| Tu sesión no usa Wayland (`no_wayland`) | Si tu pantalla de inicio de sesión ofrece una sesión «Wayland», elígela. X11 llega en una próxima versión. |
+| Tu escritorio todavía no lo permite, por ejemplo GNOME (`no_layer_shell`) | Llega en una próxima versión. Lo que elijas queda guardado. |
+| No se encontró el escritorio de Windows (`windows_no_desktop`) | El Explorador no está abierto. Al reiniciar el equipo se arregla. |
+| El fondo no está en la carpeta de ahora (`wallpaper_not_found`) | Elige otro, o vuelve en Ajustes a la carpeta donde está. |
+
+## Un video no se ve, o va a saltos
+
+| Código | Qué pasa | Qué hacer |
+|---|---|---|
+| `mpv_unavailable` | Falta libmpv, que reproduce los videos | En Linux, instala el paquete `mpv` de tu distribución (el Flatpak ya lo trae). En Windows, vuelve a instalar la app. |
+| `video_no_decoder` | Este equipo no puede leer ese formato | Prueba con otro, por ejemplo WebM. |
+| `video_no_gpu`, `video_gl_failed` | No se pudo usar la tarjeta gráfica | Revisa su controlador. Las imágenes siguen funcionando. |
+| `video_no_frames` | El video se abrió, pero no llegó nada a la pantalla | Prueba con un video de menor resolución, por ejemplo 720p. Pasa en máquinas virtuales o sin el controlador de la tarjeta gráfica. |
+| `video_too_slow` | El equipo no da abasto | En Ajustes, pon «Usar una copia más liviana del video» en «Siempre», o prueba con un video de 720p. |
+| `video_damaged`, `video_unplayable` | El archivo está dañado o no es un video | Vuelve a bajarlo o copiarlo. |
+| `video_unreadable` | No se encuentra el archivo del video | Vuelve a leer la carpeta en Mi biblioteca. |
+| `video_no_window` | El Explorador de Windows no respondió | Reinicia el Explorador: el fondo vuelve solo. |
+| `copy_unavailable` | Hace falta una [copia compatible](daemon.md#copias-compatibles-de-los-videos) y no hay `ffmpeg` | Instala el paquete `ffmpeg` (el Flatpak ya lo trae). |
+| `copy_failed` | No se pudo hacer la copia compatible | Revisa el espacio libre en el disco y elige el fondo otra vez. |
+
+## El video está quieto
+
+Lo más probable es que esté en pausa, para ahorrar energía. «Monitores» dice por qué: una app en pantalla completa, una ventana maximizada, la batería, o la pantalla bloqueada o apagada. Cuáles cuentan se elige en el panel de cualquier fondo, en «Pausar los videos».
+
+Si dice «a mano», se pausó con `miraishin-ctl pause`: con `miraishin-ctl resume` sigue.
+
+## Mis fondos no vuelven al iniciar sesión
+
+«Poner los fondos al iniciar sesión», en Ajustes, viene apagado.
+
+- **Sway, Hyprland y parecidos** pueden necesitar una orden en su configuración: la app la muestra.
+- **Si moviste la app** a otra carpeta, apaga la opción y vuelve a encenderla.
+- **En Windows**, si lo deshabilitaste en el Administrador de tareas, habilítalo también ahí: la app no ve ese cambio.
+
+Más en [autoarranque](daemon.md#autoarranque).
+
+## No se puede importar un archivo
+
+- **Formatos:** videos `mp4`, `webm` o `mkv`; imágenes `png`, `jpg`, `jpeg` o `webp`, de hasta 67 millones de píxeles.
+- **Dañado o incompleto:** vuelve a bajarlo o copiarlo.
+- **Sin espacio:** libera espacio en el disco. No queda nada a medias.
+- **Es una carpeta:** arrastra los archivos, no la carpeta.
+
+Los fondos con problemas de tu biblioteca se explican en [formato de fondo](wallpaper-format.md#problemas).
+
+## Si sigue fallando
+
+En Ajustes, en «Registro», elige «Detallado», repite lo que falla y abre la carpeta con el botón. El registro no se envía a nadie; puede tener nombres de tus carpetas, así que léelo antes de compartirlo. Puedes contarnos en [GitHub](https://github.com/decatrondev/mirai-shin/issues).
