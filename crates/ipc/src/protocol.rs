@@ -112,6 +112,8 @@ pub mod codes {
     pub const FOLDER_BUSY: &str = "folder_busy";
     /// Autoarranque: el sistema no dejó guardarlo.
     pub const AUTOSTART_FAILED: &str = "autostart_failed";
+    /// Windows no deja cambiar los programas de inicio de esta persona.
+    pub const AUTOSTART_BLOCKED: &str = "autostart_blocked";
     /// Autoarranque: la ruta del daemon tiene algo que el sistema no acepta, o es muy larga.
     pub const AUTOSTART_BAD_PATH: &str = "autostart_bad_path";
     /// Autoarranque: el escritorio dijo que no (Flatpak).
