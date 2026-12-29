@@ -15,7 +15,7 @@ use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 use tokio::sync::broadcast;
@@ -309,19 +309,13 @@ pub fn still_command(path: &Path) -> std::io::Result<()> {
 
 fn run_still(program: &Path, path: &Path) -> Result<Still, String> {
     const FAILED: &str = "thumbnail_failed";
-    let mut command = Command::new(program);
+    let mut command = crate::quiet_command(program);
     command
         .arg(STILL_ARG)
         .arg(path)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
     let mut child = command.spawn().map_err(|e| {
         tracing::warn!(error = %e, "could not start the thumbnail process");
         FAILED

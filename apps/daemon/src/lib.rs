@@ -1023,3 +1023,17 @@ impl Handler for Daemon {
         })
     }
 }
+
+/// Un programa de consola que corre por detrás. En Windows el daemon no tiene consola, y sin
+/// esto cada uno abriría la suya a la vista.
+pub(crate) fn quiet_command(program: &std::path::Path) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut command = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}

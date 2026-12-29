@@ -7,7 +7,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use miraishin_core::copies::{self, CopyTarget, VideoInfo};
 
@@ -72,7 +72,7 @@ pub fn find_ffmpeg() -> Option<PathBuf> {
 /// Lee códec, tamaño y cuadros del video con `ffmpeg -i` (solo la cabecera, como mucho 5 s).
 /// `None` si no hay `ffmpeg` o no se entiende: entonces se sigue como si necesitara copia.
 pub fn probe(ffmpeg: Option<&Path>, input: &Path) -> Option<VideoInfo> {
-    let mut child = Command::new(ffmpeg?)
+    let mut child = crate::quiet_command(ffmpeg?)
         .args(copies::probe_args(input))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -118,7 +118,7 @@ pub fn make_copy(
     let dir = output.parent().ok_or("copy_failed")?;
     std::fs::create_dir_all(dir).map_err(|_| "copy_failed")?;
     let part = output.with_extension("webm.part");
-    let mut child = Command::new(ffmpeg)
+    let mut child = crate::quiet_command(ffmpeg)
         .args(copies::ffmpeg_args(input, &part, target))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -190,6 +190,23 @@ pub fn prepare_folder(copies_dir: &Path, folder: &str, keep: &[PathBuf]) {
             }
         }
     }
+}
+
+/// ¿Es una copia de ahorro? (De cualquier fondo y versión.)
+pub fn is_saver(path: &Path) -> bool {
+    let t = CopyTarget::SAVER;
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with(&format!("{}-{}-", t.label(), t.fps_cap)))
+}
+
+/// Las copias de ahorro terminadas, de todos los fondos.
+pub fn saver_copies(copies_dir: &Path) -> Vec<PathBuf> {
+    let files = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().flatten();
+    files(copies_dir)
+        .flat_map(|folder| files(&folder.path()).map(|f| f.path()).collect::<Vec<_>>())
+        .filter(|p| p.extension().is_some_and(|x| x == "webm") && is_saver(p))
+        .collect()
 }
 
 /// Borra las carpetas de copias de fondos que ya no existen. `exists` dice si un fondo

@@ -110,6 +110,10 @@ struct State {
     fps_by_copy: bool,
 }
 
+/// Cuánto se guardan las copias que ya no se quieren: el video de antes sigue en pantalla
+/// hasta que el nuevo tiene su primer cuadro.
+const FORGET_AFTER: Duration = Duration::from_secs(3);
+
 /// Mientras se espera a que el escritorio termine de abrir.
 const WAITING: &str = "desktop_waiting";
 
@@ -156,6 +160,9 @@ impl Display {
             levels: HashMap::new(),
             fits_saver: HashMap::new(),
             jobs: HashMap::new(),
+            playing: HashMap::new(),
+            unneeded: HashSet::new(),
+            forget_at: None,
             failed: HashMap::new(),
             copying: HashMap::new(),
             copy_label: HashMap::new(),
@@ -328,6 +335,12 @@ struct Worker {
     fits_saver: HashMap<(String, String), bool>,
     /// Copias en curso y cuánto van.
     jobs: HashMap<PathBuf, u8>,
+    /// Lo último que se le dio a reproducir a cada monitor. Sigue ahí mientras se hace una copia.
+    playing: HashMap<String, PathBuf>,
+    /// Copias de ahorro hechas porque se eligió «siempre». Ya no se quiere usarlas, y que
+    /// existan no significa que hagan falta: se borran un poco después (`forget_copies`).
+    unneeded: HashSet<PathBuf>,
+    forget_at: Option<Instant>,
     /// Copias que fallaron, con su código (se reintentan con el próximo `set`).
     failed: HashMap<PathBuf, &'static str>,
     /// Monitores esperando una copia (sigue el fondo anterior) y su tamaño.
@@ -415,12 +428,15 @@ impl Worker {
 
     fn run(mut self, rx: mpsc::Receiver<Msg>) {
         loop {
-            let next = self.checks.iter().map(|c| c.0).min();
+            let next = self.checks.iter().map(|c| c.0).chain(self.forget_at).min();
             let msg = match next {
                 Some(due) => match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
                     Ok(m) => m,
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         self.run_checks();
+                        if self.forget_at.is_some_and(|at| at <= Instant::now()) {
+                            self.forget_copies();
+                        }
                         continue;
                     }
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -551,7 +567,20 @@ impl Worker {
                 }
                 Msg::Saver(saver, reply) => {
                     tracing::info!(saver = saver.as_str(), "video copies setting");
+                    let starts_small =
+                        |s: VideoSaver| s.levels(self.video.no_real_gpu).0 == CopyLevel::Saver;
+                    let (before, now) = (starts_small(self.video.saver), starts_small(saver));
                     self.video.saver = saver;
+                    if now {
+                        self.unneeded.clear();
+                        self.forget_at = None;
+                    } else if before {
+                        self.unneeded = copies::saver_copies(&self.video.copies_dir)
+                            .into_iter()
+                            .chain(self.jobs.keys().filter(|p| copies::is_saver(p)).cloned())
+                            .collect();
+                        self.forget_at = Some(Instant::now() + FORGET_AFTER);
+                    }
                     // Se decide de nuevo desde cero, también para lo que ya había subido de nivel.
                     self.levels.clear();
                     self.failed.clear();
@@ -571,6 +600,29 @@ impl Worker {
                 Msg::Stop => break,
             }
         }
+        self.forget_copies();
+    }
+
+    /// Borra las copias que ya no se quieren, menos las que un monitor muestra (volvieron a hacer
+    /// falta) y las que todavía se están haciendo. Lo que no se pudo se intenta más tarde: en
+    /// Windows, un archivo abierto no se borra.
+    fn forget_copies(&mut self) {
+        // Esperando una copia, lo de antes sigue en pantalla pero ya no es lo que se quiere.
+        let (wanted, waiting): (Vec<_>, Vec<_>) = self
+            .playing
+            .iter()
+            .partition(|(o, _)| self.videos.contains(*o));
+        let has = |list: &[(&String, &PathBuf)], p: &PathBuf| list.iter().any(|(_, f)| *f == p);
+        let jobs = &self.jobs;
+        self.unneeded.retain(|p| {
+            if has(&wanted, p) {
+                return false;
+            }
+            has(&waiting, p)
+                || jobs.contains_key(p)
+                || std::fs::remove_file(p).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+        });
+        self.forget_at = (!self.unneeded.is_empty()).then(|| Instant::now() + FORGET_AFTER);
     }
 
     fn assignments(library: &Mutex<Library>) -> Vec<Assignment> {
@@ -607,6 +659,7 @@ impl Worker {
                 self.fps_copy.remove(&output.name);
                 if self.shown.remove(&output.name).is_some() || self.first {
                     let _ = surface.clear(&output.name);
+                    self.playing.remove(&output.name);
                     changed = true;
                 }
                 continue;
@@ -647,6 +700,7 @@ impl Worker {
                     let level = level_for(
                         &self.video,
                         &self.levels,
+                        &self.unneeded,
                         &folder,
                         &key.version,
                         largest,
@@ -727,6 +781,7 @@ impl Worker {
                                     self.paused.remove(&output.name);
                                     self.shown.insert(output.name.clone(), key);
                                     self.videos.insert(output.name.clone());
+                                    self.playing.insert(output.name.clone(), file);
                                     if let Some(l) = label {
                                         self.copy_label.insert(output.name.clone(), l);
                                     }
@@ -778,6 +833,7 @@ impl Worker {
                     self.shown
                         .insert(output.name.clone(), Shown { problem, ..key });
                     self.videos.remove(&output.name);
+                    self.playing.remove(&output.name);
                     self.fps_copy.remove(&output.name);
                     changed = true;
                 }
@@ -793,6 +849,8 @@ impl Worker {
         self.shown
             .retain(|name, _| present.contains(&name.as_str()));
         self.videos.retain(|name| present.contains(&name.as_str()));
+        self.playing
+            .retain(|name, _| present.contains(&name.as_str()));
         self.copying
             .retain(|name, _| present.contains(&name.as_str()));
         self.copy_label
@@ -1017,6 +1075,7 @@ impl Worker {
             let current = level_for(
                 &self.video,
                 &self.levels,
+                &self.unneeded,
                 &shown.folder,
                 &shown.version,
                 largest,
@@ -1183,11 +1242,13 @@ fn video_info(
 }
 
 /// Nivel con que se muestra un video: el de inicio según el ajuste y la GPU, lo que ya subió
-/// en esta sesión, o una copia que ya existe de antes (sin pasar del máximo). Si se
+/// en esta sesión, o una copia que ya existe de antes y no está en `unneeded` (sin pasar del
+/// máximo). Si se
 /// empezaría por la copia de ahorro pero el video ya es así (`fits_saver`), el original.
 fn level_for(
     video: &VideoOptions,
     levels: &HashMap<(String, String), CopyLevel>,
+    unneeded: &HashSet<PathBuf>,
     folder: &str,
     version: &str,
     largest: Size,
@@ -1205,7 +1266,8 @@ fn level_for(
         if l > level
             && l <= cap
             && l.target(largest).is_some_and(|t| {
-                copies::copy_path(&video.copies_dir, folder, version, &t).is_file()
+                let copy = copies::copy_path(&video.copies_dir, folder, version, &t);
+                !unneeded.contains(&copy) && copy.is_file()
             })
         {
             level = l;
