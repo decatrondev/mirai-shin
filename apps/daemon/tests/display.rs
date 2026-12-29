@@ -1884,6 +1884,7 @@ async fn copia_de_ahorro_en_vivo() {
     }));
     let env = miraishin_daemon::VideoEnv {
         ffmpeg: Some(fake_ffmpeg(t.path(), false)),
+        check_delays: vec![Duration::from_millis(50)],
         ..test_video_env()
     };
     let task = start_with(&paths, &ep, &screen, env);
@@ -1897,10 +1898,53 @@ async fn copia_de_ahorro_en_vivo() {
         .await
         .unwrap();
     wait_for(|| ends(".webm")).await;
-    c.call(methods::SETTINGS_SET, json!({"video_saver": "off"}))
+    let copies = || {
+        std::fs::read_dir(paths.video_copies_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|d| std::fs::read_dir(d.path()).unwrap().flatten())
+            .filter(|f| f.path().extension().is_some_and(|x| x == "webm"))
+            .count()
+    };
+    assert_eq!(copies(), 1);
+    // La copia existe porque se pidió, no porque haga falta: vuelve el original, y se borra.
+    c.call(methods::SETTINGS_SET, json!({"video_saver": "auto"}))
         .await
         .unwrap();
     wait_for(|| ends("v.mp4")).await;
+    c.call(methods::WALLPAPER_SET, json!({"folder": "mar"}))
+        .await
+        .unwrap();
+    assert!(ends("v.mp4"), "tampoco al volver a elegirlo");
+    wait_for_long(|| copies() == 0).await;
+
+    // Si se vuelve a «siempre» antes de borrarla, se queda.
+    let set = |v: &str| (methods::SETTINGS_SET, json!({ "video_saver": v }));
+    for v in ["on", "off", "on"] {
+        let (m, p) = set(v);
+        c.call(m, p).await.unwrap();
+        wait_for(|| ends(if v == "on" { ".webm" } else { "v.mp4" })).await;
+    }
+    tokio::time::sleep(Duration::from_millis(3300)).await;
+    assert_eq!(copies(), 1);
+
+    // De verdad hace falta: se queda, aunque se haya hecho por «siempre».
+    let (m, p) = set("auto");
+    c.call(m, p).await.unwrap();
+    wait_for(|| ends("v.mp4")).await;
+    screen
+        .lock()
+        .unwrap()
+        .video_problems
+        .insert("DP-1".into(), "video_too_slow".into());
+    c.call(methods::WALLPAPER_SET, json!({"folder": "mar"}))
+        .await
+        .unwrap();
+    wait_for(|| playing(&screen, "DP-1").is_some_and(|p| p.contains("/1280x720-30-"))).await;
+    tokio::time::sleep(Duration::from_millis(3300)).await;
+    assert_eq!(copies(), 1);
+    assert!(ends(".webm"));
     stop(c, task).await;
 }
 
