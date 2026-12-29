@@ -4,10 +4,16 @@
 //! La tarjeta gráfica sale de los contadores `GPU Engine` del sistema, los mismos del
 //! Administrador de tareas (Windows 10 1709 en adelante).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ptr::{null, null_mut};
 
-use miraishin_core::usage::{parse_gpu_instance, EngineTime, EngineUnit, Gpu, Reading};
+use miraishin_core::usage::{
+    adapter_of, gpu_from_counters, parse_gpu_instance, Adapter, AdapterId, Gpu, GpuCounter, Reading,
+};
+use windows_sys::Wdk::Graphics::Direct3D::{
+    D3DKMTCloseAdapter, D3DKMTEnumAdapters2, D3DKMTQueryAdapterInfo, D3DKMT_ADAPTERINFO,
+    D3DKMT_CLOSEADAPTER, D3DKMT_ENUMADAPTERS2, D3DKMT_QUERYADAPTERINFO, KMTQAITYPE_ADAPTERTYPE,
+};
 use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
@@ -23,6 +29,10 @@ use windows_sys::Win32::System::ProcessStatus::{
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcessId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
+
+/// Bits de `D3DKMT_ADAPTERTYPE`: sirve para dibujar, y dibuja con el procesador.
+const RENDER_SUPPORTED: u32 = 1;
+const SOFTWARE_DEVICE: u32 = 1 << 2;
 
 /// Mientras viva, el sistema tiene abierta la consulta de la tarjeta gráfica: soltarlo al dejar
 /// de medir.
@@ -158,6 +168,9 @@ struct GpuQuery {
     counter: PDH_HCOUNTER,
     /// `u64` para que quede alineado para `PDH_RAW_COUNTER_ITEM_W`.
     buffer: Vec<u64>,
+    adapters: Vec<Adapter>,
+    /// Los que nombraban los contadores cuando se preguntó por ellos.
+    seen: BTreeSet<AdapterId>,
 }
 
 impl GpuQuery {
@@ -181,6 +194,8 @@ impl GpuQuery {
             query,
             counter,
             buffer: Vec::new(),
+            adapters: Vec::new(),
+            seen: BTreeSet::new(),
         })
     }
 
@@ -205,6 +220,7 @@ impl GpuQuery {
                     _ => return Gpu::Unknown,
                 }
             }
+            // Sin contadores, el sistema puede no haber tocado el espacio: no se arma la lista.
             if count == 0 {
                 return Gpu::Unknown;
             }
@@ -212,30 +228,73 @@ impl GpuQuery {
                 self.buffer.as_ptr().cast::<PDH_RAW_COUNTER_ITEM_W>(),
                 count as usize,
             );
-            let mut engines = BTreeMap::new();
+            let mut counters = Vec::with_capacity(items.len());
             for item in items {
                 let mut len = 0;
                 while *item.szName.add(len) != 0 {
                     len += 1;
                 }
                 let name = String::from_utf16_lossy(std::slice::from_raw_parts(item.szName, len));
-                let Some((pid, key)) = parse_gpu_instance(&name) else {
-                    continue;
-                };
-                if pids.contains(&pid) {
+                if let Some((pid, key)) = parse_gpu_instance(&name) {
                     // Viene en unidades de 100 nanosegundos.
                     let busy = (item.RawValue.FirstValue.max(0) as u64).saturating_mul(100);
-                    let unit = EngineUnit::Nanos { capacity: 1 };
-                    engines.insert(key, EngineTime { busy, unit });
+                    counters.push(GpuCounter { pid, key, busy });
                 }
             }
-            // El sistema lleva la cuenta de los demás programas y este no está: no la usa.
-            if engines.is_empty() {
-                Gpu::Unused
-            } else {
-                Gpu::Engines(engines)
+            self.refresh_adapters(&counters);
+            gpu_from_counters(counters, &self.adapters, pids)
+        }
+    }
+
+    /// Vuelve a preguntar solo si aparece uno que no se conoce: el número cambia al reiniciarse
+    /// el controlador o al conectar otra tarjeta.
+    fn refresh_adapters(&mut self, counters: &[GpuCounter]) {
+        let seen: BTreeSet<_> = counters.iter().filter_map(|c| adapter_of(&c.key)).collect();
+        if !seen.is_subset(&self.seen) {
+            self.adapters = adapters();
+            self.seen = seen;
+        }
+    }
+}
+
+/// Los adaptadores gráficos del equipo. Vacío si no se pudo saber.
+fn adapters() -> Vec<Adapter> {
+    // SAFETY: la primera llamada, sin destino, dice cuántos hay; la segunda llena una lista de
+    // ese tamaño. Cada adaptador queda abierto, y se cierra después de preguntarle su tipo, que
+    // es un número de 32 bits.
+    unsafe {
+        let mut list: D3DKMT_ENUMADAPTERS2 = std::mem::zeroed();
+        if D3DKMTEnumAdapters2(&mut list) < 0 || list.NumAdapters == 0 {
+            return Vec::new();
+        }
+        let mut infos: Vec<D3DKMT_ADAPTERINFO> =
+            vec![std::mem::zeroed(); list.NumAdapters as usize];
+        list.pAdapters = infos.as_mut_ptr();
+        if D3DKMTEnumAdapters2(&mut list) < 0 {
+            return Vec::new();
+        }
+        infos.truncate(list.NumAdapters as usize);
+        let mut found = Vec::new();
+        for info in infos {
+            let mut kind = 0u32;
+            let mut query: D3DKMT_QUERYADAPTERINFO = std::mem::zeroed();
+            query.hAdapter = info.hAdapter;
+            query.Type = KMTQAITYPE_ADAPTERTYPE;
+            query.pPrivateDriverData = (&raw mut kind).cast();
+            query.PrivateDriverDataSize = std::mem::size_of_val(&kind) as u32;
+            let known = D3DKMTQueryAdapterInfo(&mut query) >= 0;
+            D3DKMTCloseAdapter(&D3DKMT_CLOSEADAPTER {
+                hAdapter: info.hAdapter,
+            });
+            if known {
+                found.push(Adapter {
+                    id: (info.AdapterLuid.HighPart as u32, info.AdapterLuid.LowPart),
+                    renders: kind & RENDER_SUPPORTED != 0,
+                    software: kind & SOFTWARE_DEVICE != 0,
+                });
             }
         }
+        found
     }
 }
 
@@ -264,6 +323,14 @@ mod tests {
         let u = between(&before, &now, start.elapsed(), 1);
         assert!(u.cpu.unwrap() > 30.0, "{u:?}");
         assert!(u.memory.unwrap() > 100_000, "{u:?}");
+    }
+
+    /// «Microsoft Basic Render Driver» está en todos los Windows y no es una tarjeta.
+    #[test]
+    fn reconoce_al_que_dibuja_con_el_procesador() {
+        let found = adapters();
+        println!("{found:x?}");
+        assert!(found.iter().any(|a| a.software), "{found:x?}");
     }
 
     #[test]

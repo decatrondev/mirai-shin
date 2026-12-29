@@ -216,6 +216,63 @@ pub fn parse_gpu_instance(name: &str) -> Option<(u32, EngineKey)> {
     Some((pid.parse().ok()?, key))
 }
 
+/// Un contador de GPU de Windows: qué proceso, en qué motor y cuántos nanosegundos trabajó.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GpuCounter {
+    pub pid: u32,
+    pub key: EngineKey,
+    pub busy: u64,
+}
+
+/// El número que Windows le da a un adaptador gráfico (LUID): parte alta y parte baja.
+pub type AdapterId = (u32, u32);
+
+/// Un adaptador gráfico de Windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Adapter {
+    pub id: AdapterId,
+    /// Sirve para dibujar; los que solo muestran la imagen, no.
+    pub renders: bool,
+    /// Dibuja con el procesador, como «Microsoft Basic Render Driver». Está en todos los
+    /// equipos, también en los que no tienen tarjeta gráfica.
+    pub software: bool,
+}
+
+/// El adaptador de un contador (`luid_0x00000000_0x0000ED7B_phys_0`).
+pub fn adapter_of(key: &EngineKey) -> Option<AdapterId> {
+    let mut parts = key.device.strip_prefix("luid_")?.split('_');
+    let mut hex = || u32::from_str_radix(parts.next()?.strip_prefix("0x")?, 16).ok();
+    Some((hex()?, hex()?))
+}
+
+/// Lo que estos procesos trabajaron en las tarjetas gráficas de verdad. Sin ninguna, no hay
+/// consumo de tarjeta gráfica que decir: no es un cero.
+pub fn gpu_from_counters(counters: Vec<GpuCounter>, adapters: &[Adapter], pids: &[u32]) -> Gpu {
+    let is_card = |id| {
+        adapters
+            .iter()
+            .any(|a| a.id == id && a.renders && !a.software)
+    };
+    let mut counted = false;
+    let mut engines = BTreeMap::new();
+    for c in counters {
+        if !adapter_of(&c.key).is_some_and(is_card) {
+            continue;
+        }
+        counted = true;
+        if pids.contains(&c.pid) {
+            let unit = EngineUnit::Nanos { capacity: 1 };
+            engines.insert(c.key, EngineTime { busy: c.busy, unit });
+        }
+    }
+    match (counted, engines.is_empty()) {
+        (false, _) => Gpu::Unknown,
+        // El sistema lleva la cuenta de los demás programas y estos no están: no la usan.
+        (true, true) => Gpu::Unused,
+        (true, false) => Gpu::Engines(engines),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -357,5 +414,42 @@ mod tests {
         assert_eq!(key.device, "luid_0x00000000_0x0000ED7B_phys_0");
         assert_eq!(key.engine, "0_engtype_3D");
         assert_eq!(parse_gpu_instance("_Total"), None);
+        assert_eq!(adapter_of(&key), Some((0, 0xED7B)));
+    }
+
+    #[test]
+    fn en_windows_solo_cuentan_las_tarjetas_de_verdad() {
+        let adapter = |low, renders, software| Adapter {
+            id: (0, low),
+            renders,
+            software,
+        };
+        let (card, basic) = (adapter(0xA, true, false), adapter(0xB, true, true));
+        let only_shows = adapter(0xC, false, false);
+        let counter = |pid: u32, low: u32, busy| {
+            let name = format!("pid_{pid}_luid_0x00000000_0x{low:08X}_phys_0_eng_0_engtype_3D");
+            let (pid, key) = parse_gpu_instance(&name).unwrap();
+            GpuCounter { pid, key, busy }
+        };
+        // Sin tarjeta: ni el trabajo del procesador ni que otros lo usen es un dato.
+        let without = [basic, only_shows];
+        for pid in [1, 2] {
+            let counters = vec![counter(1, 0xB, 700), counter(3, 0xC, 5)];
+            assert_eq!(gpu_from_counters(counters, &without, &[pid]), Gpu::Unknown);
+        }
+        // Con tarjeta, lo que se dibujó con el procesador no se suma.
+        let all = [card, basic];
+        let counters = vec![counter(1, 0xA, 300), counter(1, 0xB, 700)];
+        let Gpu::Engines(found) = gpu_from_counters(counters, &all, &[1]) else {
+            panic!("no contó la tarjeta");
+        };
+        assert_eq!(found.values().map(|t| t.busy).collect::<Vec<_>>(), [300]);
+        // Otros la usan y este no: un cero de verdad.
+        let counters = vec![counter(2, 0xA, 300), counter(1, 0xB, 700)];
+        assert_eq!(gpu_from_counters(counters, &all, &[1]), Gpu::Unused);
+        // No se pudo saber qué adaptadores hay, o el sistema no lleva la cuenta.
+        let counters = vec![counter(1, 0xA, 300)];
+        assert_eq!(gpu_from_counters(counters, &[], &[1]), Gpu::Unknown);
+        assert_eq!(gpu_from_counters(vec![], &all, &[1]), Gpu::Unknown);
     }
 }
