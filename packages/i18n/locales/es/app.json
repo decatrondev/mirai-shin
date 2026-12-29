@@ -24,6 +24,9 @@
     "docs": "Leer la documentación completa",
     "docsText": "Se abre en tu navegador, en GitHub.",
     "docsFailed": "No se pudo abrir el navegador. Copia esta dirección:",
+    "explore": {
+      "lead": "$t(nav.explore) llega en una próxima versión. Mientras tanto, tus fondos están en $t(nav.library)."
+    },
     "library": {
       "lead": "Aquí están los videos y las imágenes que puedes poner de fondo.",
       "steps": [
@@ -41,11 +44,11 @@
         },
         {
           "title": "Aplícalo",
-          "text": "Pulsa «$t(panel.apply)». Ya puedes cerrar esta ventana: el fondo sigue puesto."
+          "text": "Pulsa «$t(panel.apply)», o «$t(panel.applyAll)» si marcaste todos los monitores. Ya puedes cerrar esta ventana: el fondo sigue puesto."
         },
         {
           "title": "Haz que vuelva solo",
-          "text": "En Ajustes, activa «$t(settings.autostart)». Al principio está apagado."
+          "text": "En $t(nav.settings), activa «$t(settings.autostart)». Al principio está apagado."
         }
       ],
       "examples": [
@@ -55,15 +58,133 @@
         },
         {
           "title": "Varios fondos que cambian solos",
-          "text": "En el panel de cada fondo, usa «$t(lists.addTo)». Después ve a Listas y ponla en uso."
+          "text": "En el panel de cada fondo, usa «$t(lists.addTo)». Después ve a $t(nav.lists) y ponla en uso."
         }
       ],
       "notes": [
         "Sirven videos mp4, webm y mkv, e imágenes png, jpg, jpeg y webp.",
         "Los videos se reproducen sin sonido.",
-        "Si un video está quieto, puede estar en pausa para ahorrar energía. En Monitores dice por qué.",
+        "Si un video está quieto, puede estar en pausa para ahorrar energía. En $t(nav.monitors) dice por qué.",
         "La velocidad, el brillo y las pausas valen para los videos de todos los monitores.",
         "Al quitar un fondo se borra su copia de la biblioteca, y no se puede deshacer."
+      ]
+    },
+    "lists": {
+      "lead": "Una lista junta varios fondos y los cambia sola cada cierto tiempo.",
+      "steps": [
+        {
+          "title": "Crea una lista",
+          "text": "Usa «$t(lists.new)» y ponle un nombre. Antes hace falta tener fondos en $t(nav.library)."
+        },
+        {
+          "title": "Añade fondos",
+          "text": "Con «$t(lists.pick)», marca los que quieras y pulsa «$t(lists.save)»."
+        },
+        {
+          "title": "Ordénalos",
+          "text": "Arrastra las miniaturas, o usa las flechas que salen al apuntar a cada una. Si prefieres que salgan sin orden, en «$t(lists.order)» elige «$t(lists.shuffle)»."
+        },
+        {
+          "title": "Elige cada cuánto cambian",
+          "text": "En el panel de la lista, en «$t(lists.every)»: de 1 minuto a 30 días."
+        },
+        {
+          "title": "Ponla en uso",
+          "text": "En «$t(lists.useIn)», marca un monitor o «$t(lists.all)». El botón de abajo dice «$t(lists.useOn, {\"number\": 1})», con el número del que marcaste, o «$t(lists.useAll)»."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Un fondo distinto cada día",
+          "text": "En «$t(lists.every)» escribe 1 y elige «$t(lists.days)»."
+        },
+        {
+          "title": "Una lista en cada monitor",
+          "text": "Pon en uso una lista en el monitor 1 y otra en el monitor 2. Cada uno cambia por su cuenta."
+        }
+      ],
+      "notes": [
+        "Los fondos siguen cambiando aunque cierres esta ventana.",
+        "Con la pantalla bloqueada o apagada, el cambio espera a que vuelvas.",
+        "Con «$t(lists.all)», los monitores muestran el mismo fondo y cambian a la vez.",
+        "Si aplicas un fondo a mano en un monitor, ese monitor deja de seguir la lista.",
+        "Con un solo fondo la lista no cambia: añade otro.",
+        "Al borrar una lista, sus fondos siguen en tu biblioteca."
+      ]
+    },
+    "monitors": {
+      "lead": "Aquí están tus pantallas, con el fondo que muestra cada una.",
+      "steps": [
+        {
+          "title": "Elige una pantalla",
+          "text": "Haz clic en su dibujo o en su fila. Si tienes varias, también puedes elegir «$t(monitors.all)»."
+        },
+        {
+          "title": "Ponle un fondo",
+          "text": "Pulsa «$t(monitors.choose)», o «$t(monitors.change)» si ya tiene uno. Con «$t(monitors.all)» marcado puede decir «$t(monitors.changeAll)». Se abre $t(nav.library), con la misma pantalla marcada."
+        },
+        {
+          "title": "Elige cómo se acomoda",
+          "text": "«$t(monitors.fit_fill)» cubre la pantalla y recorta lo que sobra. «$t(monitors.fit_fit)» muestra el fondo entero. «$t(monitors.fit_stretch)» cubre sin recortar, pero puede deformarlo. «$t(monitors.fit_center)» lo deja a su tamaño real."
+        },
+        {
+          "title": "Úsalo en las demás",
+          "text": "Con «$t(monitors.toAll)», todas muestran el mismo. Si esa pantalla usa una lista, el botón dice «$t(monitors.listToAll)»."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Un fondo distinto en cada pantalla",
+          "text": "Elige una pantalla y ponle su fondo. Después haz lo mismo con la otra."
+        },
+        {
+          "title": "Una foto que sale cortada",
+          "text": "Elige su pantalla y prueba «$t(monitors.fit_fit)». Se ve entera, aunque pueden quedar bordes."
+        }
+      ],
+      "notes": [
+        "Si un video está en pausa, la fila de su pantalla dice por qué.",
+        "«$t(monitors.fit)» aparece cuando la pantalla tiene un fondo. Cambiarlo no detiene la lista en uso.",
+        "«$t(monitors.clear)» y «$t(monitors.clearAll)» no borran nada de tu biblioteca. Si había una lista en uso ahí, deja de usarse.",
+        "Cuando conectes otro monitor, aparece aquí solo."
+      ]
+    },
+    "settings": {
+      "lead": "Aquí cambias cómo se ve la app y cómo trabaja el servicio que pone tus fondos.",
+      "steps": [
+        {
+          "title": "Elige el tema y el idioma",
+          "text": "Están en «$t(settings.look)». Con «$t(settings.system)» siguen lo que tenga tu equipo."
+        },
+        {
+          "title": "Haz que tus fondos vuelvan solos",
+          "text": "Activa «$t(settings.autostart)». Al principio está apagado. Si falta algo, lo dice debajo."
+        },
+        {
+          "title": "Revisa la carpeta de fondos",
+          "text": "Ahí se guarda lo que importas. Para usar otra, pulsa «$t(settings.folderChoose)»."
+        },
+        {
+          "title": "Elige cuánto trabajan los videos",
+          "text": "En «$t(settings.saver)», lo recomendado es «$t(settings.saver_auto)». En «$t(settings.fps)», un número más bajo hace trabajar menos al equipo."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Un equipo con poca potencia",
+          "text": "En «$t(settings.saver)» elige «$t(settings.saver_on)», y en «$t(settings.fps)», 30."
+        },
+        {
+          "title": "Algo falla y quieres saber por qué",
+          "text": "En «$t(settings.logLevel)» elige «$t(settings.log_debug)» y repite lo que falla. Después pulsa «$t(settings.logOpen)»."
+        }
+      ],
+      "notes": [
+        "Los cambios valen al momento.",
+        "Con el servicio apagado solo se pueden cambiar el tema y el idioma.",
+        "Cambiar de carpeta no mueve ni borra tus fondos. Si vuelves a la de antes, aparecen otra vez.",
+        "La copia más liviana se ve con menos detalle y ocupa algo de disco. Tu video original no cambia.",
+        "El registro se queda en tu equipo: no se envía a nadie."
       ]
     }
   },

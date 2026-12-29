@@ -26,6 +26,10 @@ for (const file of readdirSync(join(root, base))) {
       else if (typeof data.get(key) !== 'string' || !data.get(key).trim()) report(`${lang}/${file}: «${key}» está vacío`)
       else if (vars(data.get(key)) !== vars(value)) report(`${lang}/${file}: «${key}» usa variables distintas que ${base}`)
     }
+    // «$t(clave)» mete el texto de otra clave: así una guía nombra un botón tal como dice el botón.
+    for (const [key, value] of data) {
+      for (const [, other] of String(value).matchAll(/\$t\(\s*([\w.]+)/g)) if (!data.has(other)) report(`${lang}/${file}: «${key}» nombra a «${other}», que no existe`)
+    }
     for (const key of data.keys()) if (!ref.has(key)) report(`${lang}/${file}: «${key}» sobra (no está en ${base})`)
   }
 }
