@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Backend } from './backend'
 import { useImports, type Imports } from './imports'
+import { rememberTitles } from './text'
 import { Thumbnails } from './thumbnails'
 import type { DaemonState, LibraryItem, Outputs, Playlist, Status } from './types'
 
@@ -56,7 +57,7 @@ function useData<T>(backend: Backend, method: string, pick: (v: never) => T) {
 export function useDaemon(backend: Backend): Store {
   const [daemon, setDaemon] = useState<DaemonState>({ state: 'connecting' })
   const [status, loadStatus] = useData<Status>(backend, 'status', v => v)
-  const [library, loadLibrary] = useData<LibraryItem[]>(backend, 'library.list', (v: { items: LibraryItem[] }) => v.items)
+  const [library, loadLibrary] = useData<LibraryItem[]>(backend, 'library.list', (v: { items: LibraryItem[] }) => rememberTitles(v.items))
   const [outputs, loadOutputs] = useData<Outputs>(backend, 'outputs.list', v => v)
   const [playlists, loadPlaylists] = useData<Playlist[]>(backend, 'playlists.list', (v: { items: Playlist[] }) => v.items)
 
