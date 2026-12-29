@@ -190,19 +190,35 @@ fn helpers() -> Vec<String> {
 mod os {
     use super::{ByDesktop, Sample};
     use miraishin_surface_windows::usage;
+    use std::sync::atomic::Ordering;
 
-    pub struct Probe(usage::Probe);
+    pub struct Probe {
+        probe: usage::Probe,
+        opened: usize,
+        /// Lecturas en las que todavía se buscan: el programa puede tardar en aparecer.
+        look: u8,
+    }
 
     impl Probe {
         pub fn new(_: ByDesktop) -> Self {
-            Self(usage::Probe::new(super::helpers()))
+            Self {
+                probe: usage::Probe::new(super::helpers()),
+                opened: 0,
+                look: 2,
+            }
         }
     }
 
     impl super::Probe for Probe {
         fn read(&mut self) -> Sample {
+            let opened = crate::OPENED.load(Ordering::Relaxed);
+            if opened != self.opened {
+                (self.opened, self.look) = (opened, 2);
+            }
+            let look = self.look > 0;
+            self.look = self.look.saturating_sub(1);
             Sample {
-                service: self.0.read(),
+                service: self.probe.read(look),
                 desktop: None,
             }
         }

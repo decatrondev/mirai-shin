@@ -61,6 +61,17 @@ Every change takes effect at once. Except for the theme and the language, everyt
 - **Use a lighter copy of the video** and **frames per second, at most:** to use less power ([details](daemon.md#compatible-copies-of-videos)). On KDE Plasma the frame limit is done with a copy of each video, which takes a while the first time.
 - **Logs:** how much the daemon writes, and a button to open the folder with those files. They are not sent to anyone.
 
+## Status bar
+
+At the bottom: what each monitor shows, how much Mirai Shin uses, your desktop, and whether the service is running. Click the figures to see what each one includes.
+
+- **Service** is the part that shows the wallpapers and keeps working when you close the window, plus the programs it opens to work (such as `ffmpeg`). What the window itself uses is not included.
+- **CPU** is a percentage of the whole computer. **GPU** is the busiest engine of the graphics card, like in the Windows Task Manager. **RAM** is the memory only the service uses; on Linux, memory shared with other programs is split between them.
+- **On KDE there is a second group, Plasma**, because Plasma is what draws the videos. It includes the panel and the rest of the desktop: the system does not say how much is only the wallpaper. The Flatpak runs isolated and cannot read it.
+- What cannot be read says "not available", never zero. This is normal for the GPU in a virtual machine and with drivers that do not report it.
+
+It is measured every 2 seconds, and only while the window is in view: closed or minimized, nothing is measured.
+
 ## Importing a file
 
 Use "Import file", or drag one or more files onto the window. Videos can be `mp4`, `webm` or `mkv`, and images `png`, `jpg`, `jpeg` or `webp`.

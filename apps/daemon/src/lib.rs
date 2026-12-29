@@ -1043,9 +1043,13 @@ impl Handler for Daemon {
     }
 }
 
+/// Cuántos programas se abrieron: así `stats` sabe cuándo buscarlos en Windows.
+pub(crate) static OPENED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Un programa de consola que corre por detrás. En Windows el daemon no tiene consola, y sin
 /// esto cada uno abriría la suya a la vista.
 pub(crate) fn quiet_command(program: &std::path::Path) -> std::process::Command {
+    OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     #[allow(unused_mut)]
     let mut command = std::process::Command::new(program);
     #[cfg(windows)]

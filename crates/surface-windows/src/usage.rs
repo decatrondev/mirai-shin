@@ -29,6 +29,8 @@ use windows_sys::Win32::System::Threading::{
 pub struct Probe {
     /// Los programas que el daemon abre para trabajar (`ffmpeg.exe`…), en minúsculas.
     helpers: Vec<String>,
+    /// Los que se encontraron en la última búsqueda.
+    running: Vec<u32>,
     gpu: Option<GpuQuery>,
 }
 
@@ -36,15 +38,21 @@ impl Probe {
     pub fn new(helpers: Vec<String>) -> Self {
         Self {
             helpers: helpers.iter().map(|h| h.to_lowercase()).collect(),
+            running: Vec::new(),
             gpu: GpuQuery::open(),
         }
     }
 
-    pub fn read(&mut self) -> Reading {
+    /// `look`: si pudo haberse abierto algún programa. Buscarlos es casi todo lo que cuesta
+    /// medir (recorre los procesos del equipo), así que sin motivo no se hace.
+    pub fn read(&mut self, look: bool) -> Reading {
         // SAFETY: no recibe nada ni puede fallar.
         let me = unsafe { GetCurrentProcessId() };
+        if look || !self.running.is_empty() {
+            self.running = children(me, &self.helpers);
+        }
         let pids: Vec<u32> = std::iter::once(me)
-            .chain(children(me, &self.helpers))
+            .chain(self.running.iter().copied())
             .collect();
         let mut cpu = BTreeMap::new();
         let mut memory = None;
@@ -247,11 +255,11 @@ mod tests {
     #[test]
     fn se_mide_a_si_mismo() {
         let mut probe = Probe::new(vec!["ffmpeg.exe".into()]);
-        let (before, start) = (probe.read(), Instant::now());
+        let (before, start) = (probe.read(true), Instant::now());
         while start.elapsed() < Duration::from_millis(300) {
             std::hint::black_box(0);
         }
-        let now = probe.read();
+        let now = probe.read(false);
         // Con un solo hilo ocupado, cerca del 100 % de un procesador de un hilo.
         let u = between(&before, &now, start.elapsed(), 1);
         assert!(u.cpu.unwrap() > 30.0, "{u:?}");

@@ -101,12 +101,25 @@ fn main() {
             pick_files,
             pick_folder
         ])
-        .on_window_event(|window, event| {
-            if let WindowEvent::DragDrop(event) = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::DragDrop(event) => {
                 if let Some(data) = dragged(event) {
                     let _ = window.emit(EVENT_FILES, data);
                 }
             }
+            // WebView2 no se entera de que la ventana está minimizada: seguiría dibujando y
+            // midiendo el consumo sin que nadie lo vea.
+            #[cfg(windows)]
+            WindowEvent::Resized(_) => {
+                if let Some(view) = window.get_webview_window(window.label()) {
+                    let view: &tauri::Webview = view.as_ref();
+                    let _ = match window.is_minimized() {
+                        Ok(true) => view.hide(),
+                        _ => view.show(),
+                    };
+                }
+            }
+            _ => {}
         })
         .setup(|app| {
             let handle = app.handle().clone();
