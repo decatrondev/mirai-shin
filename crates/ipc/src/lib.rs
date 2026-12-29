@@ -11,5 +11,5 @@ pub mod transport;
 
 pub use client::{CallError, Client};
 pub use protocol::*;
-pub use server::{serve, Handler, HandlerFuture};
+pub use server::{serve, Handler, HandlerFuture, Watching};
 pub use transport::{BindError, Endpoint, Listener};

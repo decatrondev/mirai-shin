@@ -19,6 +19,8 @@ pub mod layout;
 #[cfg(windows)]
 pub mod signals;
 #[cfg(windows)]
+pub mod usage;
+#[cfg(windows)]
 mod win;
 
 #[cfg(windows)]

@@ -60,6 +60,21 @@ export type Pauses = {
   not_saved?: boolean
 }
 
+/** El consumo de un programa. `null`: no se pudo leer (nunca es un cero). */
+export type Usage = {
+  /** Porcentajes de todo el equipo. */
+  cpu: number | null
+  gpu: number | null
+  /** Bytes. */
+  memory: number | null
+}
+
+export type Stats = {
+  service: Usage
+  /** En KDE, el programa del escritorio que dibuja el video. */
+  desktop?: { usage: Usage; problem: string | null } | null
+}
+
 export type LibraryItem = {
   folder: string
   title: string | null

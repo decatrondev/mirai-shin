@@ -1,7 +1,10 @@
 //! Servidor: atiende cada conexión en su tarea, responde pedidos en orden y le reenvía
 //! los eventos del daemon.
 
-use crate::protocol::{codes, Event, Request, Response, RpcError, MAX_LINE, PROTOCOL_VERSION};
+use crate::protocol::{
+    codes, methods, Event, Request, Response, RpcError, StatsWatchParams, MAX_LINE,
+    PROTOCOL_VERSION,
+};
 use crate::transport::{Listener, Stream};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
@@ -16,7 +19,16 @@ pub type HandlerFuture<'a> = Pin<Box<dyn Future<Output = Result<Value, RpcError>
 /// Lo que hace el daemon con cada pedido. Debe responder `unknown_method` para lo que no conoce.
 pub trait Handler: Send + Sync + 'static {
     fn handle(&self, method: String, params: Value) -> HandlerFuture<'_>;
+
+    /// Empieza a medir el consumo para una conexión. Se deja al soltar lo que devuelve: cuando
+    /// lo pide o cuando la conexión se corta. `None`: este servidor no mide.
+    fn watch_stats(&self) -> Option<Watching> {
+        None
+    }
 }
+
+/// Mientras viva, alguien está mirando.
+pub type Watching = Box<dyn Send>;
 
 /// Atiende conexiones hasta que `shutdown` termina.
 pub async fn serve(
@@ -52,6 +64,7 @@ async fn connection(
     let (read, write) = tokio::io::split(stream);
     let mut lines = FramedRead::new(read, LinesCodec::new_with_max_length(MAX_LINE));
     let mut out = FramedWrite::new(write, LinesCodec::new());
+    let mut watching: Option<Watching> = None;
 
     loop {
         tokio::select! {
@@ -63,7 +76,7 @@ async fn connection(
                         break;
                     }
                     Some(Err(_)) => break,
-                    Some(Ok(text)) => answer(&text, handler.as_ref()).await,
+                    Some(Ok(text)) => answer(&text, handler.as_ref(), &mut watching).await,
                 };
                 if out.send(encode(&response)).await.is_err() {
                     break;
@@ -83,7 +96,7 @@ async fn connection(
     }
 }
 
-async fn answer(text: &str, handler: &dyn Handler) -> Response {
+async fn answer(text: &str, handler: &dyn Handler, watching: &mut Option<Watching>) -> Response {
     let request: Request = match serde_json::from_str(text) {
         Ok(r) => r,
         Err(_) => {
@@ -94,7 +107,12 @@ async fn answer(text: &str, handler: &dyn Handler) -> Response {
             return error_response(id, codes::INVALID_REQUEST);
         }
     };
-    match handler.handle(request.method, request.params).await {
+    let result = if request.method == methods::STATS_WATCH {
+        watch_stats(request.params, handler, watching)
+    } else {
+        handler.handle(request.method, request.params).await
+    };
+    match result {
         Ok(result) => Response {
             v: PROTOCOL_VERSION,
             id: Some(request.id),
@@ -108,6 +126,24 @@ async fn answer(text: &str, handler: &dyn Handler) -> Response {
             error: Some(err),
         },
     }
+}
+
+fn watch_stats(
+    params: Value,
+    handler: &dyn Handler,
+    watching: &mut Option<Watching>,
+) -> Result<Value, RpcError> {
+    let p: StatsWatchParams =
+        serde_json::from_value(params).map_err(|_| RpcError::new(codes::INVALID_PARAMS))?;
+    if !p.on {
+        *watching = None;
+    } else if watching.is_none() {
+        let new = handler
+            .watch_stats()
+            .ok_or_else(|| RpcError::new(codes::UNKNOWN_METHOD))?;
+        *watching = Some(new);
+    }
+    Ok(serde_json::json!({ "on": p.on }))
 }
 
 fn error_response(id: Option<u64>, code: &str) -> Response {

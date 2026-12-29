@@ -357,6 +357,30 @@
     "power_battery": "con batería"
   },
   "status": { "label": "Estado", "noScreens": "Ningún monitor con fondo" },
+  "usage": {
+    "cpu": "CPU",
+    "gpu": "GPU",
+    "memory": "RAM",
+    "none": "no disponible",
+    "percent": "{{n}} %",
+    "under": "menos de {{n}} %",
+    "service": "Servicio",
+    "plasma": "Plasma (todo el escritorio)",
+    "waiting": "Midiendo el consumo…",
+    "old": "Consumo: no disponible con esta versión del servicio",
+    "open": "Ver qué cuenta el consumo",
+    "title": "Cuánto gasta {{brand}}",
+    "what": "«Servicio» es la parte de {{brand}} que pone los fondos y sigue trabajando cuando cierras esta ventana. Lo que gasta la ventana no está en la cuenta. Los porcentajes son de todo tu equipo.",
+    "plasmaWhat": "En KDE, los videos los dibuja Plasma. Su cifra incluye también el panel y el resto del escritorio: el sistema no dice cuánto es solo del fondo.",
+    "noGpu": "Donde dice «no disponible», tu equipo o su controlador no da ese dato. Es normal en una máquina virtual y con algunas tarjetas gráficas. No es un error, y los fondos funcionan igual.",
+    "when": "Se mide solo mientras esta ventana está a la vista. Cerrada o minimizada, no se mide nada.",
+    "close": "Cerrar",
+    "problem": {
+      "usage_sandbox": "En KDE, los videos los dibuja Plasma. Esta versión de {{brand}} (Flatpak) corre aislada y no puede ver cuánto gasta el escritorio. No es un error.",
+      "usage_not_found": "En KDE, los videos los dibuja Plasma, y ahora no se pudo leer cuánto gasta. Puede estar reiniciándose.",
+      "other": "No se pudo leer cuánto gasta Plasma ({{code}})."
+    }
+  },
   "error": {
     "folder_not_found": "No se encuentra esa carpeta, o su nombre tiene algo que no se puede guardar. Elige otra.",
     "folder_unreadable": "El sistema no deja leer esa carpeta. Revisa sus permisos o elige otra.",
