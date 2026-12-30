@@ -57,6 +57,8 @@ Con `--json` muestra la respuesta del daemon tal cual. Códigos de salida: `0` b
 
 `miraishin-tray` es un programa aparte y pequeño: lo abre el daemon y se cierra con él. Está junto al reloj aunque la app esté cerrada. Viene encendido y se quita en los [ajustes de la app](app.md#ajustes).
 
+![El icono de Mirai Shin en la bandeja de KDE Plasma, con su menú abierto](../images/tray-plasma-es.png)
+
 - **Clic** abre la app, o la trae al frente si ya está abierta. **Clic derecho** abre el menú.
 - **Pausar** y **Reanudar** hacen lo mismo que `pause` y `resume`, en todos los monitores. Si el video está en pausa por otra razón, como la batería, el menú lo dice.
 - **Siguiente de la lista** hace lo mismo que `next`.
