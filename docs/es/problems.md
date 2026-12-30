@@ -44,9 +44,21 @@ Con `copy_unavailable` y `copy_failed` se muestra el video original, que gasta m
 
 ## El video está quieto
 
-Lo más probable es que esté en pausa, para ahorrar energía. «Monitores» dice por qué: una app en pantalla completa, una ventana maximizada, la batería, o la pantalla bloqueada o apagada. Cuáles cuentan se elige en el panel de cualquier fondo, en «Pausar los videos».
+Lo más probable es que esté en pausa, para ahorrar energía. «Monitores» dice por qué: una app en pantalla completa, una ventana maximizada, la batería, la pantalla bloqueada o apagada, o una app con una [regla](daemon.md#reglas-por-app). Cuáles cuentan se elige en el panel de cualquier fondo, en «Pausar los videos».
 
 Si dice «a mano», se pausó con `miraishin-ctl pause`: con `miraishin-ctl resume` o «Reanudar», en el icono de la bandeja, sigue.
+
+## Una regla por app no actúa
+
+| Código | Qué pasa | Qué hacer |
+|---|---|---|
+| `rules_no_window_list` | El escritorio no informa qué apps están abiertas (por ejemplo, GNOME) | No es un error: ahí no puede haber reglas por app. |
+| `rules_old_plasma` | Hace falta Plasma 6.2 o más nuevo | Actualiza tu sistema. |
+| `rules_dbus_name` | Otro programa usa el nombre de Mirai Shin en D-Bus, o el sistema no lo permitió | Cierra tu sesión y vuelve a entrar. Lo demás sigue funcionando. |
+| `apps_need_wallpaper` | En KDE, quien ve las ventanas es el fondo, y ningún monitor tiene uno de Mirai Shin | Pon un fondo y vuelve a leer. |
+| `apps_no_answer` | El escritorio no contestó | Si acabas de actualizar en KDE, cierra tu sesión y vuelve a entrar. |
+
+Si no hay ningún código, puede que la app tenga otro nombre: ábrela, quita la regla y agrégala eligiéndola de la lista.
 
 ## No veo el icono junto al reloj
 

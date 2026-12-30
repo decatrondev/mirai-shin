@@ -115,9 +115,19 @@ pause_on_maximized = true             # … con una ventana maximizada en ese mo
 pause_on_battery = true               # … con el equipo funcionando con batería
 pause_on_lock = true                  # … con la sesión bloqueada
 pause_on_screen_off = true            # … con la pantalla de ese monitor apagada
+pause_on_covering = false             # … con una ventana que cubra el 90 % o más de ese monitor
+pause_on_active_window = false        # … con cualquier ventana activa en ese monitor
 speed = 1                             # velocidad del video, de 0,25 a 4
 brightness = 0                        # brillo del video, de -100 (negro) a 100 (blanco)
 fps_limit = 0                         # cuadros por segundo como mucho, hasta 240; 0 = sin límite
+
+[[app_rules]]                         # una por regla; van al final del archivo
+app = "eldenring.exe"                 # el .exe en Windows; en Linux, el nombre que da el escritorio
+name = "Elden Ring"                   # cómo se muestra
+when = "open"                         # open (abierta), front (al frente)
+action = "pause"                      # pause (pausar), light (copia liviana)
+place = "all"                         # all (todos los monitores), app (solo donde está)
+on = true
 ```
 
 Todas estas claves también se cambian desde la app, en el momento. **La batería** ya funciona en Linux: el daemon le pregunta a UPower (el Flatpak tiene permiso para hablarle) y pausa los videos apenas se desenchufa el cargador; al volver a enchufarlo, siguen. `outputs` muestra «en pausa: con batería». Una pausa hecha con `pause` manda: enchufar no la quita. Si el sistema no tiene UPower, `status` dice que no se sabe la energía y los videos no se pausan por batería. **La pantalla completa** funciona en KDE Plasma, Sway y Hyprland, y pausa solo el monitor donde está la ventana (una ventana maximizada hace lo mismo, salvo con `pause_on_maximized = false`; una ventana normal encima no pausa). En KDE el complemento de fondo ve las ventanas de su pantalla, del escritorio virtual y de la actividad que se ven, y pausa solo; las minimizadas no cuentan. En Sway y Hyprland el daemon lee la lista de ventanas (`wlr-foreign-toplevel`): una ventana en pantalla completa pausa su monitor mientras es la activa, o mientras la activa está en otro monitor (un juego en un monitor sigue en pausa aunque hagas clic en el otro); una ventana en pantalla completa que quedó en un escritorio oculto no pausa nada. Si pasas a un escritorio vacío, el video vuelve a moverse. `outputs` muestra «en pausa: app en pantalla completa». **El bloqueo** funciona en Linux con logind (el Flatpak tiene permiso para hablarle): al bloquear la sesión se pausan los videos de todos los monitores y al desbloquear siguen; `outputs` muestra «en pausa: pantalla bloqueada» y `status` dice si el bloqueo se detecta. KDE Plasma y GNOME avisan a logind al bloquear; swaylock no lo hace solo, así que en Sway el bloqueo puede no llegar. **La pantalla apagada** funciona en KDE Plasma (`org_kde_kwin_dpms`), Sway y Hyprland (`wlr-output-power-management`) y pausa solo el monitor apagado. **Antes de suspender** el equipo se pausan todos los videos y siguen al despertar («en pausa: equipo suspendido»); esto no tiene ajuste.
@@ -127,6 +137,27 @@ Todas estas claves también se cambian desde la app, en el momento. **La baterí
 **La velocidad, el brillo y el límite de cuadros** valen para todos los videos a la vez, y `status` los muestra. En Sway y Hyprland los hace mpv: el límite descarta los cuadros de más antes de dibujarlos (un video de 24 cuadros con límite 30 queda en 24), y un límite más bajo gasta menos CPU (medido con un video de 60 cuadros: con 30 gastó cerca de un 20 % menos; con 15, cerca de la mitad). En KDE Plasma la velocidad y el brillo los aplica el complemento de fondo (el brillo es una capa negra o blanca sobre el video, que no se dibuja cuando vale 0). El reproductor de Plasma no sabe limitar los cuadros, así que el daemon hace una vez por fondo una copia del video a ese ritmo (el mismo mecanismo de las copias compatibles; mientras tanto sigue el video de antes, y `outputs` muestra «copia a 30 cuadros por segundo»). Un video que no pasa del límite se reproduce tal cual. Si la copia no se puede hacer, el video sigue sin límite. En Windows los hace mpv, igual que en Sway.
 
 Todas las claves son opcionales. Un valor no válido usa su valor por defecto y se anota en el log. Las claves que esta versión no conoce se conservan al guardar. Si el archivo no se puede leer, no se pisa: el cambio vale hasta reiniciar el daemon, y la app lo dice. `RUST_LOG` pisa `log_level` para depurar.
+
+## Reglas por app
+
+Hacen algo con los videos mientras una app elegida está abierta o al frente. Se crean [desde la app](app.md#mi-biblioteca).
+
+- **Con qué se reconoce la app:** en Windows, el nombre de su `.exe`. En Linux, el identificador que da el escritorio (`org.kde.kate`, `steam_app_1245620`). Los juegos de Proton sin número de Steam se llaman todos `steam_proton`, y con gamescope todos se llaman `gamescope`: una regla con ese nombre vale para todos.
+- **«Abierta»** es que tenga una ventana, también minimizada o en otro escritorio virtual. **«Solo donde está»** no cuenta esas dos.
+- **Pausar le gana a la copia liviana** si dos reglas valen a la vez.
+- **La copia liviana** se prepara al crear la regla o al cambiar de fondo, nunca con la app abierta. Hasta que esté lista, o si no se puede hacer, la regla pausa. Al cerrar la app se espera unos 10 segundos antes de volver al original.
+- `outputs` y el menú de la bandeja dicen «Elden Ring está abierta».
+
+| Escritorio | Reglas por app | Ventana activa | Ventana que tapa el 90 % |
+|---|---|---|---|
+| Windows | Sí | Sí | Sí |
+| KDE Plasma 6.2 o más nuevo | Sí, con un fondo de Mirai Shin en algún monitor | Sí | Sí; gasta algo de procesador mientras se arrastra una ventana |
+| Sway, Hyprland | Sí; no informan si la ventana está en otro espacio de trabajo, así que ahí cuenta como si se viera | Sí | No |
+| GNOME | No | No | No |
+
+En KDE el complemento de fondo le avisa al daemon por D-Bus (`net.decatron.MiraiShin`), y el daemon solo le cree a Plasma. Si el nombre está ocupado o el sistema lo rechaza, solo se quedan sin funcionar las reglas (`rules_dbus_name`).
+
+**Privacidad:** el daemon mira qué ventanas hay solo si tienes una regla o mientras eliges la app. Esa lista no se guarda ni va al registro, y los títulos de las ventanas no se leen. Solo queda guardado lo que pones en tus reglas.
 
 ## Copias compatibles de los videos
 

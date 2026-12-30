@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Segmented } from '@mirai-shin/ui'
 import { useStore } from '../store'
-import { codeText, nameOf, titleOf } from '../text'
+import { codeText, nameOf, stateText, titleOf } from '../text'
 import type { Mode, Output } from '../types'
 
 const MODES: Mode[] = ['fill', 'fit', 'stretch', 'center']
@@ -59,7 +59,7 @@ export function MonitorPanel({ aimed, onChange }: { aimed: Output | null; onChan
       <div className="panel-body">
         <h2 id="monitor-title">{aimed ? t('monitors.number', { number }) : t('monitors.all')}</h2>
         {aimed?.description && aimed.description !== nameOf(aimed) && <p className="monitor-model">{aimed.description}</p>}
-        {aimed?.paused && <p className="panel-state" role="status">{t('monitors.paused', { reason: codeText(t, 'pause', aimed.paused) })}</p>}
+        {aimed && stateText(t, aimed) && <p className="panel-state" data-calm={!aimed.paused || undefined} role="status">{stateText(t, aimed)}</p>}
         <dl className="panel-facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         {any && (
           <div className="list-actions">

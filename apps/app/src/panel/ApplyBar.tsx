@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { codeText, titleOf } from '../text'
+import { codeText, stateText, titleOf } from '../text'
 import { useThumbnailOf } from '../thumbnails'
 import { FitImage } from '../monitors/FitImage'
 import { modeOf } from '../monitors/arrange'
@@ -112,7 +112,7 @@ function Mini({ name, output: o, number, height, checked, onAim }: { name: strin
   const usable = library.data?.some(i => i.valid && i.folder === o.wallpaper)
   const thumb = useThumbnailOf(thumbnails, usable ? o.wallpaper : null)
   const title = titleOf(library.data, o.wallpaper) ?? t('monitors.none')
-  const label = `${t('monitors.number', { number })}: ${title}${o.paused ? `. ${t('monitors.paused', { reason: codeText(t, 'pause', o.paused) })}` : ''}`
+  const label = `${t('monitors.number', { number })}: ${title}${stateText(t, o) ? `. ${stateText(t, o)}` : ''}`
   return (
     <label title={label}>
       <input type="radio" name={name} checked={checked} onChange={onAim} aria-label={label} />

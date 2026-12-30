@@ -3,6 +3,7 @@ import { CheckField, RangeField } from '@mirai-shin/ui'
 import { useStore } from '../store'
 import { codeText } from '../text'
 import type { Pauses, Playback } from '../types'
+import { AppRules } from './AppRules'
 import { useSetting } from './useSetting'
 
 /** Lo que recorren los controles. El servicio acepta más: si ya vale más, el control llega hasta ahí. */
@@ -48,27 +49,33 @@ export function PlaybackFields({ playback: { value, set, error, notSaved } }: { 
   )
 }
 
-const PAUSES = ['on_fullscreen', 'on_maximized', 'on_battery', 'on_lock', 'on_screen_off'] as const satisfies readonly (keyof Pauses)[]
+const PAUSES = ['on_fullscreen', 'on_maximized', 'on_covering', 'on_active_window', 'on_battery', 'on_lock', 'on_screen_off'] as const satisfies readonly (keyof Pauses)[]
 
 /** Cuándo se detiene el video para ahorrar energía. */
 export function PauseFields() {
   const { t } = useTranslation()
   const { status } = useStore()
   const { value, set, error, notSaved } = useSetting<Pauses>('pause.set', status.data?.pause)
-  const blind: Partial<Record<keyof Pauses, boolean>> = {
-    on_battery: status.data?.power === 'unavailable',
-    on_lock: status.data?.lock === 'unavailable',
+  const windows = value?.windows
+  const hint: Partial<Record<keyof Pauses, string | false>> = {
+    on_battery: status.data?.power === 'unavailable' && t('panel.on_battery_blind'),
+    on_lock: status.data?.lock === 'unavailable' && t('panel.on_lock_blind'),
+    on_covering: t(windows?.covering === false ? 'panel.on_covering_blind' : windows?.covering_costs ? 'panel.on_covering_costs' : 'panel.on_covering_text'),
+    on_active_window: t(windows?.active === false ? 'panel.on_active_window_blind' : 'panel.on_active_window_text'),
   }
+  // Lo que este escritorio no puede, sale gris. Con un servicio anterior ni siquiera existe.
+  const off: Partial<Record<keyof Pauses, boolean>> = { on_covering: windows?.covering === false, on_active_window: windows?.active === false }
   return (
     <section className="panel-group" aria-labelledby="panel-pauses">
       <h3 id="panel-pauses">{t('panel.pauses')}</h3>
       <p className="muted">{t('panel.pausesText')}</p>
-      {value && PAUSES.map(key => (
+      {value && PAUSES.filter(key => value[key] !== undefined).map(key => (
         <CheckField
-          key={key} label={t(`panel.${key}`)} hint={blind[key] ? t(`panel.${key}_blind`) : undefined}
-          checked={value[key]} onChange={on => void set({ [key]: on })}
+          key={key} label={t(`panel.${key}`)} hint={hint[key] || undefined} disabled={off[key]}
+          checked={!!value[key]} onChange={on => void set({ [key]: on })}
         />
       ))}
+      {value?.rules && <AppRules pauses={value} onChange={rules => void set({ rules })} />}
       {status.data && !value && <p className="is-warn">{codeText(t, 'error', 'unknown_method')}</p>}
       <Trouble error={error} notSaved={notSaved} />
     </section>

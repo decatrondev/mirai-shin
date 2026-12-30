@@ -9,11 +9,15 @@
     "next": "Next in playlist",
     "quit": "Quit",
     "paused": "Paused: {{reason}}",
+    "light": "Light copy: {{app}} is open",
     "reasons": {
       "sleep": "computer asleep",
       "locked": "screen locked",
       "screen_off": "screen off",
       "battery": "on battery",
+      "app": "{{app}} is open",
+      "covering": "a window covers almost the whole screen",
+      "active_window": "window in use",
       "fullscreen": "app in full screen",
       "maximized": "maximized window"
     }

@@ -9,11 +9,15 @@
     "next": "Siguiente de la lista",
     "quit": "Salir",
     "paused": "En pausa: {{reason}}",
+    "light": "Copia liviana: {{app}} está abierta",
     "reasons": {
       "sleep": "equipo suspendido",
       "locked": "pantalla bloqueada",
       "screen_off": "pantalla apagada",
       "battery": "con batería",
+      "app": "{{app}} está abierta",
+      "covering": "una ventana tapa casi toda la pantalla",
+      "active_window": "ventana en uso",
       "fullscreen": "app en pantalla completa",
       "maximized": "ventana maximizada"
     }

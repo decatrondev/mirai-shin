@@ -59,7 +59,36 @@ export type Pauses = {
   on_battery: boolean
   on_lock: boolean
   on_screen_off: boolean
+  /** Lo que sigue falta con un servicio anterior. */
+  on_covering?: boolean
+  on_active_window?: boolean
+  rules?: AppRule[]
+  windows?: Windows | null
   not_saved?: boolean
+}
+
+export type AppRule = {
+  /** El `.exe` en Windows; en Linux, el identificador que da el escritorio. */
+  app: string
+  name: string
+  when: 'open' | 'front'
+  action: 'pause' | 'light'
+  place: 'all' | 'app'
+  on: boolean
+}
+
+/** Qué sabe este escritorio de las ventanas. */
+export type Windows = {
+  /** Por qué no puede haber reglas por app. */
+  rules_problem: string | null
+  active: boolean
+  covering: boolean
+  /** Saber cuánto tapa una ventana gasta mientras se arrastra (KDE). */
+  covering_costs: boolean
+  /** Una ventana en otro espacio de trabajo cuenta como si se viera (Sway, Hyprland). */
+  hidden_counts: boolean
+  /** La copia liviana de las reglas: `making`, `waiting`, o el código de por qué no se pudo hacer. */
+  light: string | null
 }
 
 /** El consumo de un programa. `null`: no se pudo leer (nunca es un cero). */
@@ -128,6 +157,10 @@ export type Output = {
   copy_problem?: string | null
   copy_progress: number | null
   paused: string | null
+  /** Con `paused` = `app`, la app de la regla. */
+  paused_app?: string | null
+  /** Se ve la copia liviana por una regla: su app. */
+  light_app?: string | null
   /** La lista que cambia su fondo: la suya o la de todos. */
   playlist?: number | null
   /** Dónde está respecto de los demás; `null` si el sistema no lo dice. */

@@ -36,6 +36,16 @@ The wallpaper fits the way that monitor is set to; at first, it fills the screen
 
 **Pause videos** saves power: with an app in full screen, with a maximized window, on battery, while the screen is locked or while the screen is off. Each one is turned on or off separately, and applies to every monitor. If your computer does not report battery use or locking, the panel says so.
 
+There are two more options, off at first: **with a window covering almost the whole screen** (a single one covering 90% or more) and **with any active window** (only on that window's monitor). With them a bit of the wallpaper still shows, and it looks still.
+
+**App rules** pause the videos while you use an app of your choice, such as a game:
+
+1. In "App rules", at the end of "Pause videos", choose "Add".
+2. Choose the app from the ones that are open. On Windows you can also browse for its `.exe`; on Linux, type the name your desktop gives it.
+3. Choose when (it is open, or it is in front), what to do (pause, or go on with a lighter copy of the video) and where (every monitor, or only where the app is).
+
+An app that is minimized or on another virtual desktop is still open, but does not count for "only where the app is". One that is only in the tray, with no window, does not count as open. The light copy is prepared while the app is closed; until it is ready, the video pauses. What your desktop cannot report is grayed out, with the reason ([details](daemon.md#app-rules)).
+
 ## Playlists
 
 1. In "Playlists", choose "New playlist" and give it a name.

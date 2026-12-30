@@ -548,9 +548,13 @@ fn print_outputs(lang: Language, value: Value) {
                     "" => reason.as_str(),
                     own => own,
                 };
-                format!("{what} — {}", fill(t(lang, "outputs_paused"), &[why]))
+                let why = fill(why, &[o.paused_app.as_deref().unwrap_or_default()]);
+                format!("{what} — {}", fill(t(lang, "outputs_paused"), &[&why]))
             }
-            None => what,
+            None => match &o.light_app {
+                Some(app) => format!("{what} — {}", fill(t(lang, "outputs_light"), &[app])),
+                None => what,
+            },
         };
         let desc = if o.description.is_empty() {
             String::new()

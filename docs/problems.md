@@ -44,9 +44,21 @@ With `copy_unavailable` and `copy_failed`, the original video is shown, which us
 
 ## The video is still
 
-It is probably paused, which saves power. "Monitors" says why: an app in full screen, a maximized window, battery, or a locked or turned off screen. You choose which ones count in the panel of any wallpaper, under "Pause videos".
+It is probably paused, which saves power. "Monitors" says why: an app in full screen, a maximized window, battery, a locked or turned off screen, or an app with a [rule](daemon.md#app-rules). You choose which ones count in the panel of any wallpaper, under "Pause videos".
 
 If it says "by you", it was paused with `miraishin-ctl pause`: `miraishin-ctl resume`, or "Resume" in the tray icon, plays it again.
+
+## An app rule does nothing
+
+| Code | What happens | What to do |
+|---|---|---|
+| `rules_no_window_list` | The desktop does not report which apps are open (for example, GNOME) | This is not an error: app rules are not possible there. |
+| `rules_old_plasma` | Plasma 6.2 or newer is needed | Update your system. |
+| `rules_dbus_name` | Another program is using the Mirai Shin name on D-Bus, or the system did not allow it | Log out and back in. Everything else keeps working. |
+| `apps_need_wallpaper` | On KDE the wallpaper is what sees the windows, and no monitor has a Mirai Shin one | Apply a wallpaper and read again. |
+| `apps_no_answer` | The desktop did not answer | If you just updated on KDE, log out and back in. |
+
+If there is no code, the app may have another name: open it, remove the rule and add it again by choosing it from the list.
 
 ## I do not see the icon next to the clock
 

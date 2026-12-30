@@ -138,6 +138,10 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("pause_locked", "pantalla bloqueada", "screen locked"),
     ("pause_screen_off", "pantalla apagada", "screen off"),
     ("pause_battery", "con batería", "on battery"),
+    ("pause_app", "{} está abierta", "{} is open"),
+    ("pause_covering", "una ventana tapa casi toda la pantalla", "a window covers almost the whole screen"),
+    ("pause_active_window", "ventana en uso", "window in use"),
+    ("outputs_light", "copia liviana: {} está abierta", "light copy: {} is open"),
     ("pause_fullscreen", "app en pantalla completa", "app in full screen"),
     ("pause_maximized", "ventana maximizada", "maximized window"),
     ("paused_done", "Listo. Los videos quedan en pausa hasta «resume» (o hasta reiniciar el daemon); las imágenes no cambian.",
@@ -274,6 +278,9 @@ mod tests {
             "battery",
             "fullscreen",
             "maximized",
+            "app",
+            "covering",
+            "active_window",
         ] {
             let key = format!("pause_{code}");
             assert!(!t(Language::Es, &key).is_empty(), "{key}");
