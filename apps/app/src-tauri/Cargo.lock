@@ -1698,6 +1698,7 @@ dependencies = [
  "miraishin-app-bridge",
  "miraishin-brand",
  "miraishin-ipc",
+ "miraishin-locale",
  "rfd",
  "serde_json",
  "tauri",
@@ -1745,6 +1746,10 @@ dependencies = [
  "tokio-util",
  "tracing",
 ]
+
+[[package]]
+name = "miraishin-locale"
+version = "0.1.0"
 
 [[package]]
 name = "muda"

@@ -34,7 +34,7 @@ impl Language {
         }
     }
 
-    /// Idioma efectivo: el elegido, o el del sistema (`LC_ALL`/`LANG`) si es `system`.
+    /// Idioma efectivo: el elegido, o el del sistema (`miraishin-locale`) si es `system`.
     /// Cualquier idioma sin traducción cae a inglés.
     pub fn resolve(self, system_locale: Option<&str>) -> Self {
         match self {

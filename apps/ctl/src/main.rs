@@ -226,16 +226,12 @@ fn main() -> ExitCode {
     })
 }
 
-/// Idioma de los ajustes; si es «sistema», el de `LC_ALL` / `LANG`.
+/// Idioma de los ajustes; si es «sistema», el de `LC_ALL` / `LANG` o, en Windows, el de sus menús.
 fn language() -> Language {
     let configured = Paths::system()
         .map(|p| Settings::load(&p.settings_file()).0.language)
         .unwrap_or_default();
-    let locale = std::env::var("LC_ALL")
-        .ok()
-        .filter(|v| !v.is_empty())
-        .or_else(|| std::env::var("LANG").ok());
-    configured.resolve(locale.as_deref())
+    configured.resolve(miraishin_locale::system().as_deref())
 }
 
 async fn status_dir(client: &mut Client) -> Option<String> {

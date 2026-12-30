@@ -17,7 +17,7 @@ pub fn explain() {
     let answer = MessageDialog::new()
         .set_level(MessageLevel::Warning)
         .set_title(&miraishin_brand::get().name)
-        .set_description(text(system_is_spanish()))
+        .set_description(text(miraishin_locale::menus() == Some("es")))
         .set_buttons(MessageButtons::YesNo)
         .show();
     if answer == MessageDialogResult::Yes {
@@ -38,19 +38,6 @@ fn text(spanish: bool) -> String {
         .unwrap_or("WebView2: {{url}}")
         .replace("{{brand}}", &miraishin_brand::get().name)
         .replace("{{url}}", URL)
-}
-
-/// El idioma en que Windows muestra sus menús.
-fn system_is_spanish() -> bool {
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetUserDefaultUILanguage() -> u16;
-    }
-    // SAFETY: no recibe nada y solo devuelve un número.
-    let language = unsafe { GetUserDefaultUILanguage() };
-    // Los 10 bits bajos son el idioma, sin el país.
-    const LANG_SPANISH: u16 = 0x0a;
-    language & 0x3ff == LANG_SPANISH
 }
 
 #[cfg(test)]

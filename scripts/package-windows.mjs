@@ -1,7 +1,8 @@
 // Arma el zip de prueba para Windows: la app, el servicio, miraishin-ctl, las DLL de video, ffmpeg y las licencias.
 // Uso, en Windows: npm run package:windows
 // Las DLL, ffmpeg.exe, licenses/ y VERSIONES.txt salen de packaging/windows/dist (lo que deja build-libmpv.sh) y tienen
-// que ser los de packaging/windows/SHA256SUMS. Si falta o sobra algo, no arma nada.
+// que ser los de packaging/windows/SHA256SUMS, igual que las licencias de packaging/windows/licenses (código que va
+// dentro de esas DLL). Si falta o sobra algo, no arma nada.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -10,7 +11,7 @@ import { basename, dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const win = join(root, 'packaging/windows'), video = join(win, 'dist'), out = join(root, 'dist/windows')
+const win = join(root, 'packaging/windows'), video = join(win, 'dist'), inner = join(win, 'licenses'), out = join(root, 'dist/windows')
 const system = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
 const target = 'x86_64-pc-windows-msvc'
 const stop = (what, list = []) => { console.error(`\nNo se armó el paquete. ${what}${list.map(l => '\n  ' + l).join('')}`); process.exit(1) }
@@ -24,19 +25,21 @@ const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex'
 const files = dir => readdirSync(dir, { recursive: true }).map(f => join(dir, f)).filter(f => statSync(f).isFile())
 const names = dir => files(dir).map(f => relative(dir, f).replaceAll('\\', '/')).sort()
 
-/** Compara una carpeta con una lista de «ruta → SHA-256». */
-function compare(dir, sums) {
-  const there = new Set(existsSync(dir) ? names(dir) : [])
+/** Los archivos de una carpeta: «ruta dentro del paquete → archivo». */
+const listing = (dir, prefix = '') => existsSync(dir) ? names(dir).map(f => [prefix + f, join(dir, f)]) : []
+/** Compara esos archivos con una lista de «ruta → SHA-256». */
+function compare(list, sums) {
+  const there = new Set(list.map(([f]) => f))
   return [
-    ...[...sums].flatMap(([f, sum]) => !there.has(f) ? [`falta ${f}`] : sha(join(dir, f)) !== sum ? [`no es el esperado: ${f}`] : []),
-    ...[...there].filter(f => !sums.has(f)).map(f => `sobra ${f}`),
+    ...[...sums.keys()].filter(f => !there.has(f)).map(f => `falta ${f}`),
+    ...list.flatMap(([f, file]) => !sums.has(f) ? [`sobra ${f}`] : sha(file) !== sums.get(f) ? [`no es el esperado: ${relative(root, file)}`] : []),
   ]
 }
 
 // 1. El video y sus licencias, antes de compilar nada.
 const sums = new Map(read(join(win, 'SHA256SUMS')).trim().split('\n').map(l => [l.slice(66), l.slice(0, 64)]))
-const wrong = compare(video, sums)
-if (wrong.length) stop('packaging/windows/dist no coincide con packaging/windows/SHA256SUMS:', wrong)
+const wrong = compare([...listing(video), ...listing(inner, 'licenses/')], sums)
+if (wrong.length) stop('packaging/windows/dist y packaging/windows/licenses no coinciden con packaging/windows/SHA256SUMS:', wrong)
 console.log(`Video: ${sums.size} archivos con el SHA-256 esperado.`)
 
 // 2. Los programas. El servicio y miraishin-ctl llevan adentro el runtime de Visual C++, que un Windows limpio no tiene
@@ -57,6 +60,7 @@ const name = `${brand.slug}-${version}-${commit.slice(0, 7)}${dirty ? '-con-camb
 const work = mkdtempSync(join(tmpdir(), 'paquete-')), stage = join(work, brand.name)
 process.on('exit', () => rmSync(work, { recursive: true, force: true }))
 cpSync(video, stage, { recursive: true })
+cpSync(inner, join(stage, 'licenses'), { recursive: true })
 const programs = ['miraishin-app.exe', 'miraishin-daemon.exe', 'miraishin-ctl.exe']
 cpSync(join(root, 'apps/app/src-tauri/target/release', programs[0]), join(stage, programs[0]))
 for (const p of programs.slice(1)) cpSync(join(root, 'target', target, 'release', p), join(stage, p))
@@ -175,6 +179,6 @@ rmSync(zip, { force: true })
 run(tar, ['-a', '-c', '-f', zip, '-C', work, brand.name])
 mkdirSync(back)
 run(tar, ['-x', '-f', zip, '-C', back])
-const broken = compare(join(back, brand.name), new Map(names(stage).map(f => [f, sha(join(stage, f))])))
+const broken = compare(listing(join(back, brand.name)), new Map(names(stage).map(f => [f, sha(join(stage, f))])))
 if (broken.length) { rmSync(zip, { force: true }); stop('El zip no quedó igual que la carpeta:', broken) }
 console.log(`\nListo: ${relative(root, zip)}\n${names(stage).length} archivos, ${(statSync(zip).size / 1048576).toFixed(1)} MB\nSHA-256 ${sha(zip)}`)

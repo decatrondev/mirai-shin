@@ -1448,6 +1448,7 @@ version = "0.1.0"
 dependencies = [
  "miraishin-brand",
  "miraishin-ipc",
+ "miraishin-locale",
  "miraishin-store",
  "serde_json",
  "tokio",
@@ -1511,6 +1512,10 @@ version = "0.1.0"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "miraishin-locale"
+version = "0.1.0"
 
 [[package]]
 name = "miraishin-logging"

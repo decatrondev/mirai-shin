@@ -50,7 +50,7 @@ En Windows el daemon pone una ventana por monitor detrás de los íconos del esc
 
 Un video en pausa deja de decodificarse: en Sway y Hyprland se pausa mpv (si dos monitores comparten el mismo video y solo uno está en pausa, mpv sigue para el otro y el que está en pausa deja de dibujar); en KDE Plasma el complemento pausa su reproductor; en Windows se pausa el mpv de cada monitor y deja de dibujar. `outputs` dice por qué está en pausa cada monitor.
 
-Con `--json` muestra la respuesta del daemon tal cual. Códigos de salida: `0` bien, `1` error, `2` el daemon no está corriendo (no es una falla). Los textos salen en el idioma de los ajustes o, si es `system`, en el de `LANG`.
+Con `--json` muestra la respuesta del daemon tal cual. Códigos de salida: `0` bien, `1` error, `2` el daemon no está corriendo (no es una falla). Los textos salen en el idioma de los ajustes o, si es `system`, en el del sistema: el de `LC_ALL` o `LANG` y, en Windows sin esas variables, el de los menús de Windows. En español si es español; en inglés con cualquier otro.
 
 ## Autoarranque
 
