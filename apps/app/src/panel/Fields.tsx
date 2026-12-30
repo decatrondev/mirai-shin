@@ -60,7 +60,7 @@ export function PauseFields() {
   const hint: Partial<Record<keyof Pauses, string | false>> = {
     on_battery: status.data?.power === 'unavailable' && t('panel.on_battery_blind'),
     on_lock: status.data?.lock === 'unavailable' && t('panel.on_lock_blind'),
-    on_covering: t(windows?.covering === false ? 'panel.on_covering_blind' : windows?.covering_costs ? 'panel.on_covering_costs' : 'panel.on_covering_text'),
+    on_covering: t(windows?.covering === false ? 'panel.on_covering_blind' : 'panel.on_covering_text'),
     on_active_window: t(windows?.active === false ? 'panel.on_active_window_blind' : 'panel.on_active_window_text'),
   }
   // Lo que este escritorio no puede, sale gris. Con un servicio anterior ni siquiera existe.

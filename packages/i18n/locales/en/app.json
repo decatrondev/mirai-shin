@@ -259,7 +259,6 @@
     "on_battery_blind": "This computer does not report battery use, so this has no effect for now.",
     "on_lock_blind": "This computer does not report when it is locked, so this has no effect for now.",
     "on_covering_text": "A single window covering 90% or more. A bit of the wallpaper still shows, and it will look still.",
-    "on_covering_costs": "A single window covering 90% or more. On this desktop it uses some processor while you drag a window.",
     "on_covering_blind": "This desktop does not report the size of windows.",
     "on_active_window_text": "It pauses on the monitor of the window you are using. The wallpaper still shows, and it will look still.",
     "on_active_window_blind": "This desktop does not report which apps are open.",

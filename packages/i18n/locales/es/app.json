@@ -259,7 +259,6 @@
     "on_battery_blind": "Este equipo no avisa si usa batería, así que por ahora no actúa.",
     "on_lock_blind": "Este equipo no avisa cuando se bloquea, así que por ahora no actúa.",
     "on_covering_text": "Una sola ventana que cubra el 90 % o más. El fondo se sigue viendo un poco, y parecerá quieto.",
-    "on_covering_costs": "Una sola ventana que cubra el 90 % o más. En este escritorio gasta algo de procesador mientras arrastras una ventana.",
     "on_covering_blind": "Este escritorio no informa el tamaño de las ventanas.",
     "on_active_window_text": "Se pausa en el monitor de la ventana que estás usando. El fondo se sigue viendo, y parecerá quieto.",
     "on_active_window_blind": "Este escritorio no informa qué apps están abiertas.",

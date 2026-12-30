@@ -258,7 +258,6 @@ impl Surface for WindowsSurface {
             rules: None,
             active: true,
             covering: true,
-            covering_costs: false,
             hidden_counts: false,
         }
     }

@@ -249,7 +249,6 @@ impl Surface for WaylandSurface {
             rules: (!list).then_some("rules_no_window_list"),
             active: list,
             covering: false,
-            covering_costs: false,
             hidden_counts: list,
         }
     }

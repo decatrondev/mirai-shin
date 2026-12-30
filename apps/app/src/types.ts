@@ -83,8 +83,6 @@ export type Windows = {
   rules_problem: string | null
   active: boolean
   covering: boolean
-  /** Saber cuánto tapa una ventana gasta mientras se arrastra (KDE). */
-  covering_costs: boolean
   /** Una ventana en otro espacio de trabajo cuenta como si se viera (Sway, Hyprland). */
   hidden_counts: boolean
   /** La copia liviana de las reglas: `making`, `waiting`, o el código de por qué no se pudo hacer. */
