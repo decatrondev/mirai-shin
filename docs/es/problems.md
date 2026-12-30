@@ -2,6 +2,14 @@
 
 La app dice en pantalla qué pasa y cómo arreglarlo. Esta página lo junta todo, con el código que muestran [`miraishin-ctl`](daemon.md#miraishin-ctl) y el registro. Cuando un fondo no se puede mostrar, en ese monitor se ve un color grafito liso, el color de respaldo, y no se borra nada.
 
+## La app no abre en Windows
+
+| Qué ves | Qué hacer |
+|---|---|
+| Un aviso de que falta WebView2 | Es un componente gratuito de Microsoft que dibuja la ventana. Instálalo desde [su página](https://developer.microsoft.com/microsoft-edge/webview2/) y vuelve a abrir la app. Windows 11 lo trae. |
+| «Falta el archivo del servicio de fondos (miraishin-daemon)» (`daemon_missing`) | Si abriste la app dentro del zip, descomprímelo completo en una carpeta y ábrela desde ahí. |
+| «Windows protegió su PC» | El paquete de prueba no lleva firma digital. Si te lo pasó quien hace la app, elige «Más información» y «Ejecutar de todas formas». |
+
 ## El fondo no se ve
 
 | Qué ves | Qué hacer |
@@ -21,7 +29,7 @@ La app dice en pantalla qué pasa y cómo arreglarlo. Esta página lo junta todo
 
 | Código | Qué pasa | Qué hacer |
 |---|---|---|
-| `mpv_unavailable` | Falta libmpv, que reproduce los videos | En Linux, instala el paquete `mpv` de tu distribución (el Flatpak ya lo trae). En Windows, vuelve a instalar la app. |
+| `mpv_unavailable` | Falta libmpv, que reproduce los videos | En Linux, instala el paquete `mpv` de tu distribución (el Flatpak ya lo trae). En Windows, falta `libmpv-2.dll` o una de las DLL que la acompañan junto a `miraishin-daemon.exe`: descomprime otra vez el zip completo. |
 | `video_no_decoder` | Este equipo no puede leer ese formato | Prueba con otro, por ejemplo WebM. |
 | `video_no_gpu`, `video_gl_failed` | No se pudo usar la tarjeta gráfica | Revisa su controlador. Las imágenes siguen funcionando. |
 | `video_no_frames` | El video se abrió, pero no llegó nada a la pantalla | Prueba con un video de menor resolución, por ejemplo 720p. Pasa en máquinas virtuales o sin el controlador de la tarjeta gráfica. |
@@ -29,7 +37,7 @@ La app dice en pantalla qué pasa y cómo arreglarlo. Esta página lo junta todo
 | `video_damaged`, `video_unplayable` | El archivo está dañado o no es un video | Vuelve a bajarlo o copiarlo. |
 | `video_unreadable` | No se encuentra el archivo del video | Vuelve a leer la carpeta en Mi biblioteca. |
 | `video_no_window` | El Explorador de Windows no respondió | Reinicia el Explorador: el fondo vuelve solo. |
-| `copy_unavailable` | Hace falta una [copia compatible](daemon.md#copias-compatibles-de-los-videos) y no hay `ffmpeg` | Instala el paquete `ffmpeg` (el Flatpak ya lo trae). |
+| `copy_unavailable` | Hace falta una [copia compatible](daemon.md#copias-compatibles-de-los-videos) y no hay `ffmpeg` | En Linux, instala el paquete `ffmpeg` (el Flatpak ya lo trae). En Windows, falta `ffmpeg.exe` o una de las DLL que lo acompañan junto a `miraishin-daemon.exe`: descomprime otra vez el zip completo. |
 | `copy_failed` | No se pudo hacer la copia compatible | Revisa el espacio libre en el disco y elige el fondo otra vez. |
 
 ## El video está quieto

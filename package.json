@@ -11,6 +11,7 @@
     "build": "npm run build -w @mirai-shin/landing",
     "build:app": "npm run build -w @mirai-shin/app",
     "typecheck": "npm run typecheck -w @mirai-shin/landing && npm run typecheck -w @mirai-shin/app",
+    "package:windows": "node scripts/package-windows.mjs",
     "check:i18n": "node packages/i18n/scripts/check.mjs",
     "check:brand": "node scripts/check-brand.mjs",
     "check:docs": "node scripts/check-docs.mjs",

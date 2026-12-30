@@ -11,6 +11,8 @@ import logoEn from '../locales/en/logo.json'
 import appEs from '../locales/es/app.json'
 import appEn from '../locales/en/app.json'
 
+// `native.json` no va aquí: son los avisos de la app antes de que exista su ventana (los lee Rust).
+
 // Hoy salen es y en; sumar un idioma es una carpeta más en locales/ y una línea aquí.
 export const LANGS = { es: 'Español', en: 'English' } as const
 export type Lang = keyof typeof LANGS

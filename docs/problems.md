@@ -2,6 +2,14 @@
 
 The app says on screen what is wrong and how to fix it. This page puts it all together, with the code that [`miraishin-ctl`](daemon.md#miraishin-ctl) and the logs show. When a wallpaper cannot be shown, that monitor shows a plain graphite color, the fallback color, and nothing is deleted.
 
+## The app does not open on Windows
+
+| What you see | What to do |
+|---|---|
+| A message saying WebView2 is missing | It is a free Microsoft component that draws the window. Install it from [its page](https://developer.microsoft.com/microsoft-edge/webview2/) and open the app again. Windows 11 includes it. |
+| "The wallpaper service file (miraishin-daemon) is missing" (`daemon_missing`) | If you opened the app inside the zip, extract the whole zip to a folder and open it from there. |
+| "Windows protected your PC" | The test package has no digital signature. If you got it from the people who make the app, choose "More info" and "Run anyway". |
+
 ## The wallpaper does not show
 
 | What you see | What to do |
@@ -21,7 +29,7 @@ The app says on screen what is wrong and how to fix it. This page puts it all to
 
 | Code | What happens | What to do |
 |---|---|---|
-| `mpv_unavailable` | libmpv, which plays the videos, is missing | On Linux, install your distribution's `mpv` package (the Flatpak includes it). On Windows, reinstall the app. |
+| `mpv_unavailable` | libmpv, which plays the videos, is missing | On Linux, install your distribution's `mpv` package (the Flatpak includes it). On Windows, `libmpv-2.dll` or one of the DLLs that go with it is missing next to `miraishin-daemon.exe`: extract the whole zip again. |
 | `video_no_decoder` | This computer cannot read that format | Try another format, for example WebM. |
 | `video_no_gpu`, `video_gl_failed` | The graphics card could not be used | Check its driver. Images still work. |
 | `video_no_frames` | The video opened, but nothing reached the screen | Try a lower-resolution video, for example 720p. It happens in virtual machines or without the graphics card driver. |
@@ -29,7 +37,7 @@ The app says on screen what is wrong and how to fix it. This page puts it all to
 | `video_damaged`, `video_unplayable` | The file is damaged, or is not a video | Download or copy it again. |
 | `video_unreadable` | The video file is missing | Read the folder again in My library. |
 | `video_no_window` | Windows Explorer did not respond | Restart Explorer: the wallpaper comes back by itself. |
-| `copy_unavailable` | A [compatible copy](daemon.md#compatible-copies-of-videos) is needed and there is no `ffmpeg` | Install the `ffmpeg` package (the Flatpak includes it). |
+| `copy_unavailable` | A [compatible copy](daemon.md#compatible-copies-of-videos) is needed and there is no `ffmpeg` | On Linux, install the `ffmpeg` package (the Flatpak includes it). On Windows, `ffmpeg.exe` or one of the DLLs that go with it is missing next to `miraishin-daemon.exe`: extract the whole zip again. |
 | `copy_failed` | The compatible copy could not be made | Check the free disk space and choose the wallpaper again. |
 
 ## The video is still

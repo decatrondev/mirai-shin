@@ -1,0 +1,5 @@
+{
+  "webview2": {
+    "missing": "{{brand}} needs WebView2, a free Microsoft component that draws its window, and it is missing on this computer.\n\n1. Install it from the Microsoft page:\n{{url}}\n2. Open {{brand}} again.\n\nOpen that page now?"
+  }
+}

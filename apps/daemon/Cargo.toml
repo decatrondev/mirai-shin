@@ -37,6 +37,11 @@ zbus = { version = "5", default-features = false, features = ["blocking-api", "a
 [target.'cfg(windows)'.dependencies]
 miraishin-surface-windows = { workspace = true }
 
+[target.'cfg(windows)'.build-dependencies]
+miraishin-brand = { workspace = true }
+# Nombre y versión dentro del exe. Es la misma que ya usa Tauri; en Linux no se compila.
+winresource = "0.1"
+
 [dev-dependencies]
 tempfile = { workspace = true }
 image = { version = "0.25", default-features = false, features = ["png"] }

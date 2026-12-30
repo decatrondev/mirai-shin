@@ -16,3 +16,8 @@ miraishin-store = { workspace = true }
 miraishin-ipc = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
+
+[target.'cfg(windows)'.build-dependencies]
+miraishin-brand = { workspace = true }
+# Nombre y versión dentro del exe. Es la misma que ya usa Tauri; en Linux no se compila.
+winresource = "0.1"
