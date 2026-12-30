@@ -7,6 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -15,8 +16,11 @@ use miraishin_core::copies::{fixable_by_copy, CopyLevel, CopyTarget, VideoInfo, 
 use miraishin_core::fit::FitMode;
 use miraishin_core::pause::{self, OutputSignals, PauseReason, PauseSettings, SystemSignals};
 use miraishin_core::playback::{self, PlaybackSettings};
+use miraishin_core::rules::{self, AppRule, AppWindow, Hit};
 use miraishin_core::surface::Size;
-use miraishin_core::surface::{EventSink, Frame, OutputInfo, Surface, SurfaceError, SurfaceEvent};
+use miraishin_core::surface::{
+    EventSink, Frame, OutputInfo, Surface, SurfaceError, SurfaceEvent, WindowSupport,
+};
 use miraishin_ipc::{events, Event, OutputItem, OutputPlace, OutputsList};
 use miraishin_render_image as render;
 use miraishin_store::{Assignment, Library, PlaylistUse, ALL_OUTPUTS};
@@ -55,6 +59,10 @@ enum Msg {
     Playback(PlaybackSettings, oneshot::Sender<()>),
     /// Cuándo se pausa el video solo (fase 4.3).
     PauseRules(PauseSettings, oneshot::Sender<()>),
+    /// Las reglas por app (fase 4.11).
+    AppRules(Vec<AppRule>, oneshot::Sender<()>),
+    /// Alguien quiere ver las apps abiertas (`true`), o ya las vio.
+    PickApps(bool, Option<oneshot::Sender<Result<(), &'static str>>>),
     /// Cuándo se usa la copia de ahorro (fase 4.6).
     Saver(VideoSaver, oneshot::Sender<()>),
     /// Otra carpeta de fondos (fase 4.6). Lo que se ve cambia con el próximo `Apply`.
@@ -78,9 +86,13 @@ pub struct VideoOptions {
     /// Cuándo se le pregunta a la superficie si un video se ve, después de ponerlo. Lo de
     /// 22 s alcanza para `video_too_slow` (primer cuadro + dos ventanas de 5 s en KDE).
     pub check_delays: Vec<Duration>,
+    /// Cuánto se espera, al dejar de valer una regla, para volver al original (fase 4.11): cada
+    /// cambio vuelve a empezar el video.
+    pub light_grace: Duration,
 }
 
 impl VideoOptions {
+    pub const LIGHT_GRACE: Duration = Duration::from_secs(10);
     pub const DEFAULT_CHECKS: [Duration; 3] = [
         Duration::from_secs(3),
         Duration::from_secs(10),
@@ -96,10 +108,11 @@ pub struct Display {
     /// Avisa cuando el hilo terminó y soltó la superficie (ver `stop`).
     finished: Arc<Mutex<mpsc::Receiver<()>>>,
     watched: watch::Receiver<Vec<String>>,
+    /// Las ventanas abiertas, mientras alguien las necesita.
+    windows: watch::Receiver<Option<Vec<AppWindow>>>,
 }
 
-/// Lo que se sabe de la superficie. Cambia una sola vez: si al arrancar hubo que esperar al
-/// escritorio.
+/// Lo que se sabe de la superficie.
 #[derive(Debug, Clone, Default)]
 struct State {
     /// La forma usada, o el código de por qué no hay.
@@ -109,7 +122,18 @@ struct State {
     playback_supported: bool,
     /// El límite de cuadros lo hace el daemon con una copia del video (KDE).
     fps_by_copy: bool,
+    /// Qué sabe de las ventanas (fase 4.11).
+    windows: WindowSupport,
+    /// La copia liviana de las reglas (ver `WindowsInfo::light`).
+    light: Option<&'static str>,
 }
+
+/// Cuánto se espera la primera lista de apps abiertas.
+const APPS_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Si al arrancar no se pudo con las reglas por algo que puede arreglarse solo (el daemon
+/// anterior todavía no soltó su nombre en D-Bus), se prueba otra vez.
+const RULES_RETRY: Duration = Duration::from_secs(5);
 
 /// Cuánto se guardan las copias que ya no se quieren: el video de antes sigue en pantalla
 /// hasta que el nuevo tiene su primer cuadro.
@@ -129,7 +153,7 @@ impl Display {
         wallpapers_dir: PathBuf,
         events: broadcast::Sender<Event>,
         video: VideoOptions,
-        pause: PauseSettings,
+        (pause, rules): (PauseSettings, Vec<AppRule>),
         playback: PlaybackSettings,
     ) -> Self {
         let (tx, rx) = mpsc::channel();
@@ -153,6 +177,7 @@ impl Display {
             "video copies"
         );
         let (watched_tx, watched) = watch::channel(Vec::new());
+        let (windows_tx, windows) = watch::channel(None);
         let state = Arc::new(Mutex::new(State::default()));
         let mut worker = Worker {
             watched: watched_tx,
@@ -189,6 +214,16 @@ impl Display {
             playback,
             infos: HashMap::new(),
             fps_copy: HashMap::new(),
+            rules,
+            windows: windows_tx,
+            pickers: 0,
+            hits: HashMap::new(),
+            light: HashMap::new(),
+            light_until: HashMap::new(),
+            light_waiting: HashSet::new(),
+            light_busy: true,
+            rule_jobs: HashMap::new(),
+            rules_retry: None,
         };
         worker.use_desktop(desktop);
         let (finished_tx, finished) = mpsc::channel();
@@ -207,6 +242,7 @@ impl Display {
             state,
             finished: Arc::new(Mutex::new(finished)),
             watched,
+            windows,
         };
         display.apply_nowait();
         display
@@ -274,6 +310,44 @@ impl Display {
         }
     }
 
+    /// Las reglas por app; espera a que se apliquen.
+    pub async fn set_app_rules(&self, rules: Vec<AppRule>) {
+        let (tx, rx) = oneshot::channel();
+        if self.tx.send(Msg::AppRules(rules, tx)).is_ok() {
+            let _ = rx.await;
+        }
+    }
+
+    /// Qué sabe este escritorio de las ventanas, y cómo va la copia liviana de las reglas.
+    pub fn window_support(&self) -> (WindowSupport, Option<&'static str>) {
+        let s = lock(&self.state);
+        (s.windows, s.light)
+    }
+
+    /// Las apps abiertas ahora: `(identificador, nombre)`. No se guardan.
+    pub async fn open_apps(&self) -> Result<Vec<(String, String)>, &'static str> {
+        /// Deja de mirar aunque quien preguntó se haya ido a la mitad.
+        struct Picking(mpsc::Sender<Msg>);
+        impl Drop for Picking {
+            fn drop(&mut self) {
+                let _ = self.0.send(Msg::PickApps(false, None));
+            }
+        }
+        const GONE: &str = "rules_no_window_list";
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(Msg::PickApps(true, Some(tx)))
+            .map_err(|_| GONE)?;
+        let _picking = Picking(self.tx.clone());
+        rx.await.unwrap_or(Err(GONE))?;
+        let mut windows = self.windows.clone();
+        let found = tokio::time::timeout(APPS_TIMEOUT, windows.wait_for(|w| w.is_some())).await;
+        match found {
+            Ok(Ok(w)) => Ok(rules::open_apps(w.as_deref().unwrap_or_default())),
+            _ => Err("apps_no_answer"),
+        }
+    }
+
     /// Cuándo se usa la copia de ahorro; espera a que se aplique.
     pub async fn set_saver(&self, saver: VideoSaver) {
         let (tx, rx) = oneshot::channel();
@@ -327,6 +401,8 @@ struct Shown {
     /// `updated_at` del fondo: si el archivo cambió (rescan), se dibuja de nuevo.
     version: String,
     pixels: (u32, u32),
+    /// La copia liviana de una regla por app.
+    light: bool,
     problem: Option<String>,
 }
 
@@ -395,6 +471,25 @@ struct Worker {
     infos: HashMap<(String, String), Option<VideoInfo>>,
     /// Monitores cuya copia (hecha o en curso) es por el límite, y a cuántos cuadros.
     fps_copy: HashMap<String, u32>,
+    // ---- Reglas por app (fase 4.11)
+    rules: Vec<AppRule>,
+    /// Las ventanas abiertas. `None` si nadie las necesita: entonces no se miran.
+    windows: watch::Sender<Option<Vec<AppWindow>>>,
+    /// Cuántos están eligiendo una app ahora.
+    pickers: usize,
+    /// Lo que piden las reglas en cada monitor.
+    hits: HashMap<String, Hit>,
+    /// Monitores que tienen que mostrar la copia liviana, y su archivo.
+    light: HashMap<String, PathBuf>,
+    /// Lo último que dijo `light_app_open`.
+    light_busy: bool,
+    /// Ninguna regla la pide ya, pero se espera antes de volver al original.
+    light_until: HashMap<String, Instant>,
+    /// Una regla la pide y todavía no está: mientras tanto, pausa.
+    light_waiting: HashSet<String>,
+    /// La copia de una regla que se está haciendo, y con qué se la deja a medias.
+    rule_jobs: HashMap<PathBuf, Arc<AtomicBool>>,
+    rules_retry: Option<Instant>,
 }
 
 impl Worker {
@@ -412,7 +507,13 @@ impl Worker {
                     available: true,
                     playback_supported,
                     fps_by_copy: surface.fps_limit_by_copy(),
+                    windows: surface.window_support(),
+                    light: None,
                 };
+                if let Some(code) = now.windows.rules {
+                    tracing::info!(code, "app rules are not available");
+                    self.rules_retry = Some(Instant::now() + RULES_RETRY);
+                }
                 self.surface = Some(surface);
                 // Copias de fondos que ya no existen y copias a medias de otra sesión.
                 copies::cleanup(&self.video.copies_dir, |folder| {
@@ -433,11 +534,20 @@ impl Worker {
         };
         tracing::info!(surface = %now.surface, available = now.available, "wallpaper surface");
         *lock(&self.state) = now;
+        let _ = self.watch_apps();
+        self.mark_rule_copies();
     }
 
     fn run(mut self, rx: mpsc::Receiver<Msg>) {
         loop {
-            let next = self.checks.iter().map(|c| c.0).chain(self.forget_at).min();
+            let next = self
+                .checks
+                .iter()
+                .map(|c| c.0)
+                .chain(self.forget_at)
+                .chain(self.light_until.values().copied())
+                .chain(self.rules_retry)
+                .min();
             let msg = match next {
                 Some(due) => match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
                     Ok(m) => m,
@@ -445,6 +555,14 @@ impl Worker {
                         self.run_checks();
                         if self.forget_at.is_some_and(|at| at <= Instant::now()) {
                             self.forget_copies();
+                        }
+                        let now = Instant::now();
+                        if self.rules_retry.is_some_and(|at| at <= now) {
+                            self.rules_retry = None;
+                            let _ = self.watch_apps();
+                        }
+                        if self.light_until.values().any(|at| *at <= now) {
+                            self.apply();
                         }
                         continue;
                     }
@@ -472,19 +590,21 @@ impl Worker {
                         let _ = d.send(());
                     }
                 }
-                Msg::Surface(SurfaceEvent::Covered {
-                    output,
-                    fullscreen,
-                    maximized,
-                }) => {
+                Msg::Surface(SurfaceEvent::Covered { output, cover }) => {
                     let s = self.signals.entry(output.clone()).or_default();
-                    if (s.fullscreen, s.maximized) != (fullscreen, maximized) {
-                        s.fullscreen = fullscreen;
-                        s.maximized = maximized;
-                        tracing::debug!(output = %output, fullscreen, maximized, "windows over the wallpaper");
+                    if s.cover != cover {
+                        s.cover = cover;
+                        tracing::debug!(output = %output, ?cover, "windows over the wallpaper");
                         if self.update_pause() {
                             self.send_outputs();
                         }
+                    }
+                }
+                Msg::Surface(SurfaceEvent::Windows(windows)) => {
+                    // Puede llegar una última lista después de dejar de mirar.
+                    if self.watching() {
+                        self.windows.send_replace(Some(windows));
+                        self.follow_rules();
                     }
                 }
                 Msg::Surface(SurfaceEvent::ScreenPower { output, off }) => {
@@ -530,7 +650,9 @@ impl Worker {
                 }
                 Msg::CopyDone(path, result) => {
                     self.jobs.remove(&path);
+                    self.rule_jobs.remove(&path);
                     match result {
+                        Err(copies::CANCELLED) => tracing::info!("video copy left for later"),
                         Ok(()) => {
                             tracing::info!(copy = %miraishin_store::paths::redact(&path), "video copy ready")
                         }
@@ -577,22 +699,44 @@ impl Worker {
                     self.send_outputs();
                     let _ = reply.send(());
                 }
+                Msg::AppRules(rules, reply) => {
+                    tracing::info!(?rules, "app rules");
+                    self.rules = rules;
+                    self.failed.retain(|p, _| !copies::is_rule_copy(p));
+                    let _ = self.watch_apps();
+                    self.mark_rule_copies();
+                    self.apply();
+                    let _ = reply.send(());
+                }
+                Msg::PickApps(on, reply) => {
+                    self.pickers = if on {
+                        self.pickers + 1
+                    } else {
+                        self.pickers.saturating_sub(1)
+                    };
+                    let watched = self.watch_apps();
+                    if let Some(reply) = reply {
+                        let _ = reply.send(watched);
+                    }
+                }
                 Msg::Saver(saver, reply) => {
                     tracing::info!(saver = saver.as_str(), "video copies setting");
                     let starts_small =
                         |s: VideoSaver| s.levels(self.video.no_real_gpu).0 == CopyLevel::Saver;
                     let (before, now) = (starts_small(self.video.saver), starts_small(saver));
                     self.video.saver = saver;
-                    if now {
-                        self.unneeded.clear();
-                        self.forget_at = None;
-                    } else if before {
-                        self.unneeded = copies::saver_copies(&self.video.copies_dir)
-                            .into_iter()
-                            .chain(self.jobs.keys().filter(|p| copies::is_saver(p)).cloned())
-                            .collect();
-                        self.forget_at = Some(Instant::now() + FORGET_AFTER);
+                    if now || before {
+                        self.unneeded.retain(|p| copies::is_rule_copy(p));
                     }
+                    if !now && before {
+                        self.unneeded.extend(
+                            copies::saver_copies(&self.video.copies_dir)
+                                .into_iter()
+                                .chain(self.jobs.keys().filter(|p| copies::is_saver(p)).cloned()),
+                        );
+                    }
+                    self.forget_at =
+                        (!self.unneeded.is_empty()).then(|| Instant::now() + FORGET_AFTER);
                     // Se decide de nuevo desde cero, también para lo que ya había subido de nivel.
                     self.levels.clear();
                     self.unplayable.clear();
@@ -614,6 +758,8 @@ impl Worker {
                 Msg::Stop(clear) => {
                     if clear {
                         self.clear_all();
+                    } else if let Some(s) = self.surface.as_mut() {
+                        s.release();
                     }
                     break;
                 }
@@ -632,13 +778,14 @@ impl Worker {
             .iter()
             .partition(|(o, _)| self.videos.contains(*o));
         let has = |list: &[(&String, &PathBuf)], p: &PathBuf| list.iter().any(|(_, f)| *f == p);
-        let jobs = &self.jobs;
+        let (jobs, rule_jobs) = (&self.jobs, &self.rule_jobs);
         self.unneeded.retain(|p| {
             if has(&wanted, p) {
                 return false;
             }
             has(&waiting, p)
                 || jobs.contains_key(p)
+                || rule_jobs.contains_key(p)
                 || std::fs::remove_file(p).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
         });
         self.forget_at = (!self.unneeded.is_empty()).then(|| Instant::now() + FORGET_AFTER);
@@ -665,12 +812,225 @@ impl Worker {
         })
     }
 
+    /// ¿Alguien necesita saber qué ventanas hay?
+    fn watching(&self) -> bool {
+        self.pickers > 0 || self.rules.iter().any(|r| r.on)
+    }
+
+    /// Le pide a la superficie las ventanas solo si hacen falta, y anota lo que sabe.
+    fn watch_apps(&mut self) -> Result<(), &'static str> {
+        let on = self.watching();
+        let Some(surface) = self.surface.as_mut() else {
+            return Err("rules_no_window_list");
+        };
+        let watched = surface.watch_apps(on);
+        if !on || watched.is_err() {
+            self.windows.send_if_modified(|w| w.take().is_some());
+        }
+        let support = surface.window_support();
+        let changed = {
+            let mut s = lock(&self.state);
+            std::mem::replace(&mut s.windows, support) != support
+        };
+        if changed {
+            tracing::info!(problem = ?support.rules, "app rules support changed");
+            self.settings_changed();
+        }
+        watched
+    }
+
+    fn settings_changed(&self) {
+        let _ = self
+            .events
+            .send(Event::new(events::SETTINGS_CHANGED, json!({})));
+    }
+
+    /// Lo que piden las reglas ahora.
+    fn wanted(&self) -> HashMap<String, Hit> {
+        let outputs = self.surface.as_ref().map(|s| s.outputs());
+        let windows = self.windows.borrow();
+        rules::hits(
+            &self.rules,
+            windows.as_deref().unwrap_or_default(),
+            outputs.into_iter().flatten().map(|o| o.name),
+        )
+    }
+
+    /// Cambiaron las ventanas: si las reglas piden otra cosa, se hace.
+    fn follow_rules(&mut self) {
+        let now = self.wanted();
+        let busy = self.light_app_open();
+        if now != self.hits || busy != self.light_busy {
+            tracing::info!(
+                paused = now.values().filter(|h| h.pause.is_some()).count(),
+                light = now.values().filter(|h| h.light.is_some()).count(),
+                "app rules in effect on this many monitors"
+            );
+            self.light_busy = busy;
+            self.apply();
+        }
+    }
+
+    /// Hay una app con regla de copia liviana abierta, o todavía no se sabe. Entonces no se
+    /// convierte ningún video: le quitaría fuerza justo al juego.
+    fn light_app_open(&self) -> bool {
+        let windows = self.windows.borrow();
+        let Some(windows) = windows.as_deref() else {
+            return true;
+        };
+        self.light_rules()
+            .any(|r| windows.iter().any(|w| rules::same_app(&w.app, &r.app)))
+    }
+
+    fn light_rules(&self) -> impl Iterator<Item = &AppRule> {
+        self.rules
+            .iter()
+            .filter(|r| r.on && r.action == rules::Action::Light)
+    }
+
+    /// Las copias de las reglas se guardan mientras haya alguna regla que las use.
+    fn mark_rule_copies(&mut self) {
+        if self.light_rules().next().is_some() {
+            self.unneeded.retain(|p| !copies::is_rule_copy(p));
+        } else {
+            for cancel in self.rule_jobs.values() {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            self.unneeded
+                .extend(copies::rule_copies(&self.video.copies_dir));
+        }
+        self.forget_at = (!self.unneeded.is_empty()).then(|| Instant::now() + FORGET_AFTER);
+    }
+
+    /// La copia liviana de un video y cómo hacerla. `None` si no ganaría nada: lo que se
+    /// reproduce ya es así de liviano.
+    fn light_copy(
+        &mut self,
+        folder: &str,
+        version: &str,
+        path: &Path,
+        largest: Size,
+    ) -> Option<(PathBuf, CopyTarget)> {
+        let mut target = CopyTarget::SAVER;
+        // Donde el límite de cuadros se hace con una copia (KDE), esta también lo respeta.
+        if lock(&self.state).fps_by_copy && self.playback.fps_limit > 0 {
+            target.fps_cap = target.fps_cap.min(self.playback.fps_limit);
+        }
+        let info = video_info(&self.video, &mut self.infos, folder, version, path);
+        let light_already = info
+            .as_ref()
+            .is_some_and(|i| miraishin_core::copies::already_fits(i, &target))
+            || level_for(
+                &self.video,
+                &self.levels,
+                &self.unneeded,
+                folder,
+                version,
+                largest,
+                false,
+            ) == CopyLevel::Saver;
+        (!light_already).then(|| {
+            let file = copies::rule_copy_path(&self.video.copies_dir, folder, version, &target);
+            (file, target)
+        })
+    }
+
+    /// Decide qué monitores muestran la copia liviana y cuáles la esperan en pausa, y prepara la
+    /// que falte, de a una.
+    fn plan_light(&mut self, assignments: &[Assignment], outputs: &[OutputInfo], largest: Size) {
+        let now = Instant::now();
+        let before = std::mem::take(&mut self.light);
+        self.light_waiting.clear();
+        let mut state = None;
+        if self.light_rules().next().is_none() {
+            self.light_until.clear();
+        } else {
+            let busy = self.light_app_open();
+            if busy {
+                for cancel in self.rule_jobs.values() {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            }
+            let mut until = std::mem::take(&mut self.light_until);
+            for output in outputs {
+                let name = &output.name;
+                let Some((folder, _)) = resolve(assignments, name) else {
+                    continue;
+                };
+                let (version, source) = lookup(&self.library, &self.wallpapers_dir, &folder);
+                let Ok(Source::Video(path)) = source else {
+                    continue;
+                };
+                if !path.is_file() {
+                    continue;
+                }
+                let Some((file, target)) = self.light_copy(&folder, &version, &path, largest)
+                else {
+                    continue;
+                };
+                let ready = file.is_file();
+                let hit = self.hits.get(name);
+                let paused = hit.is_some_and(|h| h.pause.is_some());
+                let wanted = hit.is_some_and(|h| h.light.is_some());
+                let had = before.get(name) == Some(&file);
+                // Cada cambio vuelve a empezar el video: en pausa se deja lo que había, y al
+                // dejar de valer la regla se espera un poco, por si la app vuelve enseguida.
+                let show = if paused {
+                    had
+                } else if wanted {
+                    true
+                } else if had {
+                    let at = until.remove(name).unwrap_or(now + self.video.light_grace);
+                    if at > now {
+                        self.light_until.insert(name.clone(), at);
+                    }
+                    at > now
+                } else {
+                    false
+                };
+                if ready {
+                    if show {
+                        self.light.insert(name.clone(), file);
+                    }
+                    continue;
+                }
+                if wanted && !paused {
+                    self.light_waiting.insert(name.clone());
+                }
+                if let Some(code) = self.failed.get(&file) {
+                    state = Some(*code);
+                } else {
+                    if !busy && self.rule_jobs.is_empty() {
+                        let cancel = Arc::new(AtomicBool::new(false));
+                        self.rule_jobs.insert(file.clone(), cancel.clone());
+                        start_copy(
+                            &self.video,
+                            &self.tx,
+                            &path,
+                            &file,
+                            target,
+                            &folder,
+                            Some(cancel),
+                        );
+                    }
+                    state = state.or(Some(if busy { "waiting" } else { "making" }));
+                }
+            }
+        }
+        let changed = {
+            let mut s = lock(&self.state);
+            std::mem::replace(&mut s.light, state) != state
+        };
+        if changed {
+            self.settings_changed();
+        }
+    }
+
     fn apply(&mut self) {
         let assignments = Self::assignments(&self.library);
-        let Some(surface) = self.surface.as_mut() else {
+        let Some(outputs) = self.surface.as_ref().map(|s| s.outputs()) else {
             return;
         };
-        let outputs = surface.outputs();
         let largest = outputs
             .iter()
             .map(|o| o.pixel_size())
@@ -679,6 +1039,13 @@ impl Worker {
         // Uno nuevo, uno menos o cambiado de lugar: quien los dibuja tiene que saberlo.
         let mut changed = self.known != outputs;
         self.known = outputs.clone();
+        let hits = self.wanted();
+        changed |= hits != self.hits;
+        self.hits = hits;
+        self.plan_light(&assignments, &outputs, largest);
+        let Some(surface) = self.surface.as_mut() else {
+            return;
+        };
         // La misma imagen se decodifica una sola vez para todos los monitores.
         let mut decoded: HashMap<PathBuf, Result<render::RgbaImage, render::RenderError>> =
             HashMap::new();
@@ -704,6 +1071,7 @@ impl Worker {
                 mode,
                 version,
                 pixels: (px.width, px.height),
+                light: self.light.contains_key(&output.name),
                 problem: None,
             };
             if self.shown.get(&output.name).is_some_and(|s| {
@@ -723,6 +1091,7 @@ impl Worker {
             let source = match source {
                 Ok(Source::Video(path)) if !path.is_file() => Err("video_unreadable".to_string()),
                 Ok(Source::Video(path)) => {
+                    let light = self.light.get(&output.name).cloned();
                     let fits = fits_saver(
                         &self.video,
                         &mut self.fits_saver,
@@ -770,7 +1139,7 @@ impl Worker {
                         }
                         t => t,
                     };
-                    if target != base {
+                    if target != base && light.is_none() {
                         self.fps_copy.insert(output.name.clone(), limit);
                     }
                     // Si la copia no se puede hacer, se intenta con el original, salvo que ya se
@@ -780,6 +1149,7 @@ impl Worker {
                         .contains(&(folder.clone(), key.version.clone()));
                     let mut skipped = None;
                     let play = match target {
+                        _ if light.is_some() => Ok(light.clone().map(|file| (file, None))),
                         None => Ok(Some((path.clone(), None))),
                         Some(t) => {
                             let cp = copies::copy_path(
@@ -799,7 +1169,7 @@ impl Worker {
                                 }
                             } else {
                                 if !self.jobs.contains_key(&cp) {
-                                    start_copy(&self.video, &self.tx, &path, &cp, t, &folder);
+                                    start_copy(&self.video, &self.tx, &path, &cp, t, &folder, None);
                                     self.jobs.insert(cp.clone(), 0);
                                 }
                                 self.copying.insert(output.name.clone(), (cp, t.label()));
@@ -821,7 +1191,7 @@ impl Worker {
                             match surface.show_video(&output.name, &file, mode) {
                                 Ok(()) => {
                                     tracing::info!(output = %output.name, folder = %folder,
-                                    mode = mode.as_str(), copy = ?label, "video wallpaper shown");
+                                    mode = mode.as_str(), copy = ?label, light = light.is_some(), "video wallpaper shown");
                                     // Recién puesto: la pausa se vuelve a pedir abajo.
                                     self.paused.remove(&output.name);
                                     self.shown.insert(output.name.clone(), key);
@@ -1035,6 +1405,8 @@ impl Worker {
         for output in videos {
             let mut signals = self.signals.get(output).copied().unwrap_or_default();
             signals.manual = self.manual.contains(output);
+            signals.app = self.light_waiting.contains(output)
+                || self.hits.get(output).is_some_and(|h| h.pause.is_some());
             let wanted = pause::decide(&self.pause_settings, &self.system, &signals);
             match self.paused.get(output) {
                 Some(now) if now.is_some() == wanted.is_some() => {
@@ -1109,7 +1481,8 @@ impl Worker {
             let Some(shown) = self.shown.get(&output).cloned() else {
                 continue;
             };
-            if !fixable_by_copy(&problem) {
+            // La copia liviana de una regla ya es lo más liviano que hay.
+            if !fixable_by_copy(&problem) || shown.light {
                 continue;
             }
             let largest = self
@@ -1204,6 +1577,14 @@ impl Worker {
                             .then(|| self.surface.as_ref()?.video_problem(&o.name))
                             .flatten()
                     });
+                    let hit = self.hits.get(&o.name);
+                    let paused = self.paused.get(&o.name).copied().flatten().or_else(|| {
+                        // KDE: el complemento pausa solo con una ventana encima.
+                        self.videos
+                            .contains(&o.name)
+                            .then(|| self.surface.as_ref()?.window_pause(&o.name))
+                            .flatten()
+                    });
                     OutputItem {
                         name: o.name.clone(),
                         description: o.description.clone(),
@@ -1222,19 +1603,13 @@ impl Worker {
                             .copying
                             .get(&o.name)
                             .and_then(|(p, _)| self.jobs.get(p).copied()),
-                        paused: self
-                            .paused
-                            .get(&o.name)
-                            .copied()
-                            .flatten()
-                            .or_else(|| {
-                                // KDE: el complemento pausa solo con una ventana encima.
-                                self.videos
-                                    .contains(&o.name)
-                                    .then(|| self.surface.as_ref()?.window_pause(&o.name))
-                                    .flatten()
-                            })
-                            .map(|r| r.as_str().to_string()),
+                        paused: paused.map(|r| r.as_str().to_string()),
+                        paused_app: hit
+                            .filter(|_| paused == Some(PauseReason::App))
+                            .and_then(|h| h.pause.clone().or_else(|| h.light.clone())),
+                        light_app: hit
+                            .filter(|_| self.light.contains_key(&o.name))
+                            .and_then(|h| h.light.clone()),
                         pause_unsupported: self.pause_unsupported.contains(&o.name),
                         fps_copy: self.fps_copy.get(&o.name).copied(),
                         playlist: playlist_of(&assignments, &uses, &o.name),
@@ -1352,8 +1727,10 @@ fn start_copy(
     output: &Path,
     target: CopyTarget,
     folder: &str,
+    // Solo las de las reglas por app: al ponerlo en `true`, se deja a medias.
+    cancel: Option<Arc<AtomicBool>>,
 ) {
-    copies::prepare_folder(&video.copies_dir, folder, &[]);
+    copies::prepare_folder(&video.copies_dir, folder, &[], cancel.is_some());
     let (fail_tx, fail_path) = (tx.clone(), output.to_path_buf());
     let (ffmpeg, input, output, tx) = (
         video.ffmpeg.clone(),
@@ -1365,12 +1742,19 @@ fn start_copy(
         .name("video-copy".into())
         .spawn(move || {
             let mut last = None;
-            let result = copies::make_copy(ffmpeg.as_deref(), &input, &output, &target, |p| {
-                if last != Some(p) {
-                    last = Some(p);
-                    let _ = tx.send(Msg::CopyProgress(output.clone(), p));
-                }
-            });
+            let result = copies::make_copy(
+                ffmpeg.as_deref(),
+                &input,
+                &output,
+                &target,
+                cancel.as_deref(),
+                |p| {
+                    if last != Some(p) {
+                        last = Some(p);
+                        let _ = tx.send(Msg::CopyProgress(output.clone(), p));
+                    }
+                },
+            );
             let _ = tx.send(Msg::CopyDone(output, result));
         });
     if spawned.is_err() {

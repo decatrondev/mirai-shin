@@ -37,6 +37,9 @@ pub mod methods {
     /// Cuándo se pausa el video solo (fase 4.3), para todos los monitores. Se guarda en los
     /// ajustes.
     pub const PAUSE_SET: &str = "pause.set";
+    /// Las apps abiertas, para elegir una en una regla (fase 4.11). Se leen al pedirlas y no se
+    /// guardan.
+    pub const APPS_LIST: &str = "apps.list";
     /// Idioma, copia de ahorro y nivel del registro (fase 4.6). Se guarda en los ajustes.
     pub const SETTINGS_SET: &str = "settings.set";
     /// Usa otra carpeta de fondos (fase 4.6). No mueve ni borra nada de la anterior.
@@ -156,6 +159,16 @@ pub mod codes {
     pub const TRAY_FAILED: &str = "tray_failed";
     /// Icono de la bandeja: este escritorio no tiene dónde mostrarlo (falta la bandeja).
     pub const TRAY_NO_HOST: &str = "tray_no_host";
+    /// Reglas por app: este escritorio no informa qué ventanas hay.
+    pub const RULES_NO_WINDOW_LIST: &str = "rules_no_window_list";
+    /// Reglas por app: hace falta Plasma 6.2 o más nuevo.
+    pub const RULES_OLD_PLASMA: &str = "rules_old_plasma";
+    /// Reglas por app: otro programa ya usa nuestro nombre en D-Bus, o el sistema no lo dio (KDE).
+    pub const RULES_DBUS_NAME: &str = "rules_dbus_name";
+    /// Apps abiertas: en KDE solo se saben con un fondo nuestro puesto.
+    pub const APPS_NEED_WALLPAPER: &str = "apps_need_wallpaper";
+    /// Apps abiertas: el escritorio no contestó (en KDE, el complemento viejo sigue cargado).
+    pub const APPS_NO_ANSWER: &str = "apps_no_answer";
     /// El nombre de la lista está vacío o es demasiado largo.
     pub const PLAYLIST_BAD_NAME: &str = "playlist_bad_name";
     /// Demasiadas listas, o demasiados fondos en una.
@@ -476,6 +489,18 @@ pub struct PauseInfo {
     pub on_lock: bool,
     #[serde(default)]
     pub on_screen_off: bool,
+    /// Con una sola ventana que tape casi todo el monitor (fase 4.11).
+    #[serde(default)]
+    pub on_covering: bool,
+    /// Con la ventana en uso en ese monitor (fase 4.11).
+    #[serde(default)]
+    pub on_active_window: bool,
+    /// Las reglas por app, en orden (fase 4.11).
+    #[serde(default)]
+    pub rules: Vec<AppRuleItem>,
+    /// Qué permite este escritorio. `None` con un daemon anterior.
+    #[serde(default)]
+    pub windows: Option<WindowsInfo>,
     /// Solo en `pause.set`: no se pudo guardar en los ajustes (vale hasta reiniciar).
     #[serde(default)]
     pub not_saved: bool,
@@ -494,6 +519,77 @@ pub struct PauseSetParams {
     pub on_lock: Option<bool>,
     #[serde(default)]
     pub on_screen_off: Option<bool>,
+    #[serde(default)]
+    pub on_covering: Option<bool>,
+    #[serde(default)]
+    pub on_active_window: Option<bool>,
+    /// Todas las reglas, en orden: reemplaza las que había.
+    #[serde(default)]
+    pub rules: Option<Vec<AppRuleItem>>,
+}
+
+/// Una regla por app (fase 4.11).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppRuleItem {
+    /// El nombre del `.exe` en Windows; en Linux, el identificador que da el escritorio.
+    pub app: String,
+    #[serde(default)]
+    pub name: String,
+    /// `open` o `front`.
+    pub when: String,
+    /// `pause` o `light`.
+    pub action: String,
+    /// `all` o `app`.
+    pub place: String,
+    pub on: bool,
+}
+
+/// Sin el nombre de la app: esto puede terminar en un registro.
+impl std::fmt::Debug for AppRuleItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "AppRuleItem({} {} {})",
+            self.when, self.action, self.place
+        )
+    }
+}
+
+/// Qué se puede saber de las ventanas en este escritorio (fase 4.11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct WindowsInfo {
+    /// Por qué no puede haber reglas por app. `None` = sí puede.
+    #[serde(default)]
+    pub rules_problem: Option<String>,
+    /// Se sabe cuál es la ventana en uso.
+    #[serde(default)]
+    pub active: bool,
+    /// Se sabe cuánto tapa cada ventana.
+    #[serde(default)]
+    pub covering: bool,
+    /// Saber cuánto tapa gasta mientras se arrastra una ventana (KDE).
+    #[serde(default)]
+    pub covering_costs: bool,
+    /// Una ventana en otro escritorio virtual cuenta como si se viera (Sway, Hyprland).
+    #[serde(default)]
+    pub hidden_counts: bool,
+    /// La copia liviana de las reglas: `making` mientras se prepara, o el código de por qué no se
+    /// pudo hacer. `None` = lista, o no hace falta.
+    #[serde(default)]
+    pub light: Option<String>,
+}
+
+/// Respuesta de `apps.list` (fase 4.11).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct AppsList {
+    #[serde(default)]
+    pub items: Vec<AppItem>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppItem {
+    pub app: String,
+    pub name: String,
 }
 
 /// Para `playback.set`: lo que no viene no cambia.
@@ -642,9 +738,15 @@ pub struct OutputItem {
     #[serde(default)]
     pub copy_progress: Option<u8>,
     /// Si el video está en pausa, por qué (`manual`, `locked`, `screen_off`, `battery`,
-    /// `fullscreen`, `maximized`). Solo con un video puesto.
+    /// `app`, `fullscreen`, `maximized`, `covering`, `active_window`). Solo con un video puesto.
     #[serde(default)]
     pub paused: Option<String>,
+    /// Con `paused` = `app`: el nombre de la app de la regla (fase 4.11).
+    #[serde(default)]
+    pub paused_app: Option<String>,
+    /// Se ve la copia liviana por una regla: el nombre de su app (fase 4.11).
+    #[serde(default)]
+    pub light_app: Option<String>,
     /// Se pidió una pausa pero este escritorio todavía no sabe pausar (`paused` vacío).
     #[serde(default)]
     pub pause_unsupported: bool,

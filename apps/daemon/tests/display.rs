@@ -1,10 +1,12 @@
 //! Fondos por monitor con una superficie falsa en memoria (sin pantalla ni Wayland).
 
 use miraishin_core::fit::FitMode;
+use miraishin_core::pause::Cover;
 use miraishin_core::playback::PlaybackSettings;
+use miraishin_core::rules::AppWindow;
 use miraishin_core::surface::{
     check_frame, EventSink, Frame, OutputInfo, Place, Scale, Size, Surface, SurfaceError,
-    SurfaceEvent,
+    SurfaceEvent, WindowSupport,
 };
 use miraishin_daemon::display::{SurfaceFactory, FALLBACK};
 use miraishin_daemon::{run, RunConfig};
@@ -37,6 +39,11 @@ struct Screen {
     knows_playback: bool,
     playback: Option<PlaybackSettings>,
     fps_by_copy: bool,
+    /// Reglas por app (fase 4.11): por qué no hay, si se están mirando las ventanas, y si el
+    /// daemon avisó que se va sin quitar los fondos.
+    no_rules: Option<&'static str>,
+    watching: bool,
+    released: bool,
     sink: Option<EventSink>,
 }
 
@@ -98,6 +105,22 @@ impl Surface for FakeSurface {
     }
     fn set_window_rules(&mut self, settings: &miraishin_core::pause::PauseSettings) {
         self.0.lock().unwrap().window_rules = Some(*settings);
+    }
+    fn window_support(&self) -> WindowSupport {
+        WindowSupport {
+            rules: self.0.lock().unwrap().no_rules,
+            active: true,
+            covering: true,
+            ..WindowSupport::default()
+        }
+    }
+    fn watch_apps(&mut self, on: bool) -> Result<(), &'static str> {
+        let mut s = self.0.lock().unwrap();
+        s.watching = on;
+        s.no_rules.filter(|_| on).map_or(Ok(()), Err)
+    }
+    fn release(&mut self) {
+        self.0.lock().unwrap().released = true;
     }
     fn window_pause(&self, output: &str) -> Option<miraishin_core::pause::PauseReason> {
         self.0.lock().unwrap().window_pauses.get(output).copied()
@@ -634,6 +657,7 @@ fn test_video_env() -> miraishin_daemon::VideoEnv {
         no_real_gpu: false,
         ffmpeg: None,
         check_delays: Vec::new(),
+        light_grace: Duration::from_millis(300),
     }
 }
 
@@ -693,6 +717,7 @@ async fn copias_compatibles() {
         no_real_gpu,
         ffmpeg: Some(ffmpeg),
         check_delays: vec![Duration::from_millis(50)],
+        light_grace: Duration::from_millis(300),
     };
 
     // 1. Equipo con GPU: primero el original. La superficie dice que no lo puede decodificar
@@ -879,6 +904,7 @@ async fn sin_copia_se_ve_el_original() {
         no_real_gpu: true,
         ffmpeg: None,
         check_delays: vec![Duration::from_millis(50)],
+        light_grace: Duration::from_millis(300),
     };
     let task = start_with(&paths, &ep, &screen, env);
     let mut c = connect(&ep).await;
@@ -1250,8 +1276,11 @@ async fn pausa_por_ventanas() {
         let mut s = screen.lock().unwrap();
         (s.sink.as_mut().unwrap())(SurfaceEvent::Covered {
             output: output.into(),
-            fullscreen,
-            maximized,
+            cover: Cover {
+                fullscreen,
+                maximized,
+                ..Cover::default()
+            },
         });
     };
 
@@ -1324,14 +1353,19 @@ async fn cambiar_cuando_se_pausa() {
     assert_eq!(
         st["pause"],
         json!({"on_fullscreen": true, "on_maximized": true, "on_battery": true, "on_lock": true,
-               "on_screen_off": true, "not_saved": false})
+               "on_screen_off": true, "on_covering": false, "on_active_window": false,
+               "rules": [], "not_saved": false,
+               "windows": {"rules_problem": null, "active": true, "covering": true,
+                           "covering_costs": false, "hidden_counts": false, "light": null}})
     );
     {
         let mut s = screen.lock().unwrap();
         (s.sink.as_mut().unwrap())(SurfaceEvent::Covered {
             output: "DP-1".into(),
-            fullscreen: false,
-            maximized: true,
+            cover: Cover {
+                maximized: true,
+                ..Cover::default()
+            },
         });
     }
     wait_for(|| screen.lock().unwrap().paused.contains("DP-1")).await;
@@ -1409,6 +1443,330 @@ async fn cambiar_cuando_se_pausa() {
     stop(c, task).await;
 }
 
+fn windows(screen: &Shared, list: &[(&str, &[&str], bool)]) {
+    let list = list
+        .iter()
+        .map(|(app, outputs, front)| AppWindow {
+            app: app.to_string(),
+            name: format!("Nombre de {app}"),
+            outputs: outputs.iter().map(|o| o.to_string()).collect(),
+            front: *front,
+        })
+        .collect();
+    let mut s = screen.lock().unwrap();
+    (s.sink.as_mut().unwrap())(SurfaceEvent::Windows(list));
+}
+
+fn app_rule(app: &str, when: &str, action: &str, place: &str) -> Value {
+    json!({"app": app, "name": format!("El {app}"), "when": when, "action": action,
+           "place": place, "on": true})
+}
+
+async fn outputs_of(c: &mut Client) -> Value {
+    c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap()
+}
+
+fn field(list: &Value, output: &str, key: &str) -> Value {
+    let items = list["items"].as_array().unwrap();
+    items.iter().find(|o| o["name"] == json!(output)).unwrap()[key].clone()
+}
+
+/// Reglas por app (fase 4.11): pausar con una app abierta, y decir cuál.
+#[tokio::test]
+async fn reglas_por_app() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    video_wallpaper(&paths.default_wallpapers_dir(), "olas");
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120), out("HDMI-A-1", 40, 40, 120)],
+        plays_video: true,
+        pauses: true,
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    c.call(methods::WALLPAPER_SET, json!({"folder": "olas"}))
+        .await
+        .unwrap();
+    // Sin reglas no se mira qué hay abierto.
+    assert!(!screen.lock().unwrap().watching);
+
+    // Las abiertas, para elegir: se miran solo mientras se pregunta.
+    let ask = async {
+        let mut other = connect(&ep).await;
+        other.call(methods::APPS_LIST, Value::Null).await.unwrap()
+    };
+    let answer = async {
+        wait_for(|| screen.lock().unwrap().watching).await;
+        windows(
+            &screen,
+            &[
+                ("juego.exe", &["DP-1"], true),
+                ("Juego.exe", &[], false),
+                ("bloc.exe", &[], false),
+            ],
+        );
+    };
+    let (list, ()) = tokio::join!(ask, answer);
+    assert_eq!(
+        list["items"],
+        json!([{"app": "bloc.exe", "name": "Nombre de bloc.exe"},
+               {"app": "juego.exe", "name": "Nombre de juego.exe"}])
+    );
+    wait_for(|| !screen.lock().unwrap().watching).await;
+
+    // Una regla en todos los monitores: también con la ventana minimizada.
+    let rule = app_rule("JUEGO.exe", "open", "pause", "all");
+    let r = c
+        .call(methods::PAUSE_SET, json!({"rules": [rule]}))
+        .await
+        .unwrap();
+    assert_eq!(r["rules"], json!([rule]));
+    assert_eq!(r["not_saved"], json!(false));
+    assert!(screen.lock().unwrap().watching);
+    windows(&screen, &[("juego.exe", &[], false)]);
+    wait_for(|| screen.lock().unwrap().paused.len() == 2).await;
+    let list = outputs_of(&mut c).await;
+    assert_eq!(paused(&list, "DP-1"), json!("app"));
+    assert_eq!(field(&list, "DP-1", "paused_app"), json!("El JUEGO.exe"));
+    // «Reanudar» no quita una regla.
+    c.call(methods::PLAYBACK_RESUME, Value::Null).await.unwrap();
+    assert_eq!(screen.lock().unwrap().paused.len(), 2);
+    // La pantalla completa va después en el orden: se sigue diciendo la app.
+    {
+        let mut s = screen.lock().unwrap();
+        (s.sink.as_mut().unwrap())(SurfaceEvent::Covered {
+            output: "DP-1".into(),
+            cover: Cover {
+                fullscreen: true,
+                ..Cover::default()
+            },
+        });
+    }
+    assert_eq!(paused(&outputs_of(&mut c).await, "DP-1"), json!("app"));
+    windows(&screen, &[]);
+    wait_for(|| screen.lock().unwrap().paused.len() == 1).await;
+    let list = outputs_of(&mut c).await;
+    assert_eq!(paused(&list, "DP-1"), json!("fullscreen"));
+    assert_eq!(field(&list, "DP-1", "paused_app"), Value::Null);
+
+    // Solo donde se ve, y solo al frente.
+    let front = app_rule("juego.exe", "front", "pause", "app");
+    c.call(methods::PAUSE_SET, json!({"rules": [front]}))
+        .await
+        .unwrap();
+    windows(&screen, &[("juego.exe", &["HDMI-A-1"], false)]);
+    assert_eq!(paused(&outputs_of(&mut c).await, "HDMI-A-1"), Value::Null);
+    windows(&screen, &[("juego.exe", &["HDMI-A-1"], true)]);
+    wait_for(|| screen.lock().unwrap().paused.contains("HDMI-A-1")).await;
+
+    // Una que no sirve: error, y no cambia ninguna.
+    let bad = app_rule("juego.exe", "a veces", "pause", "all");
+    let r = c.call(methods::PAUSE_SET, json!({"rules": [bad]})).await;
+    assert_eq!(code(r), codes::INVALID_PARAMS);
+    let st = c.call(methods::STATUS, Value::Null).await.unwrap();
+    assert_eq!(st["pause"]["rules"], json!([front]));
+
+    // Al apagarse sin quitar los fondos avisa a la superficie (en KDE quita las pausas).
+    stop(c, task).await;
+    assert!(screen.lock().unwrap().released);
+    // Lo guardado vale al volver, y apagada no hace nada.
+    let ep = endpoint(t.path());
+    screen.lock().unwrap().watching = false;
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    outputs_of(&mut c).await;
+    assert!(screen.lock().unwrap().watching);
+    let mut off = front.clone();
+    off["on"] = json!(false);
+    c.call(methods::PAUSE_SET, json!({"rules": [off]}))
+        .await
+        .unwrap();
+    assert!(!screen.lock().unwrap().watching);
+    stop(c, task).await;
+}
+
+/// Sin poder saber qué hay abierto (KDE con el nombre de D-Bus ocupado), lo demás sigue, y las
+/// reglas dicen por qué no valen.
+#[tokio::test]
+async fn sin_reglas_por_app_lo_demas_sigue() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    video_wallpaper(&paths.default_wallpapers_dir(), "olas");
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120)],
+        plays_video: true,
+        pauses: true,
+        no_rules: Some(codes::RULES_DBUS_NAME),
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    c.call(methods::WALLPAPER_SET, json!({"folder": "olas"}))
+        .await
+        .unwrap();
+    let st = c.call(methods::STATUS, Value::Null).await.unwrap();
+    assert_eq!(
+        st["pause"]["windows"]["rules_problem"],
+        json!("rules_dbus_name")
+    );
+    let r = c.call(methods::APPS_LIST, Value::Null).await;
+    assert_eq!(code(r), codes::RULES_DBUS_NAME);
+    let rule = app_rule("a", "open", "pause", "all");
+    c.call(methods::PAUSE_SET, json!({"rules": [rule]}))
+        .await
+        .unwrap();
+    c.call(methods::PLAYBACK_PAUSE, Value::Null).await.unwrap();
+    assert!(screen.lock().unwrap().paused.contains("DP-1"));
+    c.call(methods::PLAYBACK_RESUME, Value::Null).await.unwrap();
+    // El nombre quedó libre: al volver a preguntar ya se puede.
+    screen.lock().unwrap().no_rules = None;
+    let (r, ()) = tokio::join!(c.call(methods::APPS_LIST, Value::Null), async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        windows(&screen, &[("a", &[], false)]);
+    });
+    assert_eq!(r.unwrap()["items"][0]["app"], json!("a"));
+    wait_for(|| screen.lock().unwrap().paused.contains("DP-1")).await;
+    let st = c.call(methods::STATUS, Value::Null).await.unwrap();
+    assert_eq!(st["pause"]["windows"]["rules_problem"], Value::Null);
+    stop(c, task).await;
+}
+
+/// Sin `ffmpeg` no hay copia liviana: se pausa y se dice.
+#[tokio::test]
+async fn copia_liviana_que_no_se_puede_hacer() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    video_wallpaper(&paths.default_wallpapers_dir(), "olas");
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120)],
+        plays_video: true,
+        pauses: true,
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    c.call(methods::WALLPAPER_SET, json!({"folder": "olas"}))
+        .await
+        .unwrap();
+    let light = |st: &Value| st["pause"]["windows"]["light"].clone();
+    let rule = app_rule("juego.exe", "open", "light", "all");
+    c.call(methods::PAUSE_SET, json!({"rules": [rule]}))
+        .await
+        .unwrap();
+    // Todavía no se sabe qué hay abierto: no se convierte nada.
+    let st = c.call(methods::STATUS, Value::Null).await.unwrap();
+    assert_eq!(light(&st), json!("waiting"));
+    windows(&screen, &[]);
+    for _ in 0..200 {
+        let st = c.call(methods::STATUS, Value::Null).await.unwrap();
+        if light(&st) == json!("copy_unavailable") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let st = c.call(methods::STATUS, Value::Null).await.unwrap();
+    assert_eq!(light(&st), json!("copy_unavailable"));
+    windows(&screen, &[("juego.exe", &["DP-1"], true)]);
+    wait_for(|| screen.lock().unwrap().paused.contains("DP-1")).await;
+    let list = outputs_of(&mut c).await;
+    assert_eq!(field(&list, "DP-1", "paused_app"), json!("El juego.exe"));
+    assert_eq!(field(&list, "DP-1", "light_app"), Value::Null);
+    stop(c, task).await;
+}
+
+/// La copia liviana de una regla: se prepara con la app cerrada, se usa mientras está, y se vuelve
+/// al original un rato después.
+#[cfg(unix)]
+#[tokio::test]
+async fn copia_liviana_por_regla() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    video_wallpaper(&paths.default_wallpapers_dir(), "olas");
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 1920, 1080, 120)],
+        plays_video: true,
+        pauses: true,
+        ..Screen::default()
+    }));
+    let env = miraishin_daemon::VideoEnv {
+        no_real_gpu: false,
+        ffmpeg: Some(fake_ffmpeg(t.path(), false)),
+        check_delays: Vec::new(),
+        light_grace: Duration::from_millis(600),
+    };
+    let task = start_with(&paths, &ep, &screen, env);
+    let mut c = connect(&ep).await;
+    c.call(methods::WALLPAPER_SET, json!({"folder": "olas"}))
+        .await
+        .unwrap();
+    let on_light = || {
+        playing(&screen, "DP-1")
+            .unwrap()
+            .contains("rule-1280x720-30-")
+    };
+    let copies = || miraishin_daemon::copies::rule_copies(&paths.video_copies_dir()).len();
+    windows(&screen, &[]);
+    let rule = app_rule("juego.exe", "front", "light", "all");
+    // Con la app abierta desde antes no se convierte: se pausa.
+    c.call(methods::PAUSE_SET, json!({"rules": [rule]}))
+        .await
+        .unwrap();
+    windows(&screen, &[("juego.exe", &["DP-1"], true)]);
+    wait_for(|| screen.lock().unwrap().paused.contains("DP-1")).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(copies(), 0);
+    // Tampoco abierta pero sin estar al frente.
+    windows(&screen, &[("juego.exe", &["DP-1"], false)]);
+    wait_for(|| screen.lock().unwrap().paused.is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(copies(), 0);
+    windows(&screen, &[]);
+    wait_for(|| copies() == 1).await;
+    outputs_of(&mut c).await;
+    assert!(!on_light(), "nadie la pide todavía");
+
+    windows(&screen, &[("juego.exe", &["DP-1"], true)]);
+    wait_for(on_light).await;
+    let list = outputs_of(&mut c).await;
+    assert_eq!(paused(&list, "DP-1"), Value::Null);
+    assert_eq!(field(&list, "DP-1", "light_app"), json!("El juego.exe"));
+
+    // Ir y volver enseguida no vuelve a empezar el video.
+    let count = || screen.lock().unwrap().history.len();
+    let before = count();
+    windows(&screen, &[("juego.exe", &["DP-1"], false)]);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    windows(&screen, &[("juego.exe", &["DP-1"], true)]);
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert!(on_light() && count() == before);
+    // Con otra regla que pausa, gana la pausa y no se cambia de archivo.
+    let pause = app_rule("juego.exe", "open", "pause", "all");
+    c.call(methods::PAUSE_SET, json!({"rules": [rule, pause]}))
+        .await
+        .unwrap();
+    assert!(screen.lock().unwrap().paused.contains("DP-1") && count() == before);
+    c.call(methods::PAUSE_SET, json!({"rules": [rule]}))
+        .await
+        .unwrap();
+    // Se cerró: pasado el rato, el original.
+    windows(&screen, &[]);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(on_light());
+    wait_for(|| !on_light()).await;
+    assert_eq!(count(), before + 1);
+    // Sin la regla, la copia sobra (se borra al rato, o al apagarse).
+    c.call(methods::PAUSE_SET, json!({"rules": []}))
+        .await
+        .unwrap();
+    stop(c, task).await;
+    assert_eq!(copies(), 0);
+}
+
 /// Si un video deja de verse después de puesto, se avisa sin que nadie pregunte (fase 4.3).
 #[tokio::test]
 async fn problema_del_video_se_avisa() {
@@ -1423,6 +1781,7 @@ async fn problema_del_video_se_avisa() {
     }));
     let env = miraishin_daemon::VideoEnv {
         check_delays: vec![Duration::from_millis(300)],
+        light_grace: Duration::from_millis(300),
         ..test_video_env()
     };
     let task = start_with(&paths, &ep, &screen, env);
@@ -1469,6 +1828,7 @@ async fn velocidad_brillo_y_cuadros() {
         no_real_gpu: false,
         ffmpeg: Some(ffmpeg),
         check_delays: Vec::new(),
+        light_grace: Duration::from_millis(300),
     };
     let new_screen = |by_copy: bool, knows: bool| -> Shared {
         Arc::new(Mutex::new(Screen {
@@ -1869,8 +2229,6 @@ async fn listas_crear_cambiar_y_usar() {
     stop(c, task).await;
 }
 
-/// Lo que ya tocaba con el daemon apagado cambia al arrancar, una sola vez; y lo que falta se
-/// espera de verdad, sin que nadie lo pida.
 #[tokio::test]
 async fn siguiente_a_mano() {
     let t = tempfile::tempdir().unwrap();
@@ -1938,6 +2296,8 @@ async fn siguiente_a_mano() {
     stop(c, task).await;
 }
 
+/// Lo que ya tocaba con el daemon apagado cambia al arrancar, una sola vez; y lo que falta se
+/// espera de verdad, sin que nadie lo pida.
 #[tokio::test]
 async fn listas_cambian_solas() {
     let t = tempfile::tempdir().unwrap();
@@ -2064,6 +2424,7 @@ async fn copia_de_ahorro_en_vivo() {
     let env = miraishin_daemon::VideoEnv {
         ffmpeg: Some(fake_ffmpeg(t.path(), false)),
         check_delays: vec![Duration::from_millis(50)],
+        light_grace: Duration::from_millis(300),
         ..test_video_env()
     };
     let task = start_with(&paths, &ep, &screen, env);

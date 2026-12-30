@@ -166,6 +166,15 @@ pub fn copy_file_name(version: &str, target: &CopyTarget) -> String {
     )
 }
 
+/// Con esto empieza el archivo de las copias que hacen las reglas por app (fase 4.11). Van aparte:
+/// que exista una copia normal significa que el video la necesita, y con estas no es así.
+pub const RULE_COPY: &str = "rule-";
+
+/// Archivo de la copia liviana de una regla por app.
+pub fn rule_copy_file_name(version: &str, target: &CopyTarget) -> String {
+    format!("{RULE_COPY}{}", copy_file_name(version, target))
+}
+
 /// Argumentos de `ffmpeg` para crear la copia. Sin teclado (`-nostdin`: si no, se come la
 /// entrada), sin sonido ni subtítulos, solo achica (nunca agranda), y el avance por la
 /// salida estándar. Ajuste rápido de VP9: en un Ryzen 5 3500U tarda ~0,7× lo que dura

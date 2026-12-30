@@ -96,13 +96,10 @@ fn main() {
                     )
                 );
             }
-            Ok(SurfaceEvent::Covered {
-                output,
-                fullscreen,
-                maximized,
-            }) => println!(
-                "evento: tapado {output} pantalla_completa={fullscreen} maximizada={maximized}"
-            ),
+            Ok(SurfaceEvent::Covered { output, cover }) => {
+                println!("evento: encima de {output}: {cover:?}")
+            }
+            Ok(SurfaceEvent::Windows(list)) => println!("evento: {} ventanas", list.len()),
             Ok(SurfaceEvent::ScreenPower { output, off }) => {
                 println!("evento: pantalla {output} apagada={off}")
             }

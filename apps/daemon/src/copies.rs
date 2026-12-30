@@ -9,6 +9,7 @@ use std::ffi::OsStr;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use miraishin_core::copies::{self, CopyTarget, VideoInfo};
 
@@ -22,6 +23,23 @@ pub fn copy_path(copies_dir: &Path, folder: &str, version: &str, target: &CopyTa
     copies_dir
         .join(copies::folder_dir_name(folder))
         .join(copies::copy_file_name(version, target))
+}
+
+/// Dónde está la copia liviana que usan las reglas por app (fase 4.11).
+pub fn rule_copy_path(
+    copies_dir: &Path,
+    folder: &str,
+    version: &str,
+    target: &CopyTarget,
+) -> PathBuf {
+    folder_dir(copies_dir, folder).join(copies::rule_copy_file_name(version, target))
+}
+
+/// ¿Es una copia de una regla por app?
+pub fn is_rule_copy(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with(copies::RULE_COPY))
 }
 
 /// ¿Este equipo no tiene GPU real? (Linux: fabricantes de `/sys/class/drm`.) En Windows,
@@ -107,6 +125,9 @@ pub fn probe(ffmpeg: Option<&Path>, input: &Path) -> Option<VideoInfo> {
     copies::parse_video_info(&reader.join().ok()?)
 }
 
+/// Se dejó a medias a propósito (`cancel`): no es un problema.
+pub const CANCELLED: &str = "copy_cancelled";
+
 /// Crea la copia (bloquea: se llama desde un hilo propio). `progress` recibe el porcentaje.
 /// Devuelve el código del problema si falla: `copy_unavailable` (no hay `ffmpeg`),
 /// `video_damaged` (el archivo está roto: `ffmpeg` no lo puede abrir), `copy_failed` (no se
@@ -116,6 +137,7 @@ pub fn make_copy(
     input: &Path,
     output: &Path,
     target: &CopyTarget,
+    cancel: Option<&AtomicBool>,
     mut progress: impl FnMut(u8),
 ) -> Result<(), &'static str> {
     let ffmpeg = ffmpeg.ok_or("copy_unavailable")?;
@@ -153,6 +175,13 @@ pub fn make_copy(
         for line in BufReader::new(out).lines().map_while(Result::ok) {
             if total == 0 {
                 total = dur_rx.try_recv().unwrap_or(0);
+            }
+            // `ffmpeg` cuenta cómo va cada medio segundo.
+            if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = std::fs::remove_file(&part);
+                return Err(CANCELLED);
             }
             if let Some(done) = copies::parse_progress_us(&line) {
                 progress(copies::percent(done, total));
@@ -192,8 +221,9 @@ fn could_not_start(code: Option<i32>) -> bool {
 }
 
 /// Anota a qué fondo pertenece su carpeta de copias y borra las copias viejas de ese fondo
-/// (de otra versión del video o de otro destino), menos `keep`.
-pub fn prepare_folder(copies_dir: &Path, folder: &str, keep: &[PathBuf]) {
+/// (de otra versión del video o de otro destino), menos `keep`. Solo las de su clase: las de las
+/// reglas (`rule`) o las demás.
+pub fn prepare_folder(copies_dir: &Path, folder: &str, keep: &[PathBuf], rule: bool) {
     let dir = copies_dir.join(copies::folder_dir_name(folder));
     if std::fs::create_dir_all(&dir).is_err() {
         return;
@@ -203,7 +233,7 @@ pub fn prepare_folder(copies_dir: &Path, folder: &str, keep: &[PathBuf]) {
         for e in entries.flatten() {
             let p = e.path();
             let is_copy = p.extension().is_some_and(|x| x == "webm" || x == "part");
-            if is_copy && !keep.contains(&p) {
+            if is_copy && is_rule_copy(&p) == rule && !keep.contains(&p) {
                 let _ = std::fs::remove_file(&p);
             }
         }
@@ -220,10 +250,19 @@ pub fn is_saver(path: &Path) -> bool {
 
 /// Las copias de ahorro terminadas, de todos los fondos.
 pub fn saver_copies(copies_dir: &Path) -> Vec<PathBuf> {
+    finished(copies_dir, is_saver)
+}
+
+/// Las copias terminadas de las reglas por app, de todos los fondos.
+pub fn rule_copies(copies_dir: &Path) -> Vec<PathBuf> {
+    finished(copies_dir, is_rule_copy)
+}
+
+fn finished(copies_dir: &Path, kind: fn(&Path) -> bool) -> Vec<PathBuf> {
     let files = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().flatten();
     files(copies_dir)
         .flat_map(|folder| files(&folder.path()).map(|f| f.path()).collect::<Vec<_>>())
-        .filter(|p| p.extension().is_some_and(|x| x == "webm") && is_saver(p))
+        .filter(|p| p.extension().is_some_and(|x| x == "webm") && kind(p))
         .collect()
 }
 
@@ -266,11 +305,11 @@ mod tests {
         std::fs::create_dir_all(keep.parent().unwrap()).unwrap();
         std::fs::write(&keep, b"x").unwrap();
         std::fs::write(&old, b"x").unwrap();
-        prepare_folder(root, "olas", std::slice::from_ref(&keep));
+        prepare_folder(root, "olas", std::slice::from_ref(&keep), false);
         assert!(keep.is_file() && !old.exists());
 
         let gone = copy_path(root, "borrado", "v1", &CopyTarget::SAVER);
-        prepare_folder(root, "borrado", &[]);
+        prepare_folder(root, "borrado", &[], false);
         std::fs::write(&gone, b"x").unwrap();
         std::fs::write(keep.with_extension("webm.part"), b"x").unwrap();
         cleanup(root, |f| f == "olas");
@@ -314,6 +353,7 @@ mod tests {
             &t.path().join("a.mp4"),
             &t.path().join("c/a.webm"),
             &CopyTarget::SAVER,
+            None,
             |_| {},
         );
         assert_eq!(r, Err("copy_unavailable"));

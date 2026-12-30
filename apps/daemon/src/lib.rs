@@ -20,14 +20,15 @@ use miraishin_core::copies::VideoSaver;
 use miraishin_core::fit::FitMode;
 use miraishin_core::pause::PauseSettings;
 use miraishin_core::playback::{self, PlaybackSettings};
+use miraishin_core::rules::{self, AppRule};
 use miraishin_ipc::{
-    codes, events, methods, serve, AutostartSetParams, BindError, Endpoint, Event, FolderParams,
-    FolderSetParams, Handler, HandlerFuture, HelloParams, HelloResult, ImportParams, LibraryItem,
-    LibraryList, Listener, PauseInfo, PauseSetParams, PlaybackInfo, PlaybackParams,
-    PlaybackSetParams, PlaylistIdParams, PlaylistPlayParams, PlaylistStopParams, RescanResult,
-    RpcError, SettingsInfo, SettingsSetParams, ShutdownParams, StatusResult, ThumbnailResult,
-    TrayReportResult, WallpaperClearParams, WallpaperModeParams, WallpaperSetParams, Watching,
-    PROTOCOL_VERSION,
+    codes, events, methods, serve, AppItem, AppRuleItem, AppsList, AutostartSetParams, BindError,
+    Endpoint, Event, FolderParams, FolderSetParams, Handler, HandlerFuture, HelloParams,
+    HelloResult, ImportParams, LibraryItem, LibraryList, Listener, PauseInfo, PauseSetParams,
+    PlaybackInfo, PlaybackParams, PlaybackSetParams, PlaylistIdParams, PlaylistPlayParams,
+    PlaylistStopParams, RescanResult, RpcError, SettingsInfo, SettingsSetParams, ShutdownParams,
+    StatusResult, ThumbnailResult, TrayReportResult, WallpaperClearParams, WallpaperModeParams,
+    WallpaperSetParams, Watching, WindowsInfo, PROTOCOL_VERSION,
 };
 use miraishin_license::LicenseProvider;
 use miraishin_store::library::{StoreError, MISSING_MANIFEST};
@@ -67,6 +68,7 @@ pub const METHODS: &[&str] = &[
     methods::PLAYBACK_RESUME,
     methods::PLAYBACK_SET,
     methods::PAUSE_SET,
+    methods::APPS_LIST,
     methods::SETTINGS_SET,
     methods::FOLDER_SET,
     methods::AUTOSTART_SET,
@@ -137,6 +139,8 @@ pub struct VideoEnv {
     pub no_real_gpu: bool,
     pub ffmpeg: Option<std::path::PathBuf>,
     pub check_delays: Vec<std::time::Duration>,
+    /// Ver `display::VideoOptions::light_grace`.
+    pub light_grace: std::time::Duration,
 }
 
 #[derive(Debug)]
@@ -234,6 +238,7 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
                 no_real_gpu: copies::no_real_gpu(),
                 ffmpeg: copies::find_ffmpeg(),
                 check_delays: display::VideoOptions::DEFAULT_CHECKS.to_vec(),
+                light_grace: display::VideoOptions::LIGHT_GRACE,
             });
             display::VideoOptions {
                 copies_dir: config.paths.video_copies_dir(),
@@ -241,9 +246,10 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
                 no_real_gpu: env.no_real_gpu,
                 ffmpeg: env.ffmpeg,
                 check_delays: env.check_delays,
+                light_grace: env.light_grace,
             }
         },
-        settings.pause,
+        (settings.pause, settings.app_rules.clone()),
         settings.playback,
     );
     let power = Arc::new(Mutex::new(PowerState::Unavailable));
@@ -336,6 +342,7 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         lock,
         playback: Mutex::new(settings.playback),
         pause: Mutex::new(settings.pause),
+        rules: Mutex::new(settings.app_rules),
         settings_file: Arc::new(Mutex::new(config.paths.settings_file())),
         general: Mutex::new(General {
             language: settings.language,
@@ -477,6 +484,7 @@ struct Daemon {
     playback: Mutex<PlaybackSettings>,
     /// Cuándo se pausa el video solo (fase 4.3).
     pause: Mutex<PauseSettings>,
+    rules: Mutex<Vec<AppRule>>,
     /// Con candado: leer, cambiar y guardar el archivo va de a uno.
     settings_file: Arc<Mutex<PathBuf>>,
     general: Mutex<General>,
@@ -648,18 +656,42 @@ impl Daemon {
 
     fn pause_info(&self, not_saved: bool) -> PauseInfo {
         let p = *self.pause.lock().unwrap_or_else(|p| p.into_inner());
+        let rules = self.rules.lock().unwrap_or_else(|p| p.into_inner());
+        let (windows, light) = self.display.window_support();
         PauseInfo {
             on_fullscreen: p.on_fullscreen,
             on_maximized: p.on_maximized,
             on_battery: p.on_battery,
             on_lock: p.on_lock,
             on_screen_off: p.on_screen_off,
+            on_covering: p.on_covering,
+            on_active_window: p.on_active_window,
+            rules: rules.iter().map(rule_item).collect(),
+            windows: Some(WindowsInfo {
+                rules_problem: windows.rules.map(str::to_string),
+                active: windows.active,
+                covering: windows.covering,
+                covering_costs: windows.covering_costs,
+                hidden_counts: windows.hidden_counts,
+                light: light.map(str::to_string),
+            }),
             not_saved,
         }
     }
 
+    async fn open_apps(&self) -> Result<Value, RpcError> {
+        let apps = self.display.open_apps().await.map_err(RpcError::new)?;
+        to_value(AppsList {
+            items: apps
+                .into_iter()
+                .map(|(app, name)| AppItem { app, name })
+                .collect(),
+        })
+    }
+
     /// Cambia cuándo se pausa el video (lo que venga), lo guarda en los ajustes y lo aplica.
     async fn set_pause(&self, p: PauseSetParams) -> Result<Value, RpcError> {
+        let rules = p.rules.map(good_rules).transpose()?;
         let new = {
             let mut now = self.pause.lock().unwrap_or_else(|p| p.into_inner());
             *now = PauseSettings {
@@ -668,10 +700,21 @@ impl Daemon {
                 on_battery: p.on_battery.unwrap_or(now.on_battery),
                 on_lock: p.on_lock.unwrap_or(now.on_lock),
                 on_screen_off: p.on_screen_off.unwrap_or(now.on_screen_off),
+                on_covering: p.on_covering.unwrap_or(now.on_covering),
+                on_active_window: p.on_active_window.unwrap_or(now.on_active_window),
             };
             *now
         };
-        let saved = self.save_settings(|s| s.pause = new);
+        let saved = self.save_settings(|s| {
+            s.pause = new;
+            if let Some(r) = &rules {
+                s.app_rules = r.clone();
+            }
+        });
+        if let Some(r) = rules {
+            *self.rules.lock().unwrap_or_else(|p| p.into_inner()) = r.clone();
+            self.display.set_app_rules(r).await;
+        }
         self.display.set_pause_rules(new).await;
         self.settings_changed();
         to_value(self.pause_info(!saved))
@@ -953,6 +996,40 @@ fn save_settings(file: &Mutex<PathBuf>, change: impl FnOnce(&mut Settings)) -> b
     }
 }
 
+fn rule_item(r: &AppRule) -> AppRuleItem {
+    AppRuleItem {
+        app: r.app.clone(),
+        name: r.name.clone(),
+        when: r.when.as_str().into(),
+        action: r.action.as_str().into(),
+        place: r.place.as_str().into(),
+        on: r.on,
+    }
+}
+
+/// Las reglas que mandan, revisadas. Con una sola que no sirva no se cambia ninguna.
+fn good_rules(items: Vec<AppRuleItem>) -> Result<Vec<AppRule>, RpcError> {
+    let bad = || RpcError::new(codes::INVALID_PARAMS);
+    if items.len() > rules::MAX_RULES {
+        return Err(bad());
+    }
+    items
+        .into_iter()
+        .map(|i| {
+            AppRule {
+                app: i.app,
+                name: i.name,
+                when: rules::When::parse(&i.when)?,
+                action: rules::Action::parse(&i.action)?,
+                place: rules::Place::parse(&i.place)?,
+                on: i.on,
+            }
+            .checked()
+        })
+        .collect::<Option<_>>()
+        .ok_or_else(bad)
+}
+
 /// Corre algo que lee o escribe el disco fuera de las tareas del IPC.
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, RpcError> + Send + 'static,
@@ -1045,6 +1122,7 @@ impl Handler for Daemon {
                 methods::PLAYBACK_RESUME => self.playback(params, false).await,
                 methods::PLAYBACK_SET => self.set_playback(parse(params)?).await,
                 methods::PAUSE_SET => self.set_pause(parse(params)?).await,
+                methods::APPS_LIST => self.open_apps().await,
                 methods::SETTINGS_SET => self.set_settings(parse(params)?).await,
                 methods::FOLDER_SET => self.set_folder(parse(params)?).await,
                 methods::AUTOSTART_SET => self.set_autostart(parse(params)?),

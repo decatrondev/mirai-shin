@@ -4,6 +4,7 @@
 /// Tipo de fondo de Plasma por defecto, para devolver si no se sabe cuál había.
 pub const PLASMA_DEFAULT: &str = "org.kde.image";
 
+use miraishin_core::pause::{PauseReason, PauseSettings};
 use miraishin_core::playback::{self, PlaybackSettings};
 
 fn lit(s: &str) -> String {
@@ -40,9 +41,14 @@ if (!d) {{ print(\"no_desktop\"); }} else {{
 }
 
 /// Configuración para mostrar un cuadro fijo (PNG ya encuadrado por el daemon).
-/// La imagen primero: el video se quita cuando la imagen ya está.
-pub fn image_entries(url: &str) -> Vec<(&'static str, String)> {
-    vec![("Image", url.to_string()), ("Video", String::new())]
+/// La imagen primero: el video se quita cuando la imagen ya está. `rules`: ver `Rules` en
+/// `main.qml`.
+pub fn image_entries(url: &str, rules: &str) -> Vec<(&'static str, String)> {
+    vec![
+        ("Rules", rules.to_string()),
+        ("Image", url.to_string()),
+        ("Video", String::new()),
+    ]
 }
 
 /// Configuración para reproducir un video. El modo, la pausa, la velocidad y el brillo
@@ -53,12 +59,14 @@ pub fn video_entries(
     mode: &str,
     paused: bool,
     pause_when: &str,
+    rules: &str,
     playback: &PlaybackSettings,
 ) -> Vec<(&'static str, String)> {
     let mut v = vec![
         ("Mode", mode.to_string()),
         ("Paused", paused_value(paused)),
         ("PauseWhen", pause_when.to_string()),
+        ("Rules", rules.to_string()),
     ];
     v.extend(playback_entries(playback));
     v.push(("Video", url.to_string()));
@@ -77,16 +85,22 @@ pub fn playback_entries(p: &PlaybackSettings) -> Vec<(&'static str, String)> {
 
 /// Valor de la clave `PauseWhen` (fase 3.3): con qué ventanas encima pausa solo el
 /// complemento.
-pub fn pause_when(on_fullscreen: bool, on_maximized: bool) -> String {
-    let mut words = Vec::new();
-    if on_fullscreen {
-        words.push("fullscreen");
-    }
-    if on_maximized {
-        words.push("maximized");
-    }
-    words.join(" ")
+pub fn pause_when(s: &PauseSettings) -> String {
+    [
+        (s.on_fullscreen, PauseReason::Fullscreen),
+        (s.on_maximized, PauseReason::Maximized),
+        (s.on_covering, PauseReason::Covering),
+        (s.on_active_window, PauseReason::ActiveWindow),
+    ]
+    .into_iter()
+    .filter(|(on, _)| *on)
+    .map(|(_, reason)| reason.as_str())
+    .collect::<Vec<_>>()
+    .join(" ")
 }
+
+/// La versión de Plasma.
+pub const VERSION: &str = "print(applicationVersion);";
 
 /// Valor de la clave `Paused` (fase 3).
 pub fn paused_value(paused: bool) -> String {
@@ -157,13 +171,17 @@ if (!d || d.wallpaperPlugin != {id}) {{ print(\"none\"); }} else {{
     )
 }
 
-/// De la respuesta de `read_covered`: `fullscreen`, `maximized` o nada.
-pub fn parse_covered(reply: &str) -> Option<&'static str> {
-    match reply.trim().strip_prefix("covered:")? {
-        "fullscreen" => Some("fullscreen"),
-        "maximized" => Some("maximized"),
-        _ => None,
-    }
+/// De la respuesta de `read_covered`, el motivo.
+pub fn parse_covered(reply: &str) -> Option<PauseReason> {
+    let value = reply.trim().strip_prefix("covered:")?;
+    [
+        PauseReason::Fullscreen,
+        PauseReason::Maximized,
+        PauseReason::Covering,
+        PauseReason::ActiveWindow,
+    ]
+    .into_iter()
+    .find(|r| r.as_str() == value)
 }
 
 /// De la respuesta de `read_status`, el código del problema si el complemento informó uno
@@ -230,20 +248,25 @@ mod tests {
     #[test]
     fn claves_de_imagen_y_video() {
         assert_eq!(
-            image_entries("file:///a.png"),
-            vec![("Image", "file:///a.png".into()), ("Video", String::new())]
+            image_entries("file:///a.png", "7"),
+            vec![
+                ("Rules", "7".into()),
+                ("Image", "file:///a.png".into()),
+                ("Video", String::new())
+            ]
         );
         let normal = PlaybackSettings::default();
-        let v = video_entries("file:///v.mp4", "fit", false, "fullscreen", &normal);
+        let v = video_entries("file:///v.mp4", "fit", false, "fullscreen", "", &normal);
         assert_eq!(v[0], ("Mode", "fit".into()));
         assert_eq!(v[1], ("Paused", String::new()));
         assert_eq!(v[2], ("PauseWhen", "fullscreen".into()));
-        assert_eq!(v[3], ("Speed", "1".into()));
-        assert_eq!(v[4], ("Brightness", "0".into()));
-        assert_eq!(v[5], ("Video", "file:///v.mp4".into()));
-        assert_eq!(v[6], ("Image", String::new()));
+        assert_eq!(v[3], ("Rules", String::new()));
+        assert_eq!(v[4], ("Speed", "1".into()));
+        assert_eq!(v[5], ("Brightness", "0".into()));
+        assert_eq!(v[6], ("Video", "file:///v.mp4".into()));
+        assert_eq!(v[7], ("Image", String::new()));
         assert_eq!(
-            video_entries("file:///v.mp4", "fill", true, "", &normal)[1],
+            video_entries("file:///v.mp4", "fill", true, "", "", &normal)[1],
             ("Paused", "true".into())
         );
         let other = PlaybackSettings {
@@ -255,10 +278,16 @@ mod tests {
             playback_entries(&other),
             vec![("Speed", "1.5".into()), ("Brightness", "-0.4".into())]
         );
-        assert_eq!(pause_when(true, false), "fullscreen");
-        assert_eq!(pause_when(true, true), "fullscreen maximized");
-        assert_eq!(pause_when(false, true), "maximized");
-        assert_eq!(pause_when(false, false), "");
+        let mut s = PauseSettings::default();
+        assert_eq!(pause_when(&s), "fullscreen maximized");
+        s.on_covering = true;
+        s.on_active_window = true;
+        s.on_fullscreen = false;
+        assert_eq!(pause_when(&s), "maximized covering active_window");
+        s.on_maximized = false;
+        s.on_covering = false;
+        s.on_active_window = false;
+        assert_eq!(pause_when(&s), "");
         let w = write("DP-1", &[("Paused", "true")], "net.x.Y");
         assert!(w.contains(r#"d.wallpaperPlugin != "net.x.Y""#));
         assert!(w.contains(r#"d.writeConfig("Paused", "true");"#));
@@ -306,9 +335,23 @@ mod tests {
     fn ventana_encima() {
         let js = read_covered("DP-1", "net.x.Y");
         assert!(js.contains(r#"d.readConfig("Covered")"#));
-        assert_eq!(parse_covered("covered:fullscreen\n"), Some("fullscreen"));
-        assert_eq!(parse_covered("covered:maximized"), Some("maximized"));
-        for nada in ["covered:", "none", "covered:x", "", "TypeError"] {
+        for reason in [
+            PauseReason::Fullscreen,
+            PauseReason::Maximized,
+            PauseReason::Covering,
+            PauseReason::ActiveWindow,
+        ] {
+            let reply = format!("covered:{}\n", reason.as_str());
+            assert_eq!(parse_covered(&reply), Some(reason));
+        }
+        for nada in [
+            "covered:",
+            "covered:battery",
+            "none",
+            "covered:x",
+            "",
+            "TypeError",
+        ] {
             assert_eq!(parse_covered(nada), None, "{nada}");
         }
     }

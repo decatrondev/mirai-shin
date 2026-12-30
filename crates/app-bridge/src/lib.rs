@@ -38,6 +38,7 @@ pub const ALLOWED: &[&str] = &[
     methods::WALLPAPER_MODE,
     methods::PLAYBACK_SET,
     methods::PAUSE_SET,
+    methods::APPS_LIST,
     methods::SETTINGS_SET,
     methods::FOLDER_SET,
     methods::AUTOSTART_SET,

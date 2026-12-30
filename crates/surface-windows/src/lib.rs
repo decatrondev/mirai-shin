@@ -13,6 +13,8 @@
 //! El trabajo con ventanas corre en un hilo propio con su bucle de mensajes.
 
 #[cfg(windows)]
+mod apps;
+#[cfg(windows)]
 pub mod autostart;
 pub mod layout;
 

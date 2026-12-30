@@ -3,19 +3,75 @@
 use std::collections::{HashMap, HashSet};
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::{ExtendedColorType, ImageEncoder};
 use miraishin_core::fit::FitMode;
 use miraishin_core::pause::{PauseReason, PauseSettings};
 use miraishin_core::playback::PlaybackSettings;
-use miraishin_core::surface::{check_frame, EventSink, Frame, OutputInfo, Surface, SurfaceError};
+use miraishin_core::surface::{
+    check_frame, EventSink, Frame, OutputInfo, Surface, SurfaceError, SurfaceEvent, WindowSupport,
+};
 use miraishin_surface_wayland::OutputWatcher;
+use zbus::blocking::fdo::DBusProxy;
 use zbus::blocking::Connection;
+use zbus::fdo::RequestNameFlags;
 
+use crate::report::{self, Reports};
 use crate::{package, script};
 
 const STATE_FILE: &str = "state.json";
+const PLASMA: &str = "org.kde.plasmashell";
+/// Dónde escucha el servicio a `Rules.qml`.
+const RULES_PATH: &str = "/Windows";
+
+/// Lo que comparten la superficie y quien escucha al complemento.
+struct Rules {
+    events: Mutex<EventSink>,
+    /// Mientras se miran las ventanas: lo que ya se sabe y el valor de `Rules`.
+    watch: Mutex<Option<(String, Reports)>>,
+}
+
+impl Rules {
+    fn emit(&self, event: SurfaceEvent) {
+        let mut events = lock(&self.events);
+        events(event);
+    }
+}
+
+/// Lo que el complemento llama por D-Bus. Solo se le hace caso a Plasma.
+struct RulesInterface(Arc<Rules>);
+
+#[zbus::interface(name = "net.decatron.MiraiShin.Windows")]
+impl RulesInterface {
+    async fn report(
+        &self,
+        text: String,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> zbus::fdo::Result<()> {
+        let plasma = zbus::fdo::DBusProxy::new(bus)
+            .await?
+            .get_name_owner(PLASMA.try_into().map_err(zbus::Error::from)?)
+            .await?;
+        if header.sender() != Some(&*plasma) {
+            return Err(zbus::fdo::Error::AccessDenied("only Plasma".into()));
+        }
+        let windows = match lock(&self.0.watch).as_mut() {
+            Some((token, reports)) => reports.take(&text, token),
+            None => None,
+        };
+        if let Some(windows) = windows {
+            self.0.emit(SurfaceEvent::Windows(windows));
+        }
+        Ok(())
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
 
 pub struct PlasmaSurface {
     watcher: OutputWatcher,
@@ -35,6 +91,12 @@ pub struct PlasmaSurface {
     /// Velocidad y brillo (fase 3.5); el límite de cuadros lo hace el daemon con una copia.
     playback: PlaybackSettings,
     counter: u64,
+    /// Monitores donde está puesto nuestro complemento.
+    ours: HashSet<String>,
+    // ---- Reglas por app (fase 4.11)
+    rules: Arc<Rules>,
+    /// Por qué no puede haber reglas por app.
+    no_rules: Option<&'static str>,
 }
 
 impl PlasmaSurface {
@@ -59,7 +121,13 @@ impl PlasmaSurface {
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
-        let watcher = OutputWatcher::connect(events).map_err(|e| e.as_str().to_string())?;
+        let rules = Arc::new(Rules {
+            events: Mutex::new(events),
+            watch: Mutex::new(None),
+        });
+        let shared = rules.clone();
+        let watcher = OutputWatcher::connect(Box::new(move |e| shared.emit(e)))
+            .map_err(|e| e.as_str().to_string())?;
         let mut surface = Self {
             watcher,
             dbus,
@@ -68,15 +136,53 @@ impl PlasmaSurface {
             current: HashMap::new(),
             videos: HashSet::new(),
             paused: HashSet::new(),
-            pause_when: {
-                let d = PauseSettings::default();
-                script::pause_when(d.on_fullscreen, d.on_maximized)
-            },
+            pause_when: script::pause_when(&PauseSettings::default()),
             playback: PlaybackSettings::default(),
             counter: 0,
+            ours: HashSet::new(),
+            rules,
+            no_rules: None,
         };
         surface.forget_old_frames();
+        surface.listen();
         Ok(surface)
+    }
+
+    /// Toma nuestro nombre en D-Bus, donde el complemento avisa las ventanas. Si no se puede, el
+    /// resto sigue igual: solo faltan las reglas por app.
+    fn listen(&mut self) {
+        let version = eval(&self.dbus, script::VERSION)
+            .ok()
+            .and_then(|t| report::version(&t));
+        // Si no se sabe la versión, se intenta: con una vieja, el complemento no contesta.
+        if version.is_some_and(|v| v < report::RULES_SINCE) {
+            self.no_rules = Some("rules_old_plasma");
+            return;
+        }
+        let name = package::plugin_id();
+        let taken = self
+            .dbus
+            .object_server()
+            .at(RULES_PATH, RulesInterface(self.rules.clone()))
+            .and_then(|_| {
+                self.dbus
+                    .request_name_with_flags(name, RequestNameFlags::DoNotQueue.into())
+            });
+        self.no_rules = match taken {
+            Ok(_) => None,
+            Err(e) => {
+                tracing::warn!(error = %e, "could not take our name on D-Bus; no app rules");
+                Some("rules_dbus_name")
+            }
+        };
+    }
+
+    /// Lo que va en `Rules` ahora.
+    fn token(&self) -> String {
+        lock(&self.rules.watch)
+            .as_ref()
+            .map(|(token, _)| token.clone())
+            .unwrap_or_default()
     }
 
     fn output(&self, name: &str) -> Result<OutputInfo, SurfaceError> {
@@ -115,10 +221,7 @@ impl PlasmaSurface {
 
     fn write_png(&mut self, output: &str, frame: &Frame) -> Result<PathBuf, SurfaceError> {
         self.counter += 1;
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or_default();
+        let stamp = stamp();
         let path = self
             .frames_dir
             .join(format!("{}~{stamp}-{}.png", safe(output), self.counter));
@@ -150,7 +253,7 @@ impl Surface for PlasmaSurface {
         check_frame(&self.output(output)?, &frame)?;
         let path = self.write_png(output, &frame)?;
         drop(frame);
-        let entries = script::image_entries(&script::file_url(&path));
+        let entries = script::image_entries(&script::file_url(&path), &self.token());
         match self.put(output, &entries) {
             Ok(()) => {
                 self.videos.remove(output);
@@ -181,6 +284,7 @@ impl Surface for PlasmaSurface {
             mode.as_str(),
             self.paused.contains(output),
             &self.pause_when,
+            &self.token(),
             &self.playback,
         );
         self.put(output, &entries)?;
@@ -247,8 +351,56 @@ impl Surface for PlasmaSurface {
 
     /// El complemento vuelve a decidir en el momento, también con el video ya puesto.
     fn set_window_rules(&mut self, settings: &PauseSettings) {
-        self.pause_when = script::pause_when(settings.on_fullscreen, settings.on_maximized);
+        self.pause_when = script::pause_when(settings);
         self.write_all(&[("PauseWhen", self.pause_when.clone())]);
+    }
+
+    fn window_support(&self) -> WindowSupport {
+        WindowSupport {
+            rules: self.no_rules,
+            active: true,
+            covering: true,
+            covering_costs: true,
+            hidden_counts: false,
+        }
+    }
+
+    /// El complemento mira las ventanas solo mientras `Rules` tiene algo.
+    fn watch_apps(&mut self, on: bool) -> Result<(), &'static str> {
+        if on && self.no_rules == Some("rules_dbus_name") {
+            // Pudo quedar libre: por ejemplo, era del servicio anterior, que se estaba cerrando.
+            self.listen();
+        }
+        let on = on && self.no_rules.is_none();
+        let watching = lock(&self.rules.watch).is_some();
+        if on != watching {
+            // Distinto cada vez: así el complemento manda todo de nuevo, también si el servicio
+            // se cayó y volvió.
+            let token = on.then(|| stamp().to_string());
+            *lock(&self.rules.watch) = token.map(|t| (t, Reports::default()));
+            self.write_to(&self.ours, &[("Rules", self.token())]);
+        }
+        match self.no_rules {
+            Some(code) => Err(code),
+            None if on && self.ours.is_empty() => Err("apps_need_wallpaper"),
+            None => Ok(()),
+        }
+    }
+
+    /// `Paused` queda guardado en Plasma: sin quitarlo, el video seguiría congelado sin nadie que
+    /// lo reanude.
+    fn release(&mut self) {
+        // Si Plasma ya se cerró (al salir de la sesión), llamarlo lo volvería a abrir.
+        let running = DBusProxy::new(&self.dbus)
+            .and_then(|d| Ok(d.name_has_owner(PLASMA.try_into()?)?))
+            .unwrap_or(false);
+        if !running {
+            return;
+        }
+        let _ = self.watch_apps(false);
+        for output in self.paused.clone() {
+            let _ = self.set_paused(&output, false);
+        }
     }
 
     /// Lo decide el complemento (Windows.qml) y lo deja en `Covered`.
@@ -258,15 +410,13 @@ impl Surface for PlasmaSurface {
             &script::read_covered(output, package::plugin_id()),
         )
         .ok()?;
-        match script::parse_covered(&reply)? {
-            "fullscreen" => Some(PauseReason::Fullscreen),
-            _ => Some(PauseReason::Maximized),
-        }
+        script::parse_covered(&reply)
     }
 
     fn clear(&mut self, output: &str) -> Result<(), SurfaceError> {
         self.videos.remove(output);
         self.paused.remove(output);
+        self.ours.remove(output);
         let restore = self
             .previous
             .get(output)
@@ -291,10 +441,14 @@ impl Surface for PlasmaSurface {
 impl PlasmaSurface {
     /// Escribe esas claves en todos los monitores con video.
     fn write_all(&self, entries: &[(&str, String)]) {
+        self.write_to(&self.videos, entries);
+    }
+
+    fn write_to(&self, outputs: &HashSet<String>, entries: &[(&str, String)]) {
         let entries: Vec<(&str, &str)> = entries.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        let mut videos: Vec<&String> = self.videos.iter().collect();
-        videos.sort();
-        for output in videos {
+        let mut outputs: Vec<&String> = outputs.iter().collect();
+        outputs.sort();
+        for output in outputs {
             let reply = eval(
                 &self.dbus,
                 &script::write(output, &entries, package::plugin_id()),
@@ -315,6 +469,7 @@ impl PlasmaSurface {
         );
         match reply.as_deref().map(script::parse) {
             Ok(Ok(prev)) => {
+                self.ours.insert(output.to_string());
                 if !prev.is_empty() && prev != package::plugin_id() {
                     self.previous.insert(output.to_string(), prev);
                     self.save_state();
@@ -329,11 +484,19 @@ impl PlasmaSurface {
     }
 }
 
+/// La hora en milisegundos, para nombres que no se repiten.
+fn stamp() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or_default()
+}
+
 /// Corre un guion en Plasma y devuelve lo que imprimió.
 fn eval(dbus: &Connection, js: &str) -> Result<String, String> {
     let reply = dbus
         .call_method(
-            Some("org.kde.plasmashell"),
+            Some(PLASMA),
             "/PlasmaShell",
             Some("org.kde.PlasmaShell"),
             "evaluateScript",

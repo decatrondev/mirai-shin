@@ -25,7 +25,7 @@
     <entry name="Paused" type="String">
       <default></default>
     </entry>
-    <!-- PauseWhen: con qué ventanas encima se pausa solo ("fullscreen", "maximized", las dos o vacío; fase 3.3). -->
+    <!-- PauseWhen: con qué ventanas encima se pausa solo ("fullscreen", "maximized", "covering", "active_window", varias o vacío; fases 3.3 y 4.11). -->
     <entry name="PauseWhen" type="String">
       <default></default>
     </entry>
@@ -37,8 +37,12 @@
     <entry name="Brightness" type="String">
       <default>0</default>
     </entry>
-    <!-- Covered: lo escribe el complemento: por qué ventana está en pausa ("fullscreen", "maximized" o vacío). -->
+    <!-- Covered: lo escribe el complemento: por qué ventana está en pausa (una de las de PauseWhen, o vacío). -->
     <entry name="Covered" type="String">
+      <default></default>
+    </entry>
+    <!-- Rules: si no está vacío, se le avisan al servicio las apps abiertas (fase 4.11). -->
+    <entry name="Rules" type="String">
       <default></default>
     </entry>
     <!-- Fps: cuadros por segundo que llegan a la pantalla / los del video (p. ej. 29.8/30.0). -->
