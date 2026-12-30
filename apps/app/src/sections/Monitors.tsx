@@ -4,7 +4,7 @@ import { DaemonGate, LoadError, SurfaceNote } from '../DaemonGate'
 import { arrange } from '../monitors/arrange'
 import { Stage } from '../monitors/Stage'
 import { useStore } from '../store'
-import { codeText, nameOf, titleOf } from '../text'
+import { codeText, nameOf, stateText, titleOf } from '../text'
 import type { Output } from '../types'
 
 /** `aimed`: el monitor elegido; `null` = todos. */
@@ -70,7 +70,7 @@ function Row({ output: o, number, chosen, onAim }: { output: Output; number: num
   const list = playlists.data?.find(l => l.id === o.playlist)
   const note = o.copy_progress != null ? t('monitors.copying', { percent: o.copy_progress })
     : o.problem ? t('monitors.problem')
-    : o.paused ? t('monitors.paused', { reason: codeText(t, 'pause', o.paused) }) : null
+    : stateText(t, o)
   return (
     <label>
       <input type="radio" name="monitor" checked={chosen} onChange={onAim} />

@@ -115,9 +115,19 @@ pause_on_maximized = true                 # … when a window is maximized on th
 pause_on_battery = true                   # … when the computer runs on battery
 pause_on_lock = true                      # … when the session is locked
 pause_on_screen_off = true                # … when that monitor's screen is off
+pause_on_covering = false                 # … when a window covers 90% or more of that monitor
+pause_on_active_window = false            # … when any window is active on that monitor
 speed = 1                                 # video speed, 0.25 to 4
 brightness = 0                            # video brightness, -100 (black) to 100 (white)
 fps_limit = 0                             # frames per second at most, up to 240; 0 = no limit
+
+[[app_rules]]                             # one per rule; they go at the end of the file
+app = "eldenring.exe"                     # the .exe on Windows; on Linux, the name the desktop gives it
+name = "Elden Ring"                       # how it is shown
+when = "open"                             # open, front
+action = "pause"                          # pause, light (light copy)
+place = "all"                             # all (every monitor), app (only where it is)
+on = true
 ```
 
 All these keys can also be changed from the app, and take effect at once. **Battery** works on Linux: the daemon asks UPower (the Flatpak has permission to talk to it) and pauses the videos as soon as the charger is unplugged, and plays them again when it is plugged back in; `outputs` shows `paused: on battery`. A pause made with `pause` wins: plugging in does not undo it. If the system has no UPower, `status` says the power source is unknown and videos are not paused on battery. **Full screen** works on KDE Plasma, Sway and Hyprland, and pauses only the monitor where the window is (a maximized window does the same, unless `pause_on_maximized = false`; a normal window on top does not pause). On KDE the wallpaper add-on sees the windows of its screen, on the virtual desktop and activity being shown, and pauses by itself; minimized windows do not count. On Sway and Hyprland the daemon reads the window list (`wlr-foreign-toplevel`): a full-screen window pauses its monitor while it is the active window, or while the active window is on another monitor (a game on one monitor stays paused when you click on the other); a full-screen window left on a hidden workspace does not pause anything. If you switch to an empty workspace, the video plays again. `outputs` shows `paused: app in full screen`. **Lock** works on Linux through logind (the Flatpak has permission to talk to it): locking the session pauses the videos on every monitor and unlocking plays them again; `outputs` shows `paused: screen locked` and `status` says whether locking is detected. KDE Plasma and GNOME tell logind when they lock; swaylock does not do it by itself, so on Sway locking may not be detected. **Screen off** works on KDE Plasma (`org_kde_kwin_dpms`), Sway and Hyprland (`wlr-output-power-management`) and pauses only the monitor that is off. **Before the computer sleeps** every video is paused, and they play again on wake (`paused: computer asleep`); this has no setting.
@@ -127,6 +137,27 @@ All these keys can also be changed from the app, and take effect at once. **Batt
 **Speed, brightness and frame limit** apply to every video at once, and `status` shows them. On Sway and Hyprland mpv does all three: the limit drops the extra frames before drawing (a 24 fps video with a limit of 30 stays at 24), and a lower limit uses less CPU (measured with a 60 fps video: 30 frames used about 20 % less, 15 frames about half). On KDE Plasma speed and brightness are applied by the wallpaper add-on (brightness is a black or white layer over the video, not drawn when it is 0). Plasma's player cannot limit frames, so the daemon makes a copy of the video at that rate once per wallpaper (the same mechanism as compatible copies; meanwhile the previous video keeps playing, and `outputs` shows `copy at 30 frames per second`). A video that already has no more frames than the limit plays as it is. If the copy cannot be made, the video plays without the limit. On Windows mpv does all three, as on Sway.
 
 Every key is optional. An invalid value uses its default and is noted in the log. Keys this version does not know are kept when the settings are saved. If the file cannot be read, it is not overwritten: the change lasts until the daemon restarts, and the app says so. `RUST_LOG` overrides `log_level` for debugging.
+
+## App rules
+
+They act on the videos while a chosen app is open or in front. You create them [from the app](app.md#my-library).
+
+- **How the app is recognized:** on Windows, by the name of its `.exe`. On Linux, by the identifier the desktop gives it (`org.kde.kate`, `steam_app_1245620`). Proton games without a Steam number are all called `steam_proton`, and with gamescope they are all called `gamescope`: a rule with that name applies to all of them.
+- **"Open"** means it has a window, even minimized or on another virtual desktop. **"Only where it is"** does not count those two.
+- **Pausing wins over the light copy** if two rules apply at once.
+- **The light copy** is prepared when the rule is created or the wallpaper changes, never while the app is open. Until it is ready, or if it cannot be made, the rule pauses. After you close the app, it waits about 10 seconds before going back to the original.
+- `outputs` and the tray menu say "Elden Ring is open".
+
+| Desktop | App rules | Active window | Window covering 90% |
+|---|---|---|---|
+| Windows | Yes | Yes | Yes |
+| KDE Plasma 6.2 or newer | Yes, with a Mirai Shin wallpaper on some monitor | Yes | Yes; it uses some processor while a window is dragged |
+| Sway, Hyprland | Yes; they do not report whether a window is on another workspace, so there it counts as visible | Yes | No |
+| GNOME | No | No | No |
+
+On KDE the wallpaper add-on tells the daemon over D-Bus (`net.decatron.MiraiShin`), and the daemon only believes Plasma. If the name is taken or the system refuses it, only the rules stop working (`rules_dbus_name`).
+
+**Privacy:** the daemon looks at which windows there are only if you have a rule or while you are choosing the app. That list is not saved or logged, and window titles are not read. Only what you put in your rules is saved.
 
 ## Compatible copies of videos
 

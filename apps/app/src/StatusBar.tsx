@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from './store'
-import { codeText, titleOf, usageText } from './text'
+import { stateText, titleOf, usageText } from './text'
 import { desktopName, UsageDialog } from './UsageDialog'
 import { useStats } from './useStats'
 import type { DaemonState, Usage } from './types'
@@ -13,6 +13,7 @@ export function StatusBar() {
   const { t } = useTranslation()
   const { daemon, outputs, library, status } = useStore()
   const on = daemon.state === 'on'
+  const note = (text: string | null) => text && ` (${text[0].toLowerCase()}${text.slice(1)})`
   const shown = (outputs.data?.items ?? []).map((o, i) => ({ o, n: i + 1 })).filter(({ o }) => o.wallpaper)
 
   return (
@@ -20,7 +21,7 @@ export function StatusBar() {
       <div className="status-screens">
         {on && shown.map(({ o, n }) => (
           <span key={o.name} className={o.paused || o.problem ? 'is-paused' : undefined}>
-            <b>{n}</b> {titleOf(library.data, o.wallpaper)}{o.paused && ` (${t('monitors.paused', { reason: codeText(t, 'pause', o.paused) }).toLowerCase()})`}
+            <b>{n}</b> {titleOf(library.data, o.wallpaper)}{note(stateText(t, o))}
           </span>
         ))}
         {on && outputs.data && shown.length === 0 && <span>{t('status.noScreens')}</span>}

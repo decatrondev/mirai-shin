@@ -35,6 +35,7 @@ export function demo(): Backend {
     : scene === 'copy' ? [{ ...outputs[0], copy_progress: 40 }, ...outputs.slice(1)]
     : scene === 'bad' ? [{ ...outputs[0], problem: 'video_no_decoder' }, ...outputs.slice(1)]
     : scene === 'original' ? [{ ...outputs[0], copy_problem: 'copy_unavailable' }, ...outputs.slice(1)]
+    : scene === 'rules' ? [{ ...outputs[0], paused: 'app', paused_app: 'Elden Ring' }, { ...outputs[1], paused: null, light_app: 'Visual Studio Code' }, outputs[2]]
     : scene === 'one' ? outputs.slice(0, 1)
     : scene === 'mirror' ? outputs.slice(0, 2).map(o => ({ ...o, place: { x: 0, y: 0, width: 1920, height: 1080 } }))
     : scene === 'stack' ? [outputs[0], { ...outputs[1], place: { x: 640, y: -1200, width: 3440, height: 1440 } }]
@@ -64,7 +65,13 @@ export function demo(): Backend {
       : scene === 'noauto' ? { state: 'unavailable', problem: 'autostart_unavailable', command: null } : { state: 'off', problem: null, command: null },
   }
   if (scene !== 'old') general = { ...general, tray: { on: true, problem: scene === 'notray' ? 'tray_no_host' : null } }
-  let pause: Pauses = { on_fullscreen: true, on_maximized: true, on_battery: true, on_lock: true, on_screen_off: true }
+  let pause: Pauses = { on_fullscreen: true, on_maximized: true, on_battery: true, on_lock: true, on_screen_off: true, on_covering: false, on_active_window: false,
+    rules: scene === 'rules' || scene === 'light' ? [
+      { app: 'eldenring.exe', name: 'Elden Ring', when: 'open', action: 'pause', place: 'all', on: true },
+      { app: 'code.exe', name: 'Visual Studio Code', when: 'front', action: 'light', place: 'app', on: scene === 'light' },
+    ] : [],
+    windows: { rules_problem: scene === 'gnome' ? 'rules_no_window_list' : scene === 'oldplasma' ? 'rules_old_plasma' : null, active: scene !== 'gnome', covering: scene !== 'gnome' && scene !== 'sway', covering_costs: scene !== 'windows' && scene !== 'sway', hidden_counts: scene === 'sway', light: scene === 'light' ? 'copy_unavailable' : null },
+  }
   const data: Record<string, unknown> = {
     status: {
       version: '0.1.0', wallpapers_dir: general.default_folder ? usual : '/run/media/ana/Disco externo/Fondos', wallpapers_dir_exists: scene !== 'nofolder' && scene !== 'gone',
@@ -108,6 +115,7 @@ export function demo(): Backend {
     },
     pickFiles: async () => ['/home/ana/Descargas/Calle de neón.mp4', '/home/ana/Descargas/animado.gif'],
     pickFolder: async () => '/home/ana/Imágenes/Fondos',
+    pickProgram: async () => 'C:\\Juegos\\Elden Ring\\eldenring.exe',
     openDocs: async () => { await wait(80); if (new URLSearchParams(location.search).has('fail')) throw 'failed' },
     onFiles: fn => {
       const show = (state: DraggedFiles['state']) => () => fn({ state, paths: [] })
@@ -174,6 +182,11 @@ export function demo(): Backend {
         data['outputs.list'] = { items: screens, surface, surface_available: scene !== 'nosurface', all }
         send('outputs_changed', {})
         return data['outputs.list'] as T
+      }
+      if (method === 'apps.list') {
+        await wait(300)
+        if (scene === 'nowallpaper') throw 'apps_need_wallpaper'
+        return { items: scene === 'noapps' ? [] : scene === 'windows' ? [{ app: 'eldenring.exe', name: 'Elden Ring' }, { app: 'explorer.exe', name: 'Explorador de Windows' }, { app: 'code.exe', name: 'Visual Studio Code' }] : [{ app: 'org.kde.kate', name: 'Kate' }, { app: 'steam_app_1245620', name: 'Elden Ring' }, { app: 'steam_proton', name: 'steam_proton' }] } as T
       }
       if (method === 'playback.set' || method === 'pause.set') {
         await wait(80)

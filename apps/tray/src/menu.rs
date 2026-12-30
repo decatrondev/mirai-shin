@@ -71,10 +71,18 @@ impl Known {
         let by_hand = videos.iter().any(|o| o.paused.as_deref() == Some("manual"));
         let mut menu = vec![item(t("open"), self.app.then_some(Ask::Open(None)))];
         // Pausado por otra cosa: «Reanudar» no lo quita, así que se dice por qué.
-        let reason = videos.iter().find_map(|o| o.paused.as_deref());
-        if let Some(reason) = reason.filter(|_| !by_hand) {
+        let paused = videos.iter().find(|o| o.paused.is_some());
+        let light = videos.iter().find_map(|o| o.light_app.as_deref());
+        if by_hand {
+        } else if let Some((o, reason)) = paused.and_then(|o| Some((o, o.paused.as_deref()?))) {
             let why = texts["reasons"][reason].as_str().unwrap_or(reason);
-            menu.push(item(t("paused").replace("{{reason}}", why), None));
+            let why = why.replace(
+                "{{app}}",
+                &short(o.paused_app.as_deref().unwrap_or_default()),
+            );
+            menu.push(item(t("paused").replace("{{reason}}", &why), None));
+        } else if let Some(app) = light {
+            menu.push(item(t("light").replace("{{app}}", &short(app)), None));
         }
         menu.push(if by_hand {
             item(t("resume"), Some(Ask::Resume))
@@ -89,6 +97,18 @@ impl Known {
         });
         menu
     }
+}
+
+/// El nombre de una app, sin que ensanche el menú. En Windows, `&` subrayaría la letra que sigue.
+fn short(name: &str) -> String {
+    let mut text: String = name.chars().take(40).collect();
+    if text.len() < name.len() {
+        text.push('…');
+    }
+    if cfg!(windows) {
+        text = text.replace('&', "&&");
+    }
+    text
 }
 
 fn texts(spanish: bool) -> Value {
@@ -155,6 +175,20 @@ mod tests {
     }
 
     #[test]
+    fn por_una_regla_se_dice_la_app() {
+        let mut o = video(Some("app"));
+        o.paused_app = Some("Elden Ring".into());
+        let menu = known(vec![o]).menu();
+        assert_eq!(menu[1].label, "En pausa: Elden Ring está abierta");
+        let mut o = video(None);
+        o.light_app = Some("Elden Ring".into());
+        let menu = known(vec![o]).menu();
+        assert_eq!(menu[1].label, "Copia liviana: Elden Ring está abierta");
+        assert_eq!((menu.len(), &menu[1].ask), (5, &None));
+        assert_eq!(short(&"ñ".repeat(41)), format!("{}…", "ñ".repeat(40)));
+    }
+
+    #[test]
     fn siguiente_solo_con_una_lista_en_uso() {
         let k = known(vec![OutputItem {
             playlist: Some(3),
@@ -180,6 +214,9 @@ mod tests {
                 PauseReason::Battery,
                 PauseReason::Fullscreen,
                 PauseReason::Maximized,
+                PauseReason::App,
+                PauseReason::Covering,
+                PauseReason::ActiveWindow,
             ] {
                 assert!(texts(spanish)["reasons"][r.as_str()].is_string(), "{r:?}");
             }

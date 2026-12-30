@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Screen } from '@mirai-shin/ui'
 import { useStore } from '../store'
-import { codeText } from '../text'
+import { codeText, stateText } from '../text'
 import { useThumbnailOf } from '../thumbnails'
 import { ApplyBar } from './ApplyBar'
 import { PauseFields, PlaybackFields, usePlayback } from './Fields'
@@ -70,7 +70,7 @@ function State({ selection: { item, output, all } }: { selection: Selection }) {
   if (output.copy_progress != null) return <p className="panel-state" role="status">{t('panel.copying')}</p>
   if (output.problem) return <p className="panel-state" data-bad role="status">{codeText(t, 'problem', output.problem)}</p>
   if (output.copy_problem) return <p className="panel-state" role="status">{codeText(t, 'original', output.copy_problem)}</p>
-  if (output.paused) return <p className="panel-state" role="status">{t('monitors.paused', { reason: codeText(t, 'pause', output.paused) })}</p>
+  if (stateText(t, output)) return <p className="panel-state" data-calm={!output.paused || undefined} role="status">{stateText(t, output)}</p>
   return listed
 }
 

@@ -80,6 +80,17 @@ async fn pick_folder(window: tauri::WebviewWindow) -> Option<String> {
     Some(folder.path().to_string_lossy().into_owned())
 }
 
+/// Abre el selector para elegir un programa de Windows. Solo se usa su nombre: no se abre ni se lee.
+#[tauri::command]
+async fn pick_program(window: tauri::WebviewWindow, label: String) -> Option<String> {
+    let file = rfd::AsyncFileDialog::new()
+        .set_parent(&window)
+        .add_filter(label, &["exe"])
+        .pick_file()
+        .await?;
+    Some(file.path().to_string_lossy().into_owned())
+}
+
 /// Las direcciones de la documentación. La interfaz dice cuál quiere, no a dónde ir: así no puede
 /// abrir otra cosa.
 fn docs_url(section: &str, language: &str) -> Option<String> {
@@ -178,6 +189,7 @@ fn main() {
             daemon_retry,
             pick_files,
             pick_folder,
+            pick_program,
             open_docs
         ])
         .on_window_event(|window, event| match event {

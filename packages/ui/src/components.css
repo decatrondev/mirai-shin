@@ -43,6 +43,7 @@
 .ms-swatches button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .ms-check { display: flex; gap: 8px; align-items: center; font-size: .88rem; }
 .ms-check input { accent-color: var(--accent); }
+.ms-check[data-off] { color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) {
   .ms-win, .ms-tile { transition: none; }

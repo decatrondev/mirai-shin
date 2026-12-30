@@ -5,6 +5,12 @@ import type { LibraryItem, Output, Usage } from './types'
 export const codeText = (t: TFunction, group: 'error' | 'original' | 'pause' | 'problem' | 'surface' | 'thumbnail', code: string) =>
   t([`${group}.${code}`, `${group}.other`], { code })
 
+/** Por qué está en pausa un monitor, o con la copia liviana. `null` si nada de eso. */
+export const stateText = (t: TFunction, o: Output) =>
+  o.paused === 'app' && o.paused_app ? t('monitors.paused', { reason: t('pause.app', { app: o.paused_app }) })
+    : o.paused ? t('monitors.paused', { reason: codeText(t, 'pause', o.paused) })
+    : o.light_app ? t('monitors.light', { app: o.light_app }) : null
+
 /** Qué le pasa a un fondo: `código` o `código:campo` (docs/wallpaper-format.md). */
 export const issueText = (t: TFunction, issue: string) => {
   const [code, field = ''] = issue.split(':')

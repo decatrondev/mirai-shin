@@ -16,6 +16,8 @@ export interface Backend {
   pickFiles(label: string): Promise<string[]>
   /** El selector de carpetas del sistema. `null` si se cierra sin elegir. */
   pickFolder(): Promise<string | null>
+  /** El selector, para elegir un `.exe` (solo Windows). `null` si se cierra sin elegir. */
+  pickProgram(label: string): Promise<string | null>
   onFiles(fn: (files: DraggedFiles) => void): () => void
   /** Abre en el navegador la documentación de una sección (`docs.json`). */
   openDocs(section: string, language: string): Promise<void>
@@ -39,6 +41,7 @@ const tauri: Backend = {
   retry: () => invoke('daemon_retry'),
   pickFiles: label => invoke('pick_files', { label }),
   pickFolder: () => invoke('pick_folder'),
+  pickProgram: label => invoke('pick_program', { label }),
   onFiles: fn => until(listen<DraggedFiles>('files-dragged', e => fn(e.payload))),
   openDocs: (section, language) => invoke('open_docs', { section, language }),
   window: {

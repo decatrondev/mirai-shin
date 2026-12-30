@@ -36,6 +36,16 @@ El fondo se acomoda como esté elegido en ese monitor; al principio, llena la pa
 
 **Pausar los videos** ahorra energía: con una app en pantalla completa, con una ventana maximizada, con batería, con la pantalla bloqueada o con la pantalla apagada. Cada una se enciende o se apaga por separado, y vale para todos los monitores. Si tu equipo no avisa de la batería o del bloqueo, el panel lo dice.
 
+Hay dos opciones más, apagadas al principio: **con una ventana que tape casi toda la pantalla** (una sola que cubra el 90 % o más) y **con cualquier ventana activa** (solo en el monitor de esa ventana). Con ellas el fondo se sigue viendo un poco, y parece quieto.
+
+**Reglas por app** pausa los videos mientras usas una app que tú elijas, por ejemplo un juego:
+
+1. En «Reglas por app», al final de «Pausar los videos», elige «Agregar».
+2. Elige la app entre las que están abiertas. En Windows también puedes buscar su `.exe`; en Linux, escribir el nombre que le da tu escritorio.
+3. Elige cuándo (está abierta, o está al frente), qué hacer (pausar, o seguir con una copia más liviana del video) y dónde (en todos los monitores, o solo donde está la app).
+
+Una app minimizada o en otro escritorio virtual sigue abierta, pero no cuenta para «solo donde está la app». Una que solo está en la bandeja, sin ventana, no cuenta como abierta. La copia liviana se prepara con la app cerrada; hasta que esté lista, el video se pausa. Lo que tu escritorio no puede informar sale en gris, con el motivo ([detalles](daemon.md#reglas-por-app)).
+
 ## Listas
 
 1. En «Listas», elige «Nueva lista» y ponle un nombre.
