@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 miraishin-brand = { workspace = true }
+miraishin-locale = { workspace = true }
 miraishin-store = { workspace = true }
 miraishin-ipc = { workspace = true }
 tokio = { workspace = true }

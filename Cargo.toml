@@ -3,6 +3,7 @@ resolver = "2"
 exclude = ["tools/tauri-probe"]
 members = [
     "crates/brand",
+    "crates/locale",
     "crates/core",
     "crates/store",
     "crates/ipc",
@@ -57,6 +58,7 @@ tempfile = "3"
 
 # Crates propios
 miraishin-brand = { path = "crates/brand" }
+miraishin-locale = { path = "crates/locale" }
 miraishin-core = { path = "crates/core" }
 miraishin-store = { path = "crates/store" }
 miraishin-ipc = { path = "crates/ipc" }

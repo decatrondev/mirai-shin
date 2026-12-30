@@ -196,6 +196,22 @@ cp "$WORK/libass/COPYING" "$DIST/licenses/libass/"
 cp "$WORK/libplacebo/LICENSE" "$DIST/licenses/libplacebo/"
 cp "$WORK/mpv/LICENSE.LGPL" "$WORK/mpv/Copyright" "$DIST/licenses/mpv/"
 
+# Código que va dentro de esas DLL y no tiene paquete propio aquí (glslang, SPIRV-Tools, runtime de
+# MinGW-w64…): sus textos están en licenses/, con el SHA-256 en SHA256SUMS y el origen en LEEME-README.txt.
+(cd "$ROOT/licenses" && find . -type f | sed 's|^\./||' | sort) | while read -r f; do
+  sum="$(awk -v f="licenses/$f" '$2 == f { print $1 }' "$ROOT/SHA256SUMS")"
+  echo "${sum:-falta}  $ROOT/licenses/$f" | sha256sum -c --quiet - \
+    || { echo "licenses/$f no coincide con SHA256SUMS"; exit 1; }
+done
+cp -r "$ROOT/licenses/." "$DIST/licenses/"
+# Son de estas versiones. Si MSYS2 ya trae otras, hay que volver a bajar los textos de cada proyecto.
+old_licenses=()
+for want in shaderc=2026.4 glslang=16.3.0 libstdc++=16.2.0 freetype=2.15.0 libvpx=1.17.0 dav1d=1.5.4 \
+  libwinpthread=14.0.0.r569.g34eeafb7d; do
+  got="$(pacman -Q "$P-${want%%=*}" | awk '{print $2}' | sed 's/-[0-9]*$//')"
+  [ "$got" = "${want#*=}" ] || old_licenses+=("${want%%=*} $got (el texto es de ${want#*=})")
+done
+
 ls "$DIST"
 for need in libmpv-2.dll ffmpeg.exe avcodec-61.dll avformat-61.dll avutil-59.dll '*placebo*.dll'; do
   # libass queda dentro de libmpv-2.dll (se compila estática); su licencia va en licenses/.
@@ -213,3 +229,8 @@ echo
 cat "$DIST/VERSIONES.txt"
 ls -la "$DIST"
 du -sh "$DIST"
+if [ "${#old_licenses[@]}" -gt 0 ]; then
+  echo
+  echo "AVISO: revisa los textos de packaging/windows/licenses, son de otra versión:"
+  printf '  %s\n' "${old_licenses[@]}"
+fi

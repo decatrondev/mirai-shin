@@ -50,7 +50,7 @@ On Windows the daemon puts one window per monitor behind the desktop icons; clic
 
 A paused video stops decoding: on Sway and Hyprland mpv pauses (if two monitors share the same video and only one is paused, mpv keeps playing for the other and the paused one stops drawing); on KDE Plasma the add-on pauses its player; on Windows each monitor's mpv pauses and stops drawing. `outputs` shows why each monitor is paused.
 
-Add `--json` to print the daemon's raw answer. Exit codes: `0` ok, `1` error, `2` the daemon is not running (not a failure). The texts follow the language in the settings or, if it is `system`, `LANG`.
+Add `--json` to print the daemon's raw answer. Exit codes: `0` ok, `1` error, `2` the daemon is not running (not a failure). The texts follow the language in the settings or, if it is `system`, the system language: the one in `LC_ALL` or `LANG` and, on Windows without those variables, the one Windows shows its menus in. Spanish if it is Spanish; English for any other.
 
 ## Autostart
 
