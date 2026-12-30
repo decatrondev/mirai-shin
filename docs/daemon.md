@@ -151,7 +151,7 @@ They act on the videos while a chosen app is open or in front. You create them [
 | Desktop | App rules | Active window | Window covering 90% |
 |---|---|---|---|
 | Windows | Yes | Yes | Yes |
-| KDE Plasma 6.2 or newer | Yes, with a Mirai Shin wallpaper on some monitor | Yes | Yes; it uses some processor while a window is dragged |
+| KDE Plasma 6.2 or newer | Yes, with a Mirai Shin wallpaper on some monitor | Yes | Yes |
 | Sway, Hyprland | Yes; they do not report whether a window is on another workspace, so there it counts as visible | Yes | No |
 | GNOME | No | No | No |
 

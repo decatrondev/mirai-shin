@@ -360,7 +360,6 @@ impl Surface for PlasmaSurface {
             rules: self.no_rules,
             active: true,
             covering: true,
-            covering_costs: true,
             hidden_counts: false,
         }
     }

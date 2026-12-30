@@ -1356,7 +1356,7 @@ async fn cambiar_cuando_se_pausa() {
                "on_screen_off": true, "on_covering": false, "on_active_window": false,
                "rules": [], "not_saved": false,
                "windows": {"rules_problem": null, "active": true, "covering": true,
-                           "covering_costs": false, "hidden_counts": false, "light": null}})
+                           "hidden_counts": false, "light": null}})
     );
     {
         let mut s = screen.lock().unwrap();

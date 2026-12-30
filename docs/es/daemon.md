@@ -151,7 +151,7 @@ Hacen algo con los videos mientras una app elegida está abierta o al frente. Se
 | Escritorio | Reglas por app | Ventana activa | Ventana que tapa el 90 % |
 |---|---|---|---|
 | Windows | Sí | Sí | Sí |
-| KDE Plasma 6.2 o más nuevo | Sí, con un fondo de Mirai Shin en algún monitor | Sí | Sí; gasta algo de procesador mientras se arrastra una ventana |
+| KDE Plasma 6.2 o más nuevo | Sí, con un fondo de Mirai Shin en algún monitor | Sí | Sí |
 | Sway, Hyprland | Sí; no informan si la ventana está en otro espacio de trabajo, así que ahí cuenta como si se viera | Sí | No |
 | GNOME | No | No | No |
 

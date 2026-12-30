@@ -567,9 +567,6 @@ pub struct WindowsInfo {
     /// Se sabe cuánto tapa cada ventana.
     #[serde(default)]
     pub covering: bool,
-    /// Saber cuánto tapa gasta mientras se arrastra una ventana (KDE).
-    #[serde(default)]
-    pub covering_costs: bool,
     /// Una ventana en otro escritorio virtual cuenta como si se viera (Sway, Hyprland).
     #[serde(default)]
     pub hidden_counts: bool,

@@ -232,8 +232,6 @@ pub struct WindowSupport {
     pub active: bool,
     /// Sabe cuánto tapa cada ventana.
     pub covering: bool,
-    /// Leer cuánto tapa gasta mientras se arrastra una ventana (KDE).
-    pub covering_costs: bool,
     /// Una ventana en otro escritorio virtual cuenta como si se viera (Sway, Hyprland).
     pub hidden_counts: bool,
 }
@@ -244,7 +242,6 @@ impl Default for WindowSupport {
             rules: Some("rules_no_window_list"),
             active: false,
             covering: false,
-            covering_costs: false,
             hidden_counts: false,
         }
     }

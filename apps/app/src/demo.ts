@@ -70,7 +70,7 @@ export function demo(): Backend {
       { app: 'eldenring.exe', name: 'Elden Ring', when: 'open', action: 'pause', place: 'all', on: true },
       { app: 'code.exe', name: 'Visual Studio Code', when: 'front', action: 'light', place: 'app', on: scene === 'light' },
     ] : [],
-    windows: { rules_problem: scene === 'gnome' ? 'rules_no_window_list' : scene === 'oldplasma' ? 'rules_old_plasma' : null, active: scene !== 'gnome', covering: scene !== 'gnome' && scene !== 'sway', covering_costs: scene !== 'windows' && scene !== 'sway', hidden_counts: scene === 'sway', light: scene === 'light' ? 'copy_unavailable' : null },
+    windows: { rules_problem: scene === 'gnome' ? 'rules_no_window_list' : scene === 'oldplasma' ? 'rules_old_plasma' : null, active: scene !== 'gnome', covering: scene !== 'gnome' && scene !== 'sway', hidden_counts: scene === 'sway', light: scene === 'light' ? 'copy_unavailable' : null },
   }
   const data: Record<string, unknown> = {
     status: {

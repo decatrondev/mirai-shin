@@ -14,7 +14,7 @@ Item {
     property bool fullScreen: false
     property bool maximized: false
     // Ahí está la ventana en uso / una sola tapa casi toda la pantalla (fase 4.11). El tamaño se
-    // lee solo si hace falta: Plasma lo avisa en cada paso al arrastrar una ventana, y eso gasta.
+    // lee solo si hace falta: Plasma lo avisa en cada paso al arrastrar una ventana.
     property bool active: false
     property bool needSize: false
     property bool covering: false
@@ -48,10 +48,12 @@ Item {
             readonly property bool minimized: model.IsMinimized === true
             readonly property bool active: model.IsActive === true
             readonly property string app: tasks.needApps && model.IsWindow === true ? String(model.AppId || "") : ""
-            readonly property rect area: tasks.needSize ? model.Geometry : Qt.rect(0, 0, 0, 0)
+            // Cuánto tapa, en tres pasos: al arrastrar cambia el tamaño o el lugar en cada cuadro, y
+            // así solo se avisa al cruzar un límite. Un Timer aquí haría redibujar la pantalla.
+            readonly property int cover: tasks.needSize ? tasks.steps(model.Geometry) : 0
             onActiveChanged: Qt.callLater(tasks.refresh)
             onAppChanged: Qt.callLater(tasks.refresh)
-            onAreaChanged: sizes.start()
+            onCoverChanged: Qt.callLater(tasks.refresh)
             onFullScreenChanged: Qt.callLater(tasks.refresh)
             onMaximizedChanged: Qt.callLater(tasks.refresh)
             onMinimizedChanged: Qt.callLater(tasks.refresh)
@@ -60,15 +62,15 @@ Item {
         onItemRemoved: Qt.callLater(tasks.refresh)
     }
 
-    // Al arrastrar o cambiar de tamaño, como mucho cinco veces por segundo.
-    Timer { id: sizes; interval: 200; onTriggered: tasks.refresh() }
-
-    // Cuánto de la pantalla tapa una ventana, de 0 a 1.
-    function share(r) {
+    // Cuánto de la pantalla tapa una ventana: 2 desde el 90 %, 1 desde el 85 %, 0 menos.
+    function steps(r) {
+        if (!r)
+            return 0;
         const s = tasks.screenGeometry;
         const w = Math.min(r.x + r.width, s.x + s.width) - Math.max(r.x, s.x);
         const h = Math.min(r.y + r.height, s.y + s.height) - Math.max(r.y, s.y);
-        return w > 0 && h > 0 && s.width > 0 && s.height > 0 ? w * h / (s.width * s.height) : 0;
+        const part = w > 0 && h > 0 && s.width > 0 && s.height > 0 ? w * h / (s.width * s.height) : 0;
+        return part >= 0.9 ? 2 : part >= 0.85 ? 1 : 0;
     }
 
     // Se llama con Qt.callLater: junta los cambios seguidos y corre cuando la lista ya cambió.
@@ -87,14 +89,13 @@ Item {
                 active = true;
             if (w.app !== "")
                 apps.push([w.app, w.active]);
-            if (tasks.needSize)
-                most = Math.max(most, share(w.area));
+            most = Math.max(most, w.cover);
         }
         tasks.fullScreen = full;
         tasks.maximized = max;
         tasks.active = active;
         // Desde el 90 % y hasta bajar del 85 %, igual que `pause::covers_most` en el servicio.
-        tasks.covering = most >= (tasks.covering ? 0.85 : 0.9);
+        tasks.covering = most >= (tasks.covering ? 1 : 2);
         if (JSON.stringify(apps) !== JSON.stringify(tasks.apps))
             tasks.apps = apps;
     }

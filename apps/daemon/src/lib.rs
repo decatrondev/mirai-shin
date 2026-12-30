@@ -671,7 +671,6 @@ impl Daemon {
                 rules_problem: windows.rules.map(str::to_string),
                 active: windows.active,
                 covering: windows.covering,
-                covering_costs: windows.covering_costs,
                 hidden_counts: windows.hidden_counts,
                 light: light.map(str::to_string),
             }),
