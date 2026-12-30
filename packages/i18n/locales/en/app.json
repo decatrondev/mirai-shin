@@ -181,6 +181,7 @@
       ],
       "notes": [
         "Changes take effect at once.",
+        "If you do not want the icon next to the clock, remove it under “$t(settings.tray)”. Your wallpapers stay as they are.",
         "While the service is not running, only the theme and the language can be changed.",
         "Changing the folder does not move or delete your wallpapers. If you go back to the previous one, they show up again.",
         "The lighter copy has less detail and takes some disk space. Your original video does not change.",
@@ -398,6 +399,7 @@
     "noneText": "When you connect one, it shows up here by itself.",
     "number": "Monitor {{number}}",
     "copying": "Preparing the video: {{percent}}%",
+    "originalTitle": "Monitor {{number}}: “{{title}}” is showing the original video",
     "problemTitle": "Monitor {{number}}: “{{title}}” could not be shown",
     "problem": "This wallpaper could not be shown",
     "paused": "Paused: {{reason}}",
@@ -428,6 +430,11 @@
     "listToAll": "Use this playlist on all",
     "clear": "Remove the wallpaper",
     "clearAll": "Remove the wallpaper from all"
+  },
+  "original": {
+    "copy_unavailable": "The lighter copy could not be made because ffmpeg is missing (the Flatpak version already includes it; on any other Linux, install the “ffmpeg” package; on Windows it comes with the app: if ffmpeg.exe or one of the DLLs that go with it is missing, extract the whole zip again). Meanwhile, the computer works harder.",
+    "copy_failed": "The lighter copy could not be made (there is not enough disk space, or it lacks what it needs to read that format). Meanwhile, the computer works harder. Choosing the wallpaper again tries once more.",
+    "other": "The lighter copy could not be made ({{code}}). Meanwhile, the computer works harder."
   },
   "problem": {
     "wallpaper_not_found": "That wallpaper is not in the current wallpapers folder. This is not an error: choose another one, or go back in Settings to the folder that has it. The fallback color is shown.",
@@ -470,10 +477,13 @@
     "other": "This desktop did not allow setting the wallpaper (code: {{code}})."
   },
   "settings": {
-    "needsService": "Starting with the computer, the wallpapers folder, videos and logs can be changed while the service is on. Turn it on from My library.",
+    "needsService": "Starting with the computer, the tray icon, the wallpapers folder, videos and logs can be changed while the service is on. Turn it on from My library.",
     "startup": "When the computer starts",
     "startupText": "So your wallpapers show up on their own when you log in, without opening this window.",
     "autostart": "Show my wallpapers when I log in",
+    "tray": "Tray icon",
+    "trayText": "Next to the clock, to pause, go to the next wallpaper in the playlist, open this window or quit. “Quit” turns the service off and removes the wallpapers; what you chose is not lost.",
+    "trayShow": "Show the icon",
     "autostartAsking": "Waiting for your desktop. If it asks whether {{brand}} can start on its own, accept.",
     "folderText": "What you import is kept here. Choosing another one does not move or delete anything from the current one.",
     "folderMissing": "It cannot be found. If it is on an external drive, connect it; otherwise, choose another one.",
@@ -562,6 +572,11 @@
     "autostart_bad_path": "The folder {{brand}} is in has a very long path, or a character the system does not accept here (for example “=”). Move it to another folder and try again.",
     "autostart_denied": "Your desktop did not allow {{brand}} to start on its own. You can allow it in your system settings and try again.",
     "autostart_unavailable": "This desktop did not answer when asked to let {{brand}} start on its own. You can add miraishin-daemon to the startup programs in your system settings.",
+    "tray_missing": "The icon’s program (miraishin-tray) is missing; it goes next to miraishin-daemon. Install {{brand}} again or extract the whole package again.",
+    "tray_failed": "The icon could not open or closed on its own. Turn it off and on here to try again.",
+    "tray_no_host": "This desktop has nowhere to show the icon right now. This is not an error: everything the icon does can also be done from this window or with miraishin-ctl. In Waybar, add the “tray” module to its configuration; GNOME needs the AppIndicator extension. If a tray shows up later, the icon appears on its own.",
+    "playlist_not_in_use": "No playlist is in use.",
+    "playlist_no_other": "The playlist in use has no other wallpaper that can be shown.",
     "autostart_by_hand": "It is saved, but Sway, Hyprland and similar desktops do not always open startup programs on their own. If you do not see your wallpapers next time you log in, add this command to your desktop’s configuration:",
     "open_failed": "The folder could not be opened. Find it with your file manager: the path is above.",
     "playlist_not_found": "That playlist no longer exists.",

@@ -96,6 +96,7 @@ fn parse(args: &[String]) -> Parsed {
             }
         }
         ["playlists"] => run(methods::PLAYLISTS_LIST, Value::Null),
+        ["next"] => run(methods::PLAYLISTS_NEXT, Value::Null),
         ["play", "off"] => run(methods::PLAYLISTS_STOP, json!({ "output": monitor })),
         ["play", v] => match integer(v) {
             Some(id) => run(
@@ -130,6 +131,7 @@ const KNOWN: &[&str] = &[
     "fps",
     "playlists",
     "play",
+    "next",
     "help",
 ];
 
@@ -328,7 +330,10 @@ fn print_human(lang: Language, method: &str, value: Value) {
             println!("{}", t(lang, "playlist_stopped"));
             print_outputs(lang, value);
         }
-        methods::WALLPAPER_SET | methods::WALLPAPER_CLEAR | methods::PLAYLISTS_PLAY => {
+        methods::WALLPAPER_SET
+        | methods::WALLPAPER_CLEAR
+        | methods::PLAYLISTS_PLAY
+        | methods::PLAYLISTS_NEXT => {
             let list: OutputsList = serde_json::from_value(value.clone()).unwrap_or_default();
             if list.surface_available {
                 println!("{}", t(lang, "applied"));
@@ -421,6 +426,8 @@ fn explained(code: &str) -> Option<&'static str> {
         codes::OUT_OF_RANGE => "err_out_of_range",
         codes::PLAYLIST_NOT_FOUND => "err_playlist_not_found",
         codes::PLAYLIST_EMPTY => "err_playlist_empty",
+        codes::PLAYLIST_NOT_IN_USE => "err_playlist_not_in_use",
+        codes::PLAYLIST_NO_OTHER => "err_playlist_no_other",
         _ => return None,
     })
 }
@@ -530,6 +537,10 @@ fn print_outputs(lang: Language, value: Value) {
                 }
             }
             (None, _) => t(lang, "outputs_empty").to_string(),
+        };
+        let what = match &o.copy_problem {
+            Some(_) => format!("{what} — {}", t(lang, "outputs_copy_skipped")),
+            None => what,
         };
         let what = match &o.paused {
             Some(reason) => {
@@ -662,6 +673,8 @@ mod tests {
             run(&["play", "off"]),
             (methods::PLAYLISTS_STOP, json!({"output": null}))
         );
+        assert_eq!(run(&["next"]), (methods::PLAYLISTS_NEXT, Value::Null));
+        assert_eq!(p(&["next", "2"]), Parsed::Bad("extra_argument", "2".into()));
         assert_eq!(p(&["play"]), Parsed::Bad("needs_value", "play".into()));
         assert_eq!(
             p(&["play", "Noche"]),

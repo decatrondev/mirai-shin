@@ -29,6 +29,12 @@ function Loaded({ aimed, onAim }: Props) {
           <p>{codeText(t, 'problem', o.problem)}</p>
         </div>
       ))}
+      {items.map((o, i) => o.copy_problem && !o.problem && (
+        <div className="note" role="status" key={o.name}>
+          <b>{t('monitors.originalTitle', { number: i + 1, title: titleOf(library.data, o.wallpaper) })}</b>
+          <p>{codeText(t, 'original', o.copy_problem)}</p>
+        </div>
+      ))}
       {items.length > 0 && <Stage outputs={items} aimed={aimed} onAim={onAim} />}
       {!arrange(items).real && <p className="muted stage-note">{t('monitors.inRow')}</p>}
       {items.length > 0 && (

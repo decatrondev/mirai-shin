@@ -40,6 +40,7 @@ async fn start(root: &Path, autostart: Place) -> (Client, tokio::task::JoinHandl
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart,
         stats: None,
+        tray: "no-hay-icono".into(),
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     for _ in 0..200 {
@@ -134,6 +135,39 @@ async fn idioma_copia_y_registro() {
         (&json!("en"), &json!(true))
     );
     assert!(std::fs::read_to_string(&file).unwrap().starts_with("esto"));
+    stop(c, task).await;
+}
+
+/// En las pruebas no hay programa del icono: se dice, y el ajuste se guarda igual.
+#[tokio::test]
+async fn icono_de_la_bandeja() {
+    let t = tempfile::tempdir().unwrap();
+    let (mut c, task) = start(t.path(), Place::Nowhere).await;
+    let tray = now(&mut c).await["tray"].clone();
+    assert_eq!(tray, json!({"on": true, "problem": "tray_missing"}));
+    let s = c
+        .call(methods::SETTINGS_SET, json!({"tray": false}))
+        .await
+        .unwrap();
+    assert_eq!(s["tray"], json!({"on": false, "problem": null}));
+    // Cambiar otra cosa no lo enciende.
+    let s = c
+        .call(methods::SETTINGS_SET, json!({"language": "en"}))
+        .await
+        .unwrap();
+    assert_eq!(s["tray"]["on"], json!(false));
+    // Un icono que no abrió este daemon se tiene que cerrar.
+    let r = c
+        .call(
+            methods::TRAY_REPORT,
+            json!({"token": "otro", "visible": true}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r, json!({"stay": false}));
+    stop(c, task).await;
+    let (mut c, task) = start(t.path(), Place::Nowhere).await;
+    assert_eq!(now(&mut c).await["tray"]["on"], json!(false));
     stop(c, task).await;
 }
 

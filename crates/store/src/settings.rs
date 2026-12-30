@@ -80,7 +80,7 @@ impl LogLevel {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     /// `None` = la carpeta por defecto (`<datos>/wallpapers`).
     pub wallpapers_dir: Option<PathBuf>,
@@ -98,6 +98,23 @@ pub struct Settings {
     /// solo (no hay cómo preguntárselo). `None` = nunca se le pidió. Fuera de Flatpak se mira
     /// el sistema y esta clave no se usa.
     pub autostart: Option<bool>,
+    /// Mostrar el icono de la bandeja del sistema (fase 4.10).
+    pub tray: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            wallpapers_dir: None,
+            language: Language::default(),
+            log_level: LogLevel::default(),
+            video_saver: VideoSaver::default(),
+            pause: PauseSettings::default(),
+            playback: PlaybackSettings::default(),
+            autostart: None,
+            tray: true,
+        }
+    }
 }
 
 /// Aviso al leer los ajustes: clave con valor no válido (se usó el valor por defecto),
@@ -153,6 +170,12 @@ impl Settings {
             match item.as_bool() {
                 Some(b) => s.autostart = Some(b),
                 None => warnings.push(SettingsWarning::InvalidValue("autostart")),
+            }
+        }
+        if let Some(item) = doc.get("tray") {
+            match item.as_bool() {
+                Some(b) => s.tray = b,
+                None => warnings.push(SettingsWarning::InvalidValue("tray")),
             }
         }
         let p = &mut s.pause;
@@ -222,6 +245,7 @@ impl Settings {
         if let Some(b) = self.autostart {
             doc["autostart"] = value(b);
         }
+        doc["tray"] = value(self.tray);
         let p = &self.pause;
         for (key, v) in [
             ("pause_on_fullscreen", p.on_fullscreen),
@@ -297,6 +321,11 @@ mod tests {
                 SettingsWarning::InvalidValue("fps_limit")
             ]
         );
+        let (s, w) = Settings::parse("tray = false\n");
+        assert!(!s.tray && w.is_empty());
+        let (s, w) = Settings::parse("tray = 1\n");
+        assert!(s.tray);
+        assert_eq!(w, vec![SettingsWarning::InvalidValue("tray")]);
         let (s, w) = Settings::parse("speed = 9.0\n");
         assert_eq!(s.playback.speed, 1.0);
         assert_eq!(w, vec![SettingsWarning::InvalidValue("speed")]);

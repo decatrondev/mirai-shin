@@ -1695,6 +1695,7 @@ name = "miraishin-app"
 version = "0.1.0"
 dependencies = [
  "glib",
+ "gtk",
  "miraishin-app-bridge",
  "miraishin-brand",
  "miraishin-ipc",

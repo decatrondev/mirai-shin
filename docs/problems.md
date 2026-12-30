@@ -40,11 +40,22 @@ The app says on screen what is wrong and how to fix it. This page puts it all to
 | `copy_unavailable` | A [compatible copy](daemon.md#compatible-copies-of-videos) is needed and there is no `ffmpeg` | On Linux, install the `ffmpeg` package (the Flatpak includes it). On Windows, `ffmpeg.exe` or one of the DLLs that go with it is missing next to `miraishin-daemon.exe`: extract the whole zip again. |
 | `copy_failed` | The compatible copy could not be made | Check the free disk space and choose the wallpaper again. |
 
+With `copy_unavailable` and `copy_failed`, the original video is shown, which uses more power. The fallback color is left for when the original cannot be shown either.
+
 ## The video is still
 
 It is probably paused, which saves power. "Monitors" says why: an app in full screen, a maximized window, battery, or a locked or turned off screen. You choose which ones count in the panel of any wallpaper, under "Pause videos".
 
-If it says "by you", it was paused with `miraishin-ctl pause`: `miraishin-ctl resume` plays it again.
+If it says "by you", it was paused with `miraishin-ctl pause`: `miraishin-ctl resume`, or "Resume" in the tray icon, plays it again.
+
+## I do not see the icon next to the clock
+
+| What happens | What to do |
+|---|---|
+| On Windows it is kept under the "^" arrow in the taskbar | Drag it out to the taskbar. |
+| The desktop has nowhere to show it (`tray_no_host`) | In Waybar, add the `tray` module; on GNOME, install the AppIndicator extension. The icon appears on its own. This is not an error: the same can be done from the app or with `miraishin-ctl`. |
+| The icon's program is missing (`tray_missing`) | `miraishin-tray` goes next to `miraishin-daemon`. Install the app again or extract the whole zip again. |
+| The icon could not open or closed on its own (`tray_failed`) | In Settings, turn "Show the icon" off and on. |
 
 ## My wallpapers do not come back when I log in
 

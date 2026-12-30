@@ -1,8 +1,8 @@
 import type { TFunction } from 'i18next'
 import type { LibraryItem, Output, Usage } from './types'
 
-/** El texto de un código del daemon (`error.*`, `pause.*`, `problem.*`, `surface.*`), o el genérico si es uno que esta versión no conoce. */
-export const codeText = (t: TFunction, group: 'error' | 'pause' | 'problem' | 'surface' | 'thumbnail', code: string) =>
+/** El texto de un código del daemon (`error.*`, `original.*`, `pause.*`, `problem.*`, `surface.*`), o el genérico si es uno que esta versión no conoce. */
+export const codeText = (t: TFunction, group: 'error' | 'original' | 'pause' | 'problem' | 'surface' | 'thumbnail', code: string) =>
   t([`${group}.${code}`, `${group}.other`], { code })
 
 /** Qué le pasa a un fondo: `código` o `código:campo` (docs/wallpaper-format.md). */

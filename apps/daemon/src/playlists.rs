@@ -253,6 +253,40 @@ impl Playlists {
         Ok(())
     }
 
+    /// Pasa al siguiente donde haya una lista en uso, sin esperar su turno; el tiempo vuelve a
+    /// empezar. Con varias listas, avanzan todas.
+    pub async fn next(&self) -> Result<(), RpcError> {
+        {
+            let mut lib = self.lock();
+            let uses = lib.playlist_uses().map_err(internal)?;
+            if uses.is_empty() {
+                return Err(RpcError::new(codes::PLAYLIST_NOT_IN_USE));
+            }
+            let state = State::read(&lib).map_err(internal)?;
+            let now = Utc::now();
+            let mut turned = false;
+            for u in uses {
+                let Some(list) = state.lists.iter().find(|l| l.id == u.playlist) else {
+                    continue;
+                };
+                let items = items(list, &state.playable);
+                if let Some(turn) = playlist::next(&state.now(list, &items, &u, now, random())) {
+                    lib.turn(&u.output, &turn.folder, &turn.seen, now)
+                        .map_err(internal)?;
+                    tracing::info!(output = %u.output, playlist = u.playlist,
+                        folder = %turn.folder, "playlist turn by hand");
+                    turned = true;
+                }
+            }
+            if !turned {
+                return Err(RpcError::new(codes::PLAYLIST_NO_OTHER));
+            }
+        }
+        self.display.apply().await;
+        self.changed();
+        Ok(())
+    }
+
     /// En un monitor o en todos; con `only` y todos, solo donde se use esa lista.
     pub fn stop(&self, output: &str, only: Option<i64>) -> Result<(), RpcError> {
         let mut lib = self.lock();
@@ -322,8 +356,19 @@ impl State {
 
     fn step(&self, list: &Playlist, u: &PlaylistUse, now: DateTime<Utc>, random: u64) -> Step {
         let items = items(list, &self.playable);
-        playlist::step(&Now {
-            items: &items,
+        playlist::step(&self.now(list, &items, u, now, random))
+    }
+
+    fn now<'a>(
+        &'a self,
+        list: &Playlist,
+        items: &'a [Item<'a>],
+        u: &'a PlaylistUse,
+        now: DateTime<Utc>,
+        random: u64,
+    ) -> Now<'a> {
+        Now {
+            items,
             every: Duration::from_secs(list.every_secs),
             shuffle: list.shuffle,
             current: self
@@ -334,7 +379,7 @@ impl State {
             elapsed: (now - u.changed_at).to_std().ok(),
             seen: &u.seen,
             random,
-        })
+        }
     }
 
     fn use_info(

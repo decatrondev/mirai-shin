@@ -40,11 +40,22 @@ La app dice en pantalla qué pasa y cómo arreglarlo. Esta página lo junta todo
 | `copy_unavailable` | Hace falta una [copia compatible](daemon.md#copias-compatibles-de-los-videos) y no hay `ffmpeg` | En Linux, instala el paquete `ffmpeg` (el Flatpak ya lo trae). En Windows, falta `ffmpeg.exe` o una de las DLL que lo acompañan junto a `miraishin-daemon.exe`: descomprime otra vez el zip completo. |
 | `copy_failed` | No se pudo hacer la copia compatible | Revisa el espacio libre en el disco y elige el fondo otra vez. |
 
+Con `copy_unavailable` y `copy_failed` se muestra el video original, que gasta más. El color de respaldo queda para cuando el original tampoco se puede ver.
+
 ## El video está quieto
 
 Lo más probable es que esté en pausa, para ahorrar energía. «Monitores» dice por qué: una app en pantalla completa, una ventana maximizada, la batería, o la pantalla bloqueada o apagada. Cuáles cuentan se elige en el panel de cualquier fondo, en «Pausar los videos».
 
-Si dice «a mano», se pausó con `miraishin-ctl pause`: con `miraishin-ctl resume` sigue.
+Si dice «a mano», se pausó con `miraishin-ctl pause`: con `miraishin-ctl resume` o «Reanudar», en el icono de la bandeja, sigue.
+
+## No veo el icono junto al reloj
+
+| Qué pasa | Qué hacer |
+|---|---|
+| En Windows está guardado en la flecha «^» de la barra de tareas | Arrástralo a la barra. |
+| El escritorio no tiene dónde mostrarlo (`tray_no_host`) | En Waybar, agrega el módulo `tray`; en GNOME, instala la extensión AppIndicator. El icono aparece solo. No es un error: lo mismo se puede hacer desde la app o con `miraishin-ctl`. |
+| Falta el programa del icono (`tray_missing`) | `miraishin-tray` va junto a `miraishin-daemon`. Vuelve a instalar la app o descomprime otra vez el zip completo. |
+| El icono no se pudo abrir o se cerró solo (`tray_failed`) | En Ajustes, apaga y enciende «Mostrar el icono». |
 
 ## Mis fondos no vuelven al iniciar sesión
 

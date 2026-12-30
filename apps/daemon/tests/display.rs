@@ -263,6 +263,7 @@ fn start_full(
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart: miraishin_daemon::autostart::Place::Nowhere,
         stats: None,
+        tray: "no-hay-icono".into(),
     };
     tokio::spawn(async move {
         run(config).await.unwrap();
@@ -506,6 +507,7 @@ async fn sin_superficie_se_guarda_igual() {
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart: miraishin_daemon::autostart::Place::Nowhere,
         stats: None,
+        tray: "no-hay-icono".into(),
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     let mut c = connect(&ep).await;
@@ -672,7 +674,6 @@ fn fake_ffmpeg_with(
     p
 }
 
-#[cfg(unix)]
 fn playing(screen: &Shared, output: &str) -> Option<String> {
     let s = screen.lock().unwrap();
     s.videos
@@ -771,7 +772,7 @@ async fn copias_compatibles() {
     );
     stop(c, task).await;
 
-    // 3. La copia falla: color de respaldo y el código.
+    // 3. La copia de ahorro falla: el original, con un aviso y no con un problema.
     std::fs::remove_dir_all(&dir).unwrap();
     let screen: Shared = Arc::new(Mutex::new(Screen {
         outputs: vec![out("DP-1", 10, 10, 120)],
@@ -780,10 +781,11 @@ async fn copias_compatibles() {
     }));
     let task = start_with(&paths, &ep, &screen, env(true, fake_ffmpeg(t.path(), true)));
     let mut c = connect(&ep).await;
-    wait_for(|| color(&screen, "DP-1") == Some(FALLBACK)).await;
+    let original = wall.join("olas/v.mp4").to_string_lossy().into_owned();
+    wait_for(|| playing(&screen, "DP-1").as_deref() == Some(original.as_str())).await;
     let list = c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap();
-    assert_eq!(list["items"][0]["problem"], json!("copy_failed"));
-    assert_eq!(playing(&screen, "DP-1"), None);
+    assert_eq!(list["items"][0]["copy_problem"], json!("copy_failed"));
+    assert_eq!(list["items"][0]["problem"], Value::Null);
     stop(c, task).await;
 
     // 4. Sin GPU real, pero el video ya es de ahorro (720p30 H.264): el original, sin copia.
@@ -851,6 +853,114 @@ async fn copias_compatibles() {
     wait_for(|| color(&screen, "DP-1") == Some(FALLBACK)).await;
     let list = c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap();
     assert_eq!(list["items"][0]["problem"], json!("video_damaged"));
+    stop(c, task).await;
+}
+
+/// Sin `ffmpeg` (fase 4.10): el original con un aviso, y el respaldo solo si tampoco se ve.
+#[tokio::test]
+async fn sin_copia_se_ve_el_original() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    let wall = paths.default_wallpapers_dir();
+    video_wallpaper(&wall, "olas");
+    let original = wall
+        .join("olas")
+        .join("v.mp4")
+        .to_string_lossy()
+        .into_owned();
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 10, 10, 120)],
+        plays_video: true,
+        ..Screen::default()
+    }));
+    // Sin tarjeta gráfica real y en «automática»: empieza por la copia de ahorro.
+    let env = miraishin_daemon::VideoEnv {
+        no_real_gpu: true,
+        ffmpeg: None,
+        check_delays: vec![Duration::from_millis(50)],
+    };
+    let task = start_with(&paths, &ep, &screen, env);
+    let mut c = connect(&ep).await;
+    let set = json!({"folder": "olas"});
+    c.call(methods::WALLPAPER_SET, set.clone()).await.unwrap();
+    wait_for(|| playing(&screen, "DP-1").as_deref() == Some(original.as_str())).await;
+    let first = |list: Value| list["items"][0].clone();
+    let o = first(c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap());
+    assert_eq!(o["copy_problem"], json!("copy_unavailable"));
+    assert_eq!((&o["problem"], &o["video"]), (&Value::Null, &json!(true)));
+
+    // A saltos es mejor que un color.
+    let says = |code: &str| {
+        let mut s = screen.lock().unwrap();
+        s.video_problems.insert("DP-1".into(), code.into());
+    };
+    says("video_too_slow");
+    c.call(methods::WALLPAPER_SET, set.clone()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(playing(&screen, "DP-1").as_deref(), Some(original.as_str()));
+
+    // Este equipo no lo puede leer: el respaldo, y se dice lo que se puede arreglar.
+    says("video_no_decoder");
+    c.call(methods::WALLPAPER_SET, set.clone()).await.unwrap();
+    wait_for(|| color(&screen, "DP-1") == Some(FALLBACK)).await;
+    let o = first(c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap());
+    assert_eq!(o["problem"], json!("copy_unavailable"));
+    assert_eq!(
+        (&o["copy_problem"], &o["video"]),
+        (&Value::Null, &json!(false))
+    );
+
+    // Cambiar el ajuste vuelve a decidir desde cero.
+    screen.lock().unwrap().video_problems.clear();
+    for saver in ["off", "on"] {
+        c.call(methods::SETTINGS_SET, json!({ "video_saver": saver }))
+            .await
+            .unwrap();
+        c.call(methods::WALLPAPER_SET, set.clone()).await.unwrap();
+        wait_for(|| playing(&screen, "DP-1").as_deref() == Some(original.as_str())).await;
+    }
+    wait_for(|| screen.lock().unwrap().frames.is_empty()).await;
+    stop(c, task).await;
+}
+
+/// «Salir» quita los fondos; apagar, como siempre, no. Lo elegido vuelve en los dos casos.
+#[tokio::test]
+async fn salir_quita_los_fondos() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    image_wallpaper(&paths.default_wallpapers_dir(), "rojo", RED);
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120), out("DP-2", 40, 40, 120)],
+        ..Screen::default()
+    }));
+    let ep = endpoint(t.path());
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    c.call(methods::WALLPAPER_SET, json!({"folder": "rojo"}))
+        .await
+        .unwrap();
+    stop(c, task).await;
+    assert_eq!(color(&screen, "DP-1"), Some(RED), "apagar no los quita");
+
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    wait_for(|| screen.lock().unwrap().frames.len() == 2).await;
+    c.call(methods::SHUTDOWN, json!({"clear": true}))
+        .await
+        .unwrap();
+    // Avisa antes de cortar: así el icono sabe que no fue una falla.
+    while c.next_event().await.unwrap().event != events::STOPPING {}
+    drop(c);
+    tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(screen.lock().unwrap().frames.is_empty());
+
+    let task = start(&paths, &ep, &screen);
+    let c = connect(&ep).await;
+    wait_for(|| color(&screen, "DP-2") == Some(RED)).await;
     stop(c, task).await;
 }
 
@@ -1762,6 +1872,73 @@ async fn listas_crear_cambiar_y_usar() {
 /// Lo que ya tocaba con el daemon apagado cambia al arrancar, una sola vez; y lo que falta se
 /// espera de verdad, sin que nadie lo pida.
 #[tokio::test]
+async fn siguiente_a_mano() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let wall = paths.default_wallpapers_dir();
+    for (folder, rgba) in [("rojo", RED), ("azul", BLUE)] {
+        image_wallpaper(&wall, folder, rgba);
+    }
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 20, 20, 120), out("DP-2", 20, 20, 120)],
+        ..Screen::default()
+    }));
+    let ep = endpoint(t.path());
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    let r = c.call(methods::PLAYLISTS_NEXT, Value::Null).await;
+    assert_eq!(code(r), codes::PLAYLIST_NOT_IN_USE);
+
+    let mut ids = Vec::new();
+    for folders in [
+        json!(["rojo", "azul"]),
+        json!(["azul", "rojo"]),
+        json!(["rojo"]),
+    ] {
+        let made = c
+            .call(
+                methods::PLAYLISTS_CREATE,
+                json!({"name": "x", "folders": folders}),
+            )
+            .await
+            .unwrap();
+        ids.push(made["id"].clone());
+    }
+    // Con una lista en cada monitor, avanzan las dos.
+    for (n, output) in ["DP-1", "DP-2"].iter().enumerate() {
+        c.call(
+            methods::PLAYLISTS_PLAY,
+            json!({"id": ids[n], "output": output}),
+        )
+        .await
+        .unwrap();
+    }
+    let both = |screen: &Shared| (color(screen, "DP-1"), color(screen, "DP-2"));
+    assert_eq!(both(&screen), (Some(RED), Some(BLUE)));
+    let list = c.call(methods::PLAYLISTS_NEXT, Value::Null).await.unwrap();
+    assert_eq!(both(&screen), (Some(BLUE), Some(RED)));
+    assert_eq!(list["items"][0]["wallpaper"], json!("azul"));
+    // Después del último, el primero.
+    c.call(methods::PLAYLISTS_NEXT, Value::Null).await.unwrap();
+    assert_eq!(both(&screen), (Some(RED), Some(BLUE)));
+
+    // Una lista con un solo fondo no tiene a dónde ir.
+    c.call(methods::PLAYLISTS_STOP, Value::Null).await.unwrap();
+    for output in ["DP-1", "DP-2"] {
+        c.call(
+            methods::PLAYLISTS_PLAY,
+            json!({"id": ids[2], "output": output}),
+        )
+        .await
+        .unwrap();
+    }
+    let r = c.call(methods::PLAYLISTS_NEXT, Value::Null).await;
+    assert_eq!(code(r), codes::PLAYLIST_NO_OTHER);
+    assert_eq!(both(&screen), (Some(RED), Some(RED)));
+    stop(c, task).await;
+}
+
+#[tokio::test]
 async fn listas_cambian_solas() {
     let t = tempfile::tempdir().unwrap();
     let ago = |secs| chrono::Utc::now() - chrono::Duration::seconds(secs);
@@ -1983,6 +2160,7 @@ async fn contesta_mientras_espera_al_escritorio() {
         program: env!("CARGO_BIN_EXE_miraishin-daemon").into(),
         autostart: miraishin_daemon::autostart::Place::Nowhere,
         stats: None,
+        tray: "no-hay-icono".into(),
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     let mut c = connect(&ep).await;

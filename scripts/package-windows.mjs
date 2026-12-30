@@ -1,4 +1,4 @@
-// Arma el zip de prueba para Windows: la app, el servicio, miraishin-ctl, las DLL de video, ffmpeg y las licencias.
+// Arma el zip de prueba para Windows: la app, el servicio, el icono de la bandeja, miraishin-ctl, las DLL de video, ffmpeg y las licencias.
 // Uso, en Windows: npm run package:windows
 // Las DLL, ffmpeg.exe, licenses/ y VERSIONES.txt salen de packaging/windows/dist (lo que deja build-libmpv.sh) y tienen
 // que ser los de packaging/windows/SHA256SUMS, igual que las licencias de packaging/windows/licenses (código que va
@@ -42,7 +42,7 @@ const wrong = compare([...listing(video), ...listing(inner, 'licenses/')], sums)
 if (wrong.length) stop('packaging/windows/dist y packaging/windows/licenses no coinciden con packaging/windows/SHA256SUMS:', wrong)
 console.log(`Video: ${sums.size} archivos con el SHA-256 esperado.`)
 
-// 2. Los programas. El servicio y miraishin-ctl llevan adentro el runtime de Visual C++, que un Windows limpio no tiene
+// 2. Los programas. El servicio, el icono y miraishin-ctl llevan adentro el runtime de Visual C++, que un Windows limpio no tiene
 // (la app ya lo lleva: lo hace Tauri). Van en su propia carpeta de compilación para no rehacer la de siempre.
 const version = JSON.parse(run('cargo', ['metadata', '--format-version', '1', '--no-deps', '--locked'])).packages.find(p => p.name === 'miraishin-daemon').version
 const commit = run('git', ['rev-parse', 'HEAD']), dirty = run('git', ['status', '--porcelain']) !== ''
@@ -50,7 +50,7 @@ if (dirty) console.warn('Aviso: hay cambios sin commit. El zip lo dice en su nom
 const build = (cmd, args, env = {}, shell = false) => new Promise(done => spawn(cmd, args, { cwd: root, env: { ...process.env, ...env }, stdio: 'inherit', shell }).on('error', () => done(1)).on('close', done))
 if (await build('npm', ['run', '-s', 'build:app'], {}, true)) stop('No compiló la interfaz.')
 const codes = await Promise.all([
-  build('cargo', ['build', '--release', '--locked', '--target', target, '-p', 'miraishin-daemon', '-p', 'miraishin-ctl'], { CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: '-C target-feature=+crt-static' }),
+  build('cargo', ['build', '--release', '--locked', '--target', target, '-p', 'miraishin-daemon', '-p', 'miraishin-ctl', '-p', 'miraishin-tray'], { CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: '-C target-feature=+crt-static' }),
   build('cargo', ['build', '--release', '--locked', '--features', 'tauri/custom-protocol', '--manifest-path', 'apps/app/src-tauri/Cargo.toml']),
 ])
 if (codes.some(Boolean)) stop('No compiló algún programa: el motivo está arriba.')
@@ -61,7 +61,7 @@ const work = mkdtempSync(join(tmpdir(), 'paquete-')), stage = join(work, brand.n
 process.on('exit', () => rmSync(work, { recursive: true, force: true }))
 cpSync(video, stage, { recursive: true })
 cpSync(inner, join(stage, 'licenses'), { recursive: true })
-const programs = ['miraishin-app.exe', 'miraishin-daemon.exe', 'miraishin-ctl.exe']
+const programs = ['miraishin-app.exe', 'miraishin-daemon.exe', 'miraishin-ctl.exe', 'miraishin-tray.exe']
 cpSync(join(root, 'apps/app/src-tauri/target/release', programs[0]), join(stage, programs[0]))
 for (const p of programs.slice(1)) cpSync(join(root, 'target', target, 'release', p), join(stage, p))
 
@@ -106,7 +106,7 @@ function notices(file, title, libs) {
 }
 
 const crates = new Map()
-for (const [manifest, roots] of [['Cargo.toml', ['miraishin-daemon', 'miraishin-ctl']], ['apps/app/src-tauri/Cargo.toml', ['miraishin-app']]]) {
+for (const [manifest, roots] of [['Cargo.toml', ['miraishin-daemon', 'miraishin-ctl', 'miraishin-tray']], ['apps/app/src-tauri/Cargo.toml', ['miraishin-app']]]) {
   const data = JSON.parse(run('cargo', ['metadata', '--format-version', '1', '--locked', '--filter-platform', target, '--manifest-path', manifest]))
   const packages = new Map(data.packages.map(p => [p.id, p])), nodes = new Map(data.resolve.nodes.map(n => [n.id, n]))
   const seen = new Set(data.packages.filter(p => roots.includes(p.name)).map(p => p.id))

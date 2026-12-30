@@ -10,6 +10,7 @@ pub mod power;
 pub mod session;
 pub mod stats;
 pub mod thumbs;
+pub mod tray;
 
 use autostart::Autostart;
 use chrono::Utc;
@@ -24,8 +25,9 @@ use miraishin_ipc::{
     FolderSetParams, Handler, HandlerFuture, HelloParams, HelloResult, ImportParams, LibraryItem,
     LibraryList, Listener, PauseInfo, PauseSetParams, PlaybackInfo, PlaybackParams,
     PlaybackSetParams, PlaylistIdParams, PlaylistPlayParams, PlaylistStopParams, RescanResult,
-    RpcError, SettingsInfo, SettingsSetParams, StatusResult, ThumbnailResult, WallpaperClearParams,
-    WallpaperModeParams, WallpaperSetParams, Watching, PROTOCOL_VERSION,
+    RpcError, SettingsInfo, SettingsSetParams, ShutdownParams, StatusResult, ThumbnailResult,
+    TrayReportResult, WallpaperClearParams, WallpaperModeParams, WallpaperSetParams, Watching,
+    PROTOCOL_VERSION,
 };
 use miraishin_license::LicenseProvider;
 use miraishin_store::library::{StoreError, MISSING_MANIFEST};
@@ -37,10 +39,12 @@ use serde_json::{json, Value};
 use session::{LockState, SessionEvent};
 use stats::Stats;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use thumbs::{Media, Thumbs};
 use tokio::sync::{broadcast, Notify};
+use tray::Tray;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -74,6 +78,8 @@ pub const METHODS: &[&str] = &[
     methods::PLAYLISTS_DELETE,
     methods::PLAYLISTS_PLAY,
     methods::PLAYLISTS_STOP,
+    methods::PLAYLISTS_NEXT,
+    methods::TRAY_REPORT,
     methods::STATS_WATCH,
 ];
 
@@ -103,6 +109,8 @@ pub struct RunConfig {
     pub autostart: autostart::Place,
     /// De dónde sale el consumo. `None` = de este equipo (`stats::system`).
     pub stats: Option<stats::ProbeFactory>,
+    /// El programa del icono de la bandeja (`tray::own_program`).
+    pub tray: PathBuf,
 }
 
 /// La carpeta de fondos que vale ahora: se puede cambiar con el daemon andando (fase 4.6).
@@ -311,7 +319,11 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         stats::Pace::default(),
         events_tx.clone(),
     );
+    let tray = Tray::new(config.tray, events_tx.clone());
+    let clear_on_exit = Arc::new(AtomicBool::new(false));
     let daemon = Arc::new(Daemon {
+        tray: tray.clone(),
+        clear_on_exit: clear_on_exit.clone(),
         stats,
         library,
         scanner,
@@ -347,19 +359,26 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
     // Después de leer la carpeta: ya se sabe qué fondos se pueden mostrar.
     let turns = tokio::spawn(playlists.run());
 
+    tray.set(settings.tray);
+
     let stop = shutdown.clone();
+    let goodbye = events_tx.clone();
+    let icon = tray.clone();
     serve(listener, daemon, events_tx, async move {
         tokio::select! {
             _ = stop.notified() => tracing::info!("shutdown requested over ipc"),
             _ = termination() => tracing::info!("shutdown by signal"),
         }
+        icon.stop();
+        let _ = goodbye.send(Event::new(events::STOPPING, json!({})));
     })
     .await;
     // Deja salir la respuesta a `shutdown` antes de cerrar.
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     // Espera a que el hilo del fondo suelte la superficie (bloquea: fuera del runtime).
     turns.abort();
-    let _ = tokio::task::spawn_blocking(move || screen.stop()).await;
+    let clear = clear_on_exit.load(Ordering::Relaxed);
+    let _ = tokio::task::spawn_blocking(move || screen.stop(clear)).await;
     tracing::info!("daemon stopped");
     Ok(())
 }
@@ -441,6 +460,9 @@ struct General {
 }
 
 struct Daemon {
+    tray: Tray,
+    /// «Salir»: al apagarse, quitar los fondos.
+    clear_on_exit: Arc<AtomicBool>,
     stats: Stats,
     library: Arc<Mutex<Library>>,
     scanner: Scanner,
@@ -669,12 +691,13 @@ impl Daemon {
             logs_dir: redact(&self.paths.logs_dir()),
             default_folder: g.default_folder,
             autostart: self.autostart.info(),
+            tray: Some(self.tray.info()),
             not_saved,
         }
     }
 
-    /// Cambia el idioma, la copia de ahorro o el nivel del registro (lo que venga), lo guarda y
-    /// lo aplica. Si algo no vale, no cambia nada.
+    /// Cambia el idioma, la copia de ahorro, el nivel del registro o el icono de la bandeja (lo
+    /// que venga), lo guarda y lo aplica. Si algo no vale, no cambia nada.
     async fn set_settings(&self, p: SettingsSetParams) -> Result<Value, RpcError> {
         fn read<T>(v: Option<String>, parse: fn(&str) -> Option<T>) -> Result<Option<T>, RpcError> {
             v.map(|v| parse(&v).ok_or_else(|| RpcError::new(codes::OUT_OF_RANGE)))
@@ -694,7 +717,12 @@ impl Daemon {
                 (g.language, g.video_saver, g.log_level),
             )
         };
-        let saved = self.save_settings(|s| (s.language, s.video_saver, s.log_level) = now);
+        let tray = p.tray.unwrap_or(self.tray.info().on);
+        self.tray.set(tray);
+        let saved = self.save_settings(|s| {
+            (s.language, s.video_saver, s.log_level) = now;
+            s.tray = tray;
+        });
         if let Some(level) = level {
             self.log_level.set(level.as_str());
         }
@@ -834,6 +862,12 @@ impl Daemon {
         let mode = good_mode(p.mode.as_deref())?;
         let output = self.checked_output(p.output).await?;
         self.playlists.play(p.id, &output, mode.as_str()).await?;
+        to_value(self.display.outputs().await)
+    }
+
+    /// El fondo siguiente donde haya una lista en uso.
+    async fn next_in_playlists(&self) -> Result<Value, RpcError> {
+        self.playlists.next().await?;
         to_value(self.display.outputs().await)
     }
 
@@ -1033,7 +1067,17 @@ impl Handler for Daemon {
                     };
                     self.stop_playlist(p).await
                 }
+                methods::PLAYLISTS_NEXT => self.next_in_playlists().await,
+                methods::TRAY_REPORT => to_value(TrayReportResult {
+                    stay: self.tray.report(&parse(params)?),
+                }),
                 methods::SHUTDOWN => {
+                    let p: ShutdownParams = if params.is_null() {
+                        ShutdownParams::default()
+                    } else {
+                        parse(params)?
+                    };
+                    self.clear_on_exit.store(p.clear, Ordering::Relaxed);
                     self.shutdown.notify_one();
                     Ok(json!({ "stopping": true }))
                 }

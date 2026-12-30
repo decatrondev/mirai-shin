@@ -35,6 +35,8 @@ export type General = {
   /** Se usa la carpeta de fondos de siempre. */
   default_folder: boolean
   autostart: { state: 'on' | 'off' | 'asking' | 'unavailable'; problem: string | null; command: string | null }
+  /** El icono de la bandeja. `null` o ausente con un servicio anterior. */
+  tray?: { on: boolean; problem: string | null } | null
   not_saved?: boolean
 }
 
@@ -122,6 +124,8 @@ export type Output = {
   problem: string | null
   /** Si el video se ve con una copia, lo más que mide (`1280x720`). */
   copy?: string | null
+  /** Se ve el original porque no se pudo hacer la copia liviana: el código. */
+  copy_problem?: string | null
   copy_progress: number | null
   paused: string | null
   /** La lista que cambia su fondo: la suya o la de todos. */

@@ -17,13 +17,16 @@ SI FALTA ALGO
 - WebView2: es un componente gratuito de Microsoft que dibuja la ventana.
   Windows 11 lo trae. Si falta, la app te lo dice y te lleva a
   https://developer.microsoft.com/microsoft-edge/webview2/
+- El icono junto al reloj: Windows lo puede guardar en la flecha «^». Arrástralo
+  a la barra para verlo siempre.
 - Un archivo de esta carpeta (el servicio, una .dll o ffmpeg.exe): descomprime
   otra vez el zip completo. Si vuelve a faltar, revisa si tu antivirus lo quitó.
 
 PARA QUITARLA
 1. En Ajustes, apaga «{{t settings.autostart}}».
-2. Cierra la ventana. Abre PowerShell en esta carpeta y escribe:
-   .\miraishin-ctl.exe shutdown
+2. Cierra la ventana. En el icono de {{brand}}, junto al reloj, haz clic
+   derecho y elige «Salir». Si lo quitaste, abre PowerShell en esta carpeta y
+   escribe: .\miraishin-ctl.exe shutdown
 3. Borra esta carpeta.
 Tus fondos y ajustes quedan en %APPDATA%\{{appId}}
 por si vuelves. Si no los quieres, borra también esa carpeta.

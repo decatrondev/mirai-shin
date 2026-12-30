@@ -68,6 +68,7 @@ Cada cambio vale en el momento. Menos el tema y el idioma, todo necesita el daem
 
 - **Tema e idioma:** el idioma también lo usa `miraishin-ctl`. Si lo cambias con el daemon apagado, se le avisa al encenderlo.
 - **Poner los fondos al iniciar sesión:** arranca el daemon, no esta ventana. Viene apagado. Cómo se hace en cada sistema: [autoarranque](daemon.md#autoarranque).
+- **Icono en la bandeja:** el [icono junto al reloj](daemon.md#icono-de-la-bandeja). Viene encendido. Si este escritorio no tiene dónde mostrarlo, se dice aquí.
 - **Carpeta de fondos:** al elegir otra no se mueve ni se borra nada. Los fondos de la carpeta anterior dejan de verse en la app y vuelven si regresas a ella. Si un monitor mostraba un fondo que no está en la carpeta nueva, muestra un color liso y se explica. No se puede cambiar mientras se importa un archivo.
 - **Usar una copia más liviana del video** y **cuadros por segundo, como mucho:** para gastar menos ([detalles](daemon.md#copias-compatibles-de-los-videos)). En KDE Plasma el límite de cuadros se hace con una copia de cada video, que la primera vez tarda un poco.
 - **Registro:** cuánto anota el daemon, y un botón para abrir la carpeta de esos archivos. No se envían a nadie.
@@ -102,6 +103,10 @@ Una carpeta sin `manifest.json` no se puede quitar desde la app: podría tener a
 
 No es un error: el daemon no está corriendo. «Encender el servicio» abre el `miraishin-daemon` que está en la misma carpeta que la app. Si lo enciendes de otra forma, la app se conecta sola.
 
+## Una sola ventana
+
+Si abres la app cuando ya está abierta, pasa al frente la ventana que ya tenías, también si estaba minimizada. En algunos escritorios de Linux, el sistema puede solo marcarla en la barra de tareas.
+
 ## Compilar
 
 Hace falta Node.js 22 y Rust estable. En Linux, además, los archivos de desarrollo de WebKitGTK 4.1 (`libwebkit2gtk-4.1-dev` en Debian y Ubuntu, `webkit2gtk4.1-devel` en Fedora).
@@ -113,7 +118,7 @@ cd apps/app/src-tauri
 cargo build
 ```
 
-`npm run build:app` va primero porque la interfaz queda dentro del ejecutable. Para usar el botón de encender, copia `miraishin-daemon` junto a la app compilada.
+`npm run build:app` va primero porque la interfaz queda dentro del ejecutable. Para usar el botón de encender, copia `miraishin-daemon` junto a la app compilada, y `miraishin-tray` para tener el icono de la bandeja.
 
 `npm run dev:app` abre solo la interfaz en `http://127.0.0.1:5194`, con datos de ejemplo.
 
@@ -123,7 +128,7 @@ cargo build
 npm run package:windows
 ```
 
-Arma un zip en `dist/windows/` con la app, `miraishin-daemon`, `miraishin-ctl`, las DLL de video, `ffmpeg.exe`, las licencias y un `LEEME.txt` en español (`README.txt` en inglés). Corre en Windows de 64 bits; además de Node.js y Rust hace falta el SDK de Windows, que viene con las herramientas de compilación de Visual C++.
+Arma un zip en `dist/windows/` con la app, `miraishin-daemon`, `miraishin-tray`, `miraishin-ctl`, las DLL de video, `ffmpeg.exe`, las licencias y un `LEEME.txt` en español (`README.txt` en inglés). Corre en Windows de 64 bits; además de Node.js y Rust hace falta el SDK de Windows, que viene con las herramientas de compilación de Visual C++.
 
 Antes, `packaging/windows/dist/` tiene que tener lo que deja [`build-libmpv.sh`](../../packaging/windows/build-libmpv.sh): las DLL, `ffmpeg.exe`, `licenses/` y `VERSIONES.txt`. Los textos de licencia del código que va dentro de esas DLL ya están en [`packaging/windows/licenses/`](../../packaging/windows/licenses/LEEME-README.txt). Cada archivo se compara con su SHA-256 en [`SHA256SUMS`](../../packaging/windows/SHA256SUMS); si falta uno, sobra o es otro, el comando lo dice y no arma nada. Si vuelves a compilar esas piezas, revisa los archivos nuevos y actualiza esa lista.
 

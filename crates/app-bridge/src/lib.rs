@@ -6,8 +6,9 @@
 //! CI de siempre.
 
 mod launch;
+pub mod single;
 
-pub use launch::{daemon_path, open_url, start_daemon, LaunchError};
+pub use launch::{app_path, daemon_path, open_url, start_app, start_daemon, LaunchError};
 
 use miraishin_ipc::{methods, CallError, Client, Endpoint, Event, HelloResult, PROTOCOL_VERSION};
 use serde::Serialize;

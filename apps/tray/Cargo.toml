@@ -1,0 +1,48 @@
+[package]
+name = "miraishin-tray"
+description = "El icono de la bandeja del sistema: pausar, siguiente de la lista, abrir la app y salir. Lo abre el daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "miraishin-tray"
+path = "src/main.rs"
+
+[dependencies]
+miraishin-app-bridge = { workspace = true }
+miraishin-brand = { workspace = true }
+miraishin-locale = { workspace = true }
+miraishin-store = { workspace = true }
+miraishin-ipc = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# StatusNotifierItem. La 0.4 pide zbus 6; con esta hay una sola copia de zbus. Con `async-io`,
+# como el resto del proyecto: con `tokio` cambiaría también el zbus del daemon.
+ksni = { version = "0.3.9", default-features = false, features = ["async-io"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "linux")'.build-dependencies]
+# El dibujo de la app, achicado una vez al compilar: el programa no carga un lector de PNG.
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(windows)'.build-dependencies]
+miraishin-brand = { workspace = true }
+# Nombre, versión e ícono dentro del exe. Es la misma que ya usa Tauri.
+winresource = "0.1"
+
+[dev-dependencies]
+miraishin-core = { workspace = true }
+tempfile = { workspace = true }

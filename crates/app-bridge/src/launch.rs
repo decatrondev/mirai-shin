@@ -1,9 +1,13 @@
-//! Encender el daemon desde la app. Es otro proceso: sigue aunque la app se cierre.
+//! Abrir un programa desde otro: el daemon desde la app, y la app desde el icono de la bandeja. Son
+//! procesos aparte: cada uno sigue aunque el otro se cierre.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const DAEMON: &str = "miraishin-daemon";
+const APP: &str = "miraishin-app";
+/// El permiso para pasar al frente que da Wayland con cada clic.
+const ACTIVATION: &str = "XDG_ACTIVATION_TOKEN";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LaunchError {
@@ -25,21 +29,44 @@ impl LaunchError {
 /// El daemon va en la misma carpeta que la app, en el paquete de Windows y en el Flatpak.
 /// No se busca en `PATH`: solo se abre el que vino con esta app.
 pub fn daemon_path(app_exe: &Path) -> Option<PathBuf> {
-    let path = app_exe
+    beside(app_exe, DAEMON)
+}
+
+/// La app, junto al icono de la bandeja.
+pub fn app_path(tray_exe: &Path) -> Option<PathBuf> {
+    beside(tray_exe, APP)
+}
+
+fn beside(exe: &Path, name: &str) -> Option<PathBuf> {
+    let path = exe
         .parent()?
-        .join(format!("{DAEMON}{}", std::env::consts::EXE_SUFFIX));
+        .join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     path.is_file().then_some(path)
 }
 
 pub fn start_daemon(app_exe: &Path) -> Result<(), LaunchError> {
     let path = daemon_path(app_exe).ok_or(LaunchError::Missing)?;
-    let mut cmd = Command::new(path);
+    start(Command::new(path))
+}
+
+/// Abre la app. Si ya hay una ventana abierta, la nueva le avisa y se cierra (lo hace la app).
+pub fn start_app(tray_exe: &Path, activation: Option<&str>) -> Result<(), LaunchError> {
+    let mut cmd = Command::new(app_path(tray_exe).ok_or(LaunchError::Missing)?);
+    // El que heredó del daemon ya no vale.
+    match activation {
+        Some(token) => cmd.env(ACTIVATION, token),
+        None => cmd.env_remove(ACTIVATION),
+    };
+    start(cmd)
+}
+
+fn start(mut cmd: Command) -> Result<(), LaunchError> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     detach(&mut cmd);
     let mut child = cmd.spawn().map_err(|_| LaunchError::Failed)?;
-    // Si termina antes que la app, se recoge su salida para no dejar un proceso zombi.
+    // Si termina antes que este, se recoge su salida para no dejar un proceso zombi.
     std::thread::spawn(move || {
         let _ = child.wait();
     });

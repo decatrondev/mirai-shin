@@ -1,4 +1,4 @@
-# Flatpak de DESARROLLO (fases 1 y 2): daemon, ctl, la prueba de capa de fondo y libmpv.
+# Flatpak de DESARROLLO (fases 1 y 2): daemon, ctl, el icono de la bandeja, la prueba de capa de fondo y libmpv.
 # Para Flathub (fase 6) se cambia la compilación con red por fuentes fijas (cargo-sources.json).
 id: net.decatron.MiraiShin
 runtime: org.freedesktop.Platform
@@ -14,6 +14,9 @@ finish-args:
   # complemento de fondo; solo esa carpeta de Plasma, nada más de ~/.local/share.
   - --talk-name=org.kde.plasmashell
   - --filesystem=xdg-data/plasma/wallpapers:create
+  # El icono de la bandeja (4.10): solo anotarse con quien los muestra. Contesta por esa misma
+  # conexión, así que no necesita un nombre propio en el bus.
+  - --talk-name=org.kde.StatusNotifierWatcher
   # Video en Sway/Hyprland (fase 2): la GPU para dibujar (EGL) y decodificar (VA-API).
   - --device=dri
   # Pausar el video con batería (3.2), al bloquear y al suspender (3.4): solo leer UPower y
@@ -155,9 +158,10 @@ modules:
       build-args:
         - --share=network
     build-commands:
-      - cargo build --release --locked -p miraishin-daemon -p miraishin-ctl -p miraishin-layer-probe
+      - cargo build --release --locked -p miraishin-daemon -p miraishin-ctl -p miraishin-tray -p miraishin-layer-probe
       - install -Dm755 target/release/miraishin-daemon -t /app/bin
       - install -Dm755 target/release/miraishin-ctl -t /app/bin
+      - install -Dm755 target/release/miraishin-tray -t /app/bin
       - install -Dm755 target/release/miraishin-layer-probe -t /app/bin
       - install -Dm644 -t /app/share/licenses/${FLATPAK_ID} LICENSE LICENSE-EXCEPTION.md
     sources:

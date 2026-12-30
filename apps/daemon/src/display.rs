@@ -61,7 +61,8 @@ enum Msg {
     Folder(PathBuf, oneshot::Sender<()>),
     /// El escritorio ya está listo, o se dejó de esperar (código).
     Desktop(Result<(Box<dyn Surface>, &'static str), String>),
-    Stop,
+    /// `true`: antes de cerrar, quita los fondos (fase 4.10).
+    Stop(bool),
 }
 
 /// Cómo se manejan los videos que este equipo no reproduce bien (fase 2.9).
@@ -158,6 +159,7 @@ impl Display {
             tx: tx.clone(),
             video,
             levels: HashMap::new(),
+            unplayable: HashSet::new(),
             fits_saver: HashMap::new(),
             jobs: HashMap::new(),
             playing: HashMap::new(),
@@ -166,6 +168,7 @@ impl Display {
             failed: HashMap::new(),
             copying: HashMap::new(),
             copy_label: HashMap::new(),
+            copy_skipped: HashMap::new(),
             checks: Vec::new(),
             problems: HashMap::new(),
             surface: None,
@@ -305,8 +308,10 @@ impl Display {
     /// Para el hilo y espera (hasta `STOP_TIMEOUT`) a que suelte la superficie. Si el proceso
     /// sale antes, las bibliotecas de video se descargan mientras el hilo de Wayland todavía
     /// dibuja, y el daemon se cae al cerrar (visto en Sway con un video puesto).
-    pub fn stop(&self) {
-        let _ = self.tx.send(Msg::Stop);
+    ///
+    /// `clear`: antes quita los fondos. Hace falta en KDE, donde los dibuja Plasma.
+    pub fn stop(&self, clear: bool) {
+        let _ = self.tx.send(Msg::Stop(clear));
         let finished = self.finished.lock().unwrap_or_else(|p| p.into_inner());
         if let Err(mpsc::RecvTimeoutError::Timeout) = finished.recv_timeout(STOP_TIMEOUT) {
             tracing::warn!("the display thread did not stop in time");
@@ -331,6 +336,8 @@ struct Worker {
     video: VideoOptions,
     /// Nivel al que subió cada video (carpeta, versión) por no verse bien.
     levels: HashMap<(String, String), CopyLevel>,
+    /// Videos (carpeta, versión) cuyo original no se ve en este equipo.
+    unplayable: HashSet<(String, String)>,
     /// Videos (carpeta, versión) que ya son como la copia de ahorro: se leen una vez.
     fits_saver: HashMap<(String, String), bool>,
     /// Copias en curso y cuánto van.
@@ -347,6 +354,8 @@ struct Worker {
     copying: HashMap<String, (PathBuf, String)>,
     /// Monitores que muestran una copia, y su tamaño (`1280x720`).
     copy_label: HashMap<String, String>,
+    /// Monitores que muestran el original porque no se pudo hacer la copia, y por qué.
+    copy_skipped: HashMap<String, &'static str>,
     /// Cuándo preguntar si el video de un monitor se ve.
     checks: Vec<(Instant, String)>,
     /// El problema que tenía cada video la última vez que se preguntó: si cambia, se avisa.
@@ -451,9 +460,12 @@ impl Worker {
                     if done.is_some() {
                         // Un `set`/`rescan` explícito vuelve a intentar lo que no se pudo mostrar.
                         self.failed.clear();
-                        let problems = &self.problems;
-                        self.shown
-                            .retain(|o, s| s.problem.is_none() && !problems.contains_key(o));
+                        let (problems, skipped) = (&self.problems, &self.copy_skipped);
+                        self.shown.retain(|o, s| {
+                            s.problem.is_none()
+                                && !problems.contains_key(o)
+                                && !skipped.contains_key(o)
+                        });
                     }
                     self.apply();
                     if let Some(d) = done {
@@ -583,6 +595,7 @@ impl Worker {
                     }
                     // Se decide de nuevo desde cero, también para lo que ya había subido de nivel.
                     self.levels.clear();
+                    self.unplayable.clear();
                     self.failed.clear();
                     self.put_videos_again();
                     let _ = reply.send(());
@@ -593,11 +606,17 @@ impl Worker {
                     self.shown.clear();
                     self.failed.clear();
                     self.levels.clear();
+                    self.unplayable.clear();
                     self.fits_saver.clear();
                     self.infos.clear();
                     let _ = reply.send(());
                 }
-                Msg::Stop => break,
+                Msg::Stop(clear) => {
+                    if clear {
+                        self.clear_all();
+                    }
+                    break;
+                }
             }
         }
         self.forget_copies();
@@ -623,6 +642,19 @@ impl Worker {
                 || std::fs::remove_file(p).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
         });
         self.forget_at = (!self.unneeded.is_empty()).then(|| Instant::now() + FORGET_AFTER);
+    }
+
+    /// Quita los fondos sin tocar lo elegido: la próxima vez vuelven.
+    fn clear_all(&mut self) {
+        let Some(surface) = self.surface.as_mut() else {
+            return;
+        };
+        for o in surface.outputs() {
+            if let Err(e) = surface.clear(&o.name) {
+                tracing::warn!(output = %o.name, code = e.as_str(), "could not clear the wallpaper");
+            }
+        }
+        tracing::info!("wallpapers cleared");
     }
 
     fn assignments(library: &Mutex<Library>) -> Vec<Assignment> {
@@ -656,6 +688,7 @@ impl Worker {
                 self.videos.remove(&output.name);
                 self.copying.remove(&output.name);
                 self.copy_label.remove(&output.name);
+                self.copy_skipped.remove(&output.name);
                 self.fps_copy.remove(&output.name);
                 if self.shown.remove(&output.name).is_some() || self.first {
                     let _ = surface.clear(&output.name);
@@ -683,6 +716,7 @@ impl Worker {
             }
             self.copying.remove(&output.name);
             self.copy_label.remove(&output.name);
+            self.copy_skipped.remove(&output.name);
             self.fps_copy.remove(&output.name);
             // Video: lo reproduce la superficie, el original o una copia compatible (2.9).
             // Si no sabe, el archivo falta o la copia falla, respaldo.
@@ -739,6 +773,12 @@ impl Worker {
                     if target != base {
                         self.fps_copy.insert(output.name.clone(), limit);
                     }
+                    // Si la copia no se puede hacer, se intenta con el original, salvo que ya se
+                    // haya visto que este equipo no lo reproduce.
+                    let hopeless = self
+                        .unplayable
+                        .contains(&(folder.clone(), key.version.clone()));
+                    let mut skipped = None;
                     let play = match target {
                         None => Ok(Some((path.clone(), None))),
                         Some(t) => {
@@ -750,8 +790,13 @@ impl Worker {
                             );
                             if cp.is_file() {
                                 Ok(Some((cp, Some(t.label()))))
-                            } else if let Some(code) = self.failed.get(&cp) {
-                                Err(code.to_string())
+                            } else if let Some(code) = self.failed.get(&cp).copied() {
+                                if !hopeless && no_copy_here(code) {
+                                    skipped = Some(code);
+                                    Ok(Some((path.clone(), None)))
+                                } else {
+                                    Err(code.to_string())
+                                }
                             } else {
                                 if !self.jobs.contains_key(&cp) {
                                     start_copy(&self.video, &self.tx, &path, &cp, t, &folder);
@@ -782,6 +827,9 @@ impl Worker {
                                     self.shown.insert(output.name.clone(), key);
                                     self.videos.insert(output.name.clone());
                                     self.playing.insert(output.name.clone(), file);
+                                    if let Some(code) = skipped {
+                                        self.copy_skipped.insert(output.name.clone(), code);
+                                    }
                                     if let Some(l) = label {
                                         self.copy_label.insert(output.name.clone(), l);
                                     }
@@ -795,7 +843,8 @@ impl Worker {
                                     changed = true;
                                     continue;
                                 }
-                                Err(e) => Err(e.as_str().to_string()),
+                                // Lo que se puede arreglar es la copia: se dice eso.
+                                Err(e) => Err(skipped.unwrap_or(e.as_str()).to_string()),
                             }
                         }
                         Err(code) => Err(code),
@@ -854,6 +903,8 @@ impl Worker {
         self.copying
             .retain(|name, _| present.contains(&name.as_str()));
         self.copy_label
+            .retain(|name, _| present.contains(&name.as_str()));
+        self.copy_skipped
             .retain(|name, _| present.contains(&name.as_str()));
         self.checks
             .retain(|(_, name)| present.contains(&name.as_str()));
@@ -1082,8 +1133,15 @@ impl Worker {
                 fits,
             );
             let (start, cap) = self.video.saver.levels(self.video.no_real_gpu);
+            let no_copy = self.copy_skipped.contains_key(&output);
+            // Sin copia posible: a saltos es mejor que un color; si no se ve, el respaldo.
+            if no_copy && problem == "video_too_slow" {
+                continue;
+            }
             // Un original que ya era de ahorro y no se ve pasa directo a la copia de ahorro.
-            let next = if current == CopyLevel::Original && start == CopyLevel::Saver {
+            let next = if no_copy {
+                Some(current)
+            } else if current == CopyLevel::Original && start == CopyLevel::Saver {
                 Some(CopyLevel::Saver)
             } else {
                 current.next()
@@ -1093,8 +1151,10 @@ impl Worker {
             };
             tracing::info!(output = %output, folder = %shown.folder, problem = %problem,
                 from = ?current, to = ?next, "video does not play well here; using a compatible copy");
-            self.levels
-                .insert((shown.folder.clone(), shown.version.clone()), next);
+            if (no_copy || current == CopyLevel::Original) && problem != "video_too_slow" {
+                self.unplayable.insert(key.clone());
+            }
+            self.levels.insert(key, next);
             // Todos los monitores con ese video se vuelven a poner.
             let same: Vec<String> = self
                 .shown
@@ -1156,6 +1216,8 @@ impl Worker {
                         mode: shown.map(|s| s.mode.as_str().to_string()),
                         problem,
                         copy: self.copy_label.get(&o.name).cloned(),
+                        copy_problem: self.copy_skipped.get(&o.name).map(|c| c.to_string()),
+                        video: self.videos.contains(&o.name),
                         copy_progress: self
                             .copying
                             .get(&o.name)
@@ -1195,6 +1257,12 @@ impl Worker {
                 .map(|u| u.playlist),
         }
     }
+}
+
+/// La copia falló por algo de este equipo (falta `ffmpeg`, no hay espacio), no porque el video
+/// esté dañado.
+fn no_copy_here(code: &str) -> bool {
+    matches!(code, "copy_unavailable" | "copy_failed")
 }
 
 /// ¿El video ya es como la copia de ahorro? Solo se lee cuando se empezaría por ella, y una

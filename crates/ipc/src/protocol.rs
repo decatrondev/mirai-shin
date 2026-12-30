@@ -58,6 +58,13 @@ pub mod methods {
     pub const PLAYLISTS_PLAY: &str = "playlists.play";
     /// Deja de cambiar el fondo de un monitor o de todos; queda el que se ve.
     pub const PLAYLISTS_STOP: &str = "playlists.stop";
+    /// Pasa al fondo siguiente donde haya una lista en uso, sin esperar su turno (fase 4.10).
+    pub const PLAYLISTS_NEXT: &str = "playlists.next";
+    /// Lo manda el icono de la bandeja que abrió el daemon (fase 4.10): si se ve o no.
+    pub const TRAY_REPORT: &str = "tray.report";
+    /// Le pide a la ventana abierta que pase al frente (fase 4.10). Lo contesta la app, no el
+    /// daemon.
+    pub const WINDOW_SHOW: &str = "window.show";
     /// Empieza o deja de medir el consumo (fase 4.7), con avisos `stats`. Vale para esta
     /// conexión: al cortarse, se deja de medir.
     pub const STATS_WATCH: &str = "stats.watch";
@@ -78,6 +85,8 @@ pub mod events {
     pub const PLAYLISTS_CHANGED: &str = "playlists_changed";
     /// El consumo de este rato (`StatsInfo`). Solo mientras alguien lo pidió con `stats.watch`.
     pub const STATS: &str = "stats";
+    /// El daemon se apaga (fase 4.10). Sin este aviso, la conexión se cortó por otra cosa.
+    pub const STOPPING: &str = "stopping";
 }
 
 /// Códigos de error. Nunca se manda el mensaje interno, solo el código.
@@ -137,6 +146,16 @@ pub mod codes {
     pub const PLAYLIST_NOT_FOUND: &str = "playlist_not_found";
     /// Al usar una lista: no tiene ningún fondo que se pueda mostrar.
     pub const PLAYLIST_EMPTY: &str = "playlist_empty";
+    /// Al pasar al siguiente: ningún monitor usa una lista.
+    pub const PLAYLIST_NOT_IN_USE: &str = "playlist_not_in_use";
+    /// Al pasar al siguiente: las listas en uso no tienen otro fondo que mostrar.
+    pub const PLAYLIST_NO_OTHER: &str = "playlist_no_other";
+    /// Icono de la bandeja: su programa no está junto al daemon.
+    pub const TRAY_MISSING: &str = "tray_missing";
+    /// Icono de la bandeja: su programa no abrió o se cerró solo.
+    pub const TRAY_FAILED: &str = "tray_failed";
+    /// Icono de la bandeja: este escritorio no tiene dónde mostrarlo (falta la bandeja).
+    pub const TRAY_NO_HOST: &str = "tray_no_host";
     /// El nombre de la lista está vacío o es demasiado largo.
     pub const PLAYLIST_BAD_NAME: &str = "playlist_bad_name";
     /// Demasiadas listas, o demasiados fondos en una.
@@ -328,6 +347,9 @@ pub struct SettingsInfo {
     pub default_folder: bool,
     #[serde(default)]
     pub autostart: AutostartInfo,
+    /// El icono de la bandeja (fase 4.10). `None` con un daemon anterior.
+    #[serde(default)]
+    pub tray: Option<TrayInfo>,
     /// Solo en las respuestas: no se pudo guardar en los ajustes (vale hasta reiniciar).
     #[serde(default)]
     pub not_saved: bool,
@@ -346,6 +368,51 @@ pub struct AutostartInfo {
     pub command: Option<String>,
 }
 
+/// El icono de la bandeja del sistema (fase 4.10).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct TrayInfo {
+    /// El ajuste: si se quiere el icono.
+    #[serde(default)]
+    pub on: bool,
+    /// Código de por qué no se ve, con el ajuste encendido.
+    #[serde(default)]
+    pub problem: Option<String>,
+}
+
+/// Para `tray.report`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct TrayReportParams {
+    /// Lo que el daemon le dio al abrirlo: así reconoce al suyo.
+    pub token: String,
+    /// El escritorio lo muestra.
+    pub visible: bool,
+}
+
+/// Respuesta de `tray.report`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct TrayReportResult {
+    /// `false`: es de otro daemon, o ya no se quiere el icono. Se tiene que cerrar.
+    #[serde(default)]
+    pub stay: bool,
+}
+
+/// Para `shutdown`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct ShutdownParams {
+    /// También quita los fondos (fase 4.10): en KDE, Plasma vuelve a mostrar el suyo. Lo
+    /// elegido no se pierde. Sin esto, en KDE queda el último fondo.
+    #[serde(default)]
+    pub clear: bool,
+}
+
+/// Para `window.show`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct WindowShowParams {
+    /// El permiso para pasar al frente que da Wayland (`XDG_ACTIVATION_TOKEN`).
+    #[serde(default)]
+    pub activation: Option<String>,
+}
+
 /// Para `settings.set`: lo que no viene no cambia.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct SettingsSetParams {
@@ -355,6 +422,9 @@ pub struct SettingsSetParams {
     pub video_saver: Option<String>,
     #[serde(default)]
     pub log_level: Option<String>,
+    /// Mostrar el icono de la bandeja (fase 4.10).
+    #[serde(default)]
+    pub tray: Option<bool>,
 }
 
 /// Para `folder.set`.
@@ -562,6 +632,12 @@ pub struct OutputItem {
     /// Si el video se ve con una copia compatible, su tamaño máximo (`1280x720`).
     #[serde(default)]
     pub copy: Option<String>,
+    /// Se ve el original porque no se pudo hacer la copia liviana (fase 4.10): el código.
+    #[serde(default)]
+    pub copy_problem: Option<String>,
+    /// Tiene un video puesto (fase 4.10): se puede pausar.
+    #[serde(default)]
+    pub video: bool,
     /// Mientras se crea esa copia, cuánto va (0–100). Se sigue viendo el fondo anterior.
     #[serde(default)]
     pub copy_progress: Option<u8>,
