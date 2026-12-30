@@ -116,3 +116,15 @@ cargo build
 `npm run build:app` goes first because the interface is embedded in the executable. To use the start button, copy `miraishin-daemon` next to the built app.
 
 `npm run dev:app` opens only the interface at `http://127.0.0.1:5194`, with sample data.
+
+### Test package for Windows
+
+```
+npm run package:windows
+```
+
+Makes a zip in `dist/windows/` with the app, `miraishin-daemon`, `miraishin-ctl`, the video DLLs, `ffmpeg.exe`, the licenses and a `README.txt` in English (`LEEME.txt` in Spanish). It runs on 64-bit Windows; besides Node.js and Rust it needs the Windows SDK, which comes with the Visual C++ build tools.
+
+Before that, `packaging/windows/dist/` must hold what [`build-libmpv.sh`](../packaging/windows/build-libmpv.sh) leaves: the DLLs, `ffmpeg.exe`, `licenses/` and `VERSIONES.txt`. Each file is compared with its SHA-256 in [`SHA256SUMS`](../packaging/windows/SHA256SUMS); if one is missing, extra or different, the command says so and makes nothing. If you build those pieces again, review the new files and update that list.
+
+The command also checks that every DLL a program asks for is in the zip or belongs to Windows, and that no library is left without its license text. The programs in the zip do not need the Visual C++ package. They are not signed: Windows warns when you open them.

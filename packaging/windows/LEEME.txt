@@ -1,0 +1,36 @@
+{{brand}} {{version}} para Windows — paquete de prueba
+
+ANTES DE ABRIR
+Descomprime el zip completo en una carpeta que no vayas a mover (clic derecho,
+«Extraer todo»). Si lo abres dentro del zip, faltan archivos y no funciona.
+
+EMPEZAR
+1. Abre miraishin-app.exe.
+2. Usa «{{t daemon.start}}». Tus fondos siguen puestos aunque cierres la ventana.
+3. En cada sección, el botón «{{t guide.open}}» explica cómo se usa.
+
+SI WINDOWS DICE QUE PROTEGIÓ TU PC
+Este paquete de prueba no lleva firma digital, y Windows avisa. Si te lo pasó
+quien hace {{brand}}, elige «Más información» y «Ejecutar de todas formas».
+
+SI FALTA ALGO
+- WebView2: es un componente gratuito de Microsoft que dibuja la ventana.
+  Windows 11 lo trae. Si falta, la app te lo dice y te lleva a
+  https://developer.microsoft.com/microsoft-edge/webview2/
+- Un archivo de esta carpeta (el servicio, una .dll o ffmpeg.exe): descomprime
+  otra vez el zip completo. Si vuelve a faltar, revisa si tu antivirus lo quitó.
+
+PARA QUITARLA
+1. En Ajustes, apaga «{{t settings.autostart}}».
+2. Cierra la ventana. Abre PowerShell en esta carpeta y escribe:
+   .\miraishin-ctl.exe shutdown
+3. Borra esta carpeta.
+Tus fondos y ajustes quedan en %APPDATA%\{{appId}}
+por si vuelves. Si no los quieres, borra también esa carpeta.
+
+LICENCIA Y CÓDIGO FUENTE
+{{brand}} es software libre, con licencia AGPL-3.0 y una excepción para Steam.
+Código de esta versión: {{source}}
+La carpeta licenses tiene esas licencias y las de todo lo que va aquí.
+VERSIONES.txt dice la versión de cada pieza de video. Las .dll son archivos
+aparte: puedes cambiarlas por otra compilación compatible.

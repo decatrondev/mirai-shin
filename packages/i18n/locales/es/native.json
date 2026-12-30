@@ -1,0 +1,5 @@
+{
+  "webview2": {
+    "missing": "{{brand}} necesita WebView2, un componente gratuito de Microsoft que dibuja su ventana, y en este equipo falta.\n\n1. Instálalo desde la página de Microsoft:\n{{url}}\n2. Vuelve a abrir {{brand}}.\n\n¿Abrir ahora esa página?"
+  }
+}

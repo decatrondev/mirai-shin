@@ -432,7 +432,7 @@
   "problem": {
     "wallpaper_not_found": "That wallpaper is not in the current wallpapers folder. This is not an error: choose another one, or go back in Settings to the folder that has it. The fallback color is shown.",
     "video_unsupported": "It is a video, and videos on this desktop come in an upcoming version. This is not an error: the fallback color shows meanwhile.",
-    "mpv_unavailable": "It is a video and libmpv, which is needed to play it, is missing. This is not an error in the app: on Linux install your distribution's “mpv” package (the Flatpak version already includes it); on Windows it comes with the app (libmpv-2.dll next to miraishin-daemon.exe), so reinstall it. The fallback color shows meanwhile.",
+    "mpv_unavailable": "It is a video and libmpv, which is needed to play it, is missing. This is not an error in the app: on Linux install your distribution's “mpv” package (the Flatpak version already includes it); on Windows it comes with the app, and libmpv-2.dll or one of the DLLs that go with it is missing next to miraishin-daemon.exe: extract the whole zip again, or reinstall the app. The fallback color shows meanwhile.",
     "video_no_gpu": "The graphics card (EGL) could not be used to draw the video. The fallback color shows; images still work.",
     "video_no_decoder": "This system cannot decode that video (format or codec not available). Try another format, for example WebM. The fallback color shows.",
     "video_unplayable": "The video could not be opened (damaged file, or not a video). The fallback color shows.",
@@ -443,7 +443,7 @@
     "video_too_slow": "This computer cannot keep up with the video (far fewer frames arrive than the video has, so it stutters). This is not an error in the app: it happens in virtual machines or without decoding on the graphics card. Try a lower-resolution video (for example 720p).",
     "copy_failed": "This computer cannot play the video as it is, and a compatible copy could not be made (it lacks what it needs to read that format, or disk space). The fallback color shows; choosing it again tries once more.",
     "video_damaged": "The video file is damaged or incomplete (for example, a download that was cut short), so it cannot be opened. This is not an error in the app or the computer: download or copy the video again and choose it once more. The fallback color shows.",
-    "copy_unavailable": "This computer cannot play the video as it is, and making a compatible copy needs ffmpeg (the Flatpak version already includes it; otherwise install the “ffmpeg” package). The fallback color shows.",
+    "copy_unavailable": "This computer cannot play the video as it is, and making a compatible copy needs ffmpeg (the Flatpak version already includes it; on any other Linux, install the “ffmpeg” package; on Windows it comes with the app, next to miraishin-daemon.exe: if ffmpeg.exe or one of the DLLs that go with it is missing, extract the whole zip again). The fallback color shows.",
     "other": "This computer could not show the wallpaper (code: {{code}}). The fallback color shows."
   },
   "pause": {
@@ -577,7 +577,7 @@
     "daemon_off": "The connection to the wallpaper service was lost.",
     "daemon_timeout": "The wallpaper service did not answer in time. Try again.",
     "wallpapers_dir_missing": "The wallpapers folder is missing. If it is on an external drive, connect it and try again.",
-    "daemon_missing": "The wallpaper service file (miraishin-daemon) is missing next to this app: the installation is incomplete. Reinstall {{brand}}.",
+    "daemon_missing": "The wallpaper service file (miraishin-daemon) is missing next to this app. If you opened it inside the zip, extract the whole zip to a folder and open it from there. Otherwise, the installation is incomplete: reinstall {{brand}}.",
     "daemon_start_failed": "The system did not allow the wallpaper service to start. Check whether your antivirus blocked it, or reinstall {{brand}}.",
     "unknown_method": "The wallpaper service is from an earlier version and cannot do this. Restart the computer so the new one takes over.",
     "import_not_found": "The file is missing, or there is no permission to read it.",

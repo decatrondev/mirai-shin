@@ -5,6 +5,7 @@
 //! `folder.txt` (el nombre del fondo, para poder limpiar) y sus copias. La copia se escribe
 //! como `.part` y se renombra al terminar, así una copia a medias nunca se reproduce.
 
+use std::ffi::OsStr;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -51,22 +52,25 @@ pub fn no_real_gpu() -> bool {
     }
 }
 
-/// El programa `ffmpeg`: el del Flatpak (`/app/bin`), o el del sistema si hay.
+/// El programa `ffmpeg`: primero el que viene con la app (en Windows, junto al servicio; en el
+/// Flatpak, `/app/bin`) y, si no está, el del sistema.
 pub fn find_ffmpeg() -> Option<PathBuf> {
-    let flatpak = Path::new("/app/bin/ffmpeg");
-    if flatpak.is_file() {
-        return Some(flatpak.to_path_buf());
-    }
-    let name = if cfg!(windows) {
-        "ffmpeg.exe"
+    let own = if cfg!(windows) {
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf))
     } else {
-        "ffmpeg"
+        Some(PathBuf::from("/app/bin"))
     };
-    std::env::var_os("PATH").and_then(|paths| {
-        std::env::split_paths(&paths)
-            .map(|d| d.join(name))
-            .find(|p| p.is_file())
-    })
+    first_ffmpeg(own, std::env::var_os("PATH").as_deref())
+}
+
+fn first_ffmpeg(own: Option<PathBuf>, path: Option<&OsStr>) -> Option<PathBuf> {
+    let name = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
+    own.into_iter()
+        .chain(path.into_iter().flat_map(std::env::split_paths))
+        .map(|dir| dir.join(&name))
+        .find(|file| file.is_file())
 }
 
 /// Lee códec, tamaño y cuadros del video con `ffmpeg -i` (solo la cabecera, como mucho 5 s).
@@ -160,7 +164,9 @@ pub fn make_copy(
     if !status.success() {
         tracing::warn!(status = ?status.code(), last = ?tail.last(), "video copy failed");
         let _ = std::fs::remove_file(&part);
-        return Err(if copies::is_damaged_input(&tail) {
+        return Err(if could_not_start(status.code()) {
+            "copy_unavailable"
+        } else if copies::is_damaged_input(&tail) {
             "video_damaged"
         } else {
             "copy_failed"
@@ -171,6 +177,18 @@ pub fn make_copy(
         "copy_failed"
     })?;
     Ok(())
+}
+
+/// ¿Windows no pudo ni abrir el programa? Pasa si a `ffmpeg.exe` le falta una DLL, o si está
+/// dañada: el proceso termina con uno de estos códigos sin llegar a correr.
+fn could_not_start(code: Option<i32>) -> bool {
+    const DLL_NOT_FOUND: u32 = 0xC000_0135;
+    const ENTRYPOINT_NOT_FOUND: u32 = 0xC000_0139;
+    const INVALID_IMAGE_FORMAT: u32 = 0xC000_007B;
+    cfg!(windows)
+        && code.is_some_and(|c| {
+            [DLL_NOT_FOUND, ENTRYPOINT_NOT_FOUND, INVALID_IMAGE_FORMAT].contains(&(c as u32))
+        })
 }
 
 /// Anota a qué fondo pertenece su carpeta de copias y borra las copias viejas de ese fondo
@@ -259,6 +277,33 @@ mod tests {
         assert!(keep.is_file());
         assert!(!keep.with_extension("webm.part").exists());
         assert!(!gone.parent().unwrap().exists());
+    }
+
+    #[test]
+    fn primero_el_ffmpeg_que_viene_con_la_app() {
+        let t = tempfile::tempdir().unwrap();
+        let name = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
+        let put = |dir: &str| {
+            let dir = t.path().join(dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(&name), b"x").unwrap();
+            dir
+        };
+        let (own, system) = (put("con la app ñ"), put("sistema"));
+        let empty = t.path().join("vacía");
+        let path = std::env::join_paths([&empty, &system]).unwrap();
+        let find = |own: &Path| first_ffmpeg(Some(own.to_path_buf()), Some(&path));
+
+        assert_eq!(find(&own), Some(own.join(&name)));
+        assert_eq!(find(&empty), Some(system.join(&name)));
+        assert_eq!(first_ffmpeg(None, Some(&path)), Some(system.join(&name)));
+        assert_eq!(first_ffmpeg(Some(empty), None), None);
+    }
+
+    #[test]
+    fn ffmpeg_sin_una_de_sus_dll() {
+        assert_eq!(could_not_start(Some(-1073741515)), cfg!(windows));
+        assert!(!could_not_start(Some(1)) && !could_not_start(None));
     }
 
     #[test]

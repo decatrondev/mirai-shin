@@ -432,7 +432,7 @@
   "problem": {
     "wallpaper_not_found": "Ese fondo no está en la carpeta de fondos de ahora. No es un error: elige otro, o vuelve en Ajustes a la carpeta donde está. Se ve el color de respaldo.",
     "video_unsupported": "Es un video, y en este escritorio los videos llegan en una próxima versión. No es un error: mientras tanto se ve el color de respaldo.",
-    "mpv_unavailable": "Es un video y falta libmpv, que hace falta para reproducirlo. No es un error de la app: en Linux instala el paquete «mpv» de tu distribución (la versión Flatpak ya la trae); en Windows va con la app (libmpv-2.dll junto a miraishin-daemon.exe), así que vuelve a instalarla. Mientras tanto se ve el color de respaldo.",
+    "mpv_unavailable": "Es un video y falta libmpv, que hace falta para reproducirlo. No es un error de la app: en Linux instala el paquete «mpv» de tu distribución (la versión Flatpak ya la trae); en Windows va con la app, y junto a miraishin-daemon.exe falta libmpv-2.dll o una de las DLL que la acompañan: descomprime otra vez el zip completo, o vuelve a instalar la app. Mientras tanto se ve el color de respaldo.",
     "video_no_gpu": "No se pudo usar la tarjeta gráfica (EGL) para dibujar el video. Se ve el color de respaldo; las imágenes siguen funcionando.",
     "video_no_decoder": "Este sistema no puede decodificar ese video (formato o códec no disponible). Prueba con otro formato, por ejemplo WebM. Se ve el color de respaldo.",
     "video_unplayable": "El video no se pudo abrir (archivo dañado o no es un video). Se ve el color de respaldo.",
@@ -443,7 +443,7 @@
     "video_too_slow": "Este equipo no da abasto con el video (llegan bastante menos cuadros de los que trae el video, así que se ve a saltos). No es un error de la app: pasa en máquinas virtuales o sin decodificación por la tarjeta gráfica. Prueba con un video de menor resolución (por ejemplo 720p).",
     "copy_failed": "Este equipo no puede reproducir el video tal cual, y no se pudo crear una copia compatible (le falta con qué leer ese formato, o espacio en el disco). Se ve el color de respaldo; al volver a elegirlo se intenta otra vez.",
     "video_damaged": "El archivo del video está dañado o incompleto (por ejemplo, una descarga que se cortó), así que no se puede abrir. No es un error de la app ni del equipo: vuelve a bajar o copiar el video y elígelo otra vez. Se ve el color de respaldo.",
-    "copy_unavailable": "Este equipo no puede reproducir el video tal cual, y para crear una copia compatible hace falta ffmpeg (la versión Flatpak ya lo trae; fuera de ella, instala el paquete «ffmpeg»). Se ve el color de respaldo.",
+    "copy_unavailable": "Este equipo no puede reproducir el video tal cual, y para crear una copia compatible hace falta ffmpeg (la versión Flatpak ya lo trae; en otro Linux, instala el paquete «ffmpeg»; en Windows va con la app, junto a miraishin-daemon.exe: si falta ffmpeg.exe o una de las DLL que lo acompañan, descomprime otra vez el zip completo). Se ve el color de respaldo.",
     "other": "Este equipo no pudo mostrar el fondo (código: {{code}}). Se ve el color de respaldo."
   },
   "pause": {
@@ -577,7 +577,7 @@
     "daemon_off": "Se cortó la conexión con el servicio de fondos.",
     "daemon_timeout": "El servicio de fondos no respondió a tiempo. Inténtalo otra vez.",
     "wallpapers_dir_missing": "No se encuentra la carpeta de fondos. Si está en un disco externo, conéctalo e inténtalo otra vez.",
-    "daemon_missing": "Falta el archivo del servicio de fondos (miraishin-daemon) junto a esta app: la instalación está incompleta. Vuelve a instalar {{brand}}.",
+    "daemon_missing": "Falta el archivo del servicio de fondos (miraishin-daemon) junto a esta app. Si la abriste dentro del zip, descomprímelo completo en una carpeta y ábrela desde ahí. Si no, la instalación está incompleta: vuelve a instalar {{brand}}.",
     "daemon_start_failed": "El sistema no dejó encender el servicio de fondos. Revisa si tu antivirus lo bloqueó, o vuelve a instalar {{brand}}.",
     "unknown_method": "El servicio de fondos es de una versión anterior y no sabe hacer esto. Reinicia el equipo para que tome su lugar el nuevo.",
     "import_not_found": "No se encuentra el archivo, o no hay permiso para leerlo.",

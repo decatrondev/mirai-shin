@@ -2,6 +2,9 @@
 //! toca la base ni los archivos. Al cerrarla, el fondo sigue: lo pone el daemon.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod webview2;
+
 use miraishin_app_bridge::{
     open_url, start_daemon, Bridge, LaunchError, Notice, State, Timing, IMPORT_EXTENSIONS,
 };
@@ -109,6 +112,12 @@ fn main() {
     // `<app_id>.desktop`, y GTK toma ese `app_id` del nombre del programa.
     #[cfg(target_os = "linux")]
     glib::set_prgname(Some(miraishin_brand::get().app_id.as_str()));
+
+    #[cfg(windows)]
+    if webview2::missing() {
+        webview2::explain();
+        std::process::exit(1);
+    }
 
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
