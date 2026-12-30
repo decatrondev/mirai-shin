@@ -154,14 +154,17 @@ pub enum SurfaceEvent {
     OutputRemoved {
         name: String,
     },
-    /// Cambió lo que tapa el fondo de un monitor (fase 3.3): una ventana en pantalla completa
-    /// o maximizada (ver `pause::covered`). Solo las superficies que lo saben por su cuenta
-    /// (Sway/Hyprland); en KDE el complemento pausa solo (ver `Surface::window_pause`).
+    /// Cambió lo que hay encima del fondo de un monitor (fase 3.3; ver `pause::covered`). Solo
+    /// las superficies que lo saben por su cuenta (Windows, Sway/Hyprland); en KDE el complemento
+    /// pausa solo (ver `Surface::window_pause`).
     Covered {
         output: String,
-        fullscreen: bool,
-        maximized: bool,
+        cover: crate::pause::Cover,
     },
+    /// Las ventanas abiertas, para las reglas por app (fase 4.11). Llega una vez al pedirlas con
+    /// `Surface::watch_apps`, y después cada vez que cambian.
+    #[serde(skip)]
+    Windows(Vec<crate::rules::AppWindow>),
     /// La pantalla de un monitor se apagó (`off`) o se encendió (fase 3.4). Solo las
     /// superficies que lo saben (Sway/Hyprland, `wlr-output-power-management`).
     ScreenPower {
@@ -220,6 +223,33 @@ impl std::fmt::Display for SurfaceError {
 
 impl std::error::Error for SurfaceError {}
 
+/// Qué puede saber una superficie de las ventanas de los demás programas (fase 4.11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowSupport {
+    /// Por qué no puede haber reglas por app. `None` = sí puede.
+    pub rules: Option<&'static str>,
+    /// Sabe qué ventana se está usando.
+    pub active: bool,
+    /// Sabe cuánto tapa cada ventana.
+    pub covering: bool,
+    /// Leer cuánto tapa gasta mientras se arrastra una ventana (KDE).
+    pub covering_costs: bool,
+    /// Una ventana en otro escritorio virtual cuenta como si se viera (Sway, Hyprland).
+    pub hidden_counts: bool,
+}
+
+impl Default for WindowSupport {
+    fn default() -> Self {
+        Self {
+            rules: Some("rules_no_window_list"),
+            active: false,
+            covering: false,
+            covering_costs: false,
+            hidden_counts: false,
+        }
+    }
+}
+
 /// Lo que cumple cada forma de poner el fondo.
 pub trait Surface: Send {
     /// Monitores conectados ahora.
@@ -265,6 +295,25 @@ pub trait Surface: Send {
     fn set_window_rules(&mut self, settings: &crate::pause::PauseSettings) {
         let _ = settings;
     }
+
+    /// Qué sabe de las ventanas de los demás programas (fase 4.11).
+    fn window_support(&self) -> WindowSupport {
+        WindowSupport::default()
+    }
+
+    /// Empieza o deja de avisar las ventanas abiertas (`SurfaceEvent::Windows`). Repetirlo con lo
+    /// mismo no hace nada. `Err` con el código si ahora no se puede.
+    fn watch_apps(&mut self, on: bool) -> Result<(), &'static str> {
+        if on {
+            Err("rules_no_window_list")
+        } else {
+            Ok(())
+        }
+    }
+
+    /// El daemon se apaga y los fondos quedan. Donde los dibuja otro programa (KDE), quita las
+    /// pausas que puso: si no, el video quedaría congelado sin nadie que lo reanude.
+    fn release(&mut self) {}
 
     /// Velocidad, brillo y límite de cuadros de los videos (fase 3.5), para todos los
     /// monitores, los de ahora y los que se pongan después. Se llama al empezar y cada vez que

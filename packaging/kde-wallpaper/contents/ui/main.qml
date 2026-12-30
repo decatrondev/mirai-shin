@@ -7,8 +7,10 @@
 // - `Paused`: "true" = el video queda en pausa en su último cuadro (fase 3). Un video nuevo
 //   en pausa se detiene en cuanto muestra su primer cuadro.
 // - `PauseWhen`: con qué ventanas encima se pausa solo, sin esperar al daemon (fase 3.3):
-//   "fullscreen", "maximized", las dos separadas por espacio, o vacío. Las ventanas las mira
+//   "fullscreen", "maximized", "covering" (una sola ventana tapa casi todo), "active_window" (la
+//   que se usa está aquí), varias separadas por espacio, o vacío. Las ventanas las mira
 //   Windows.qml.
+// - `Rules`: si no está vacío, Rules.qml le avisa al servicio qué apps están abiertas (fase 4.11).
 // - `Speed`: velocidad del video, "1" = normal (fase 3.5).
 // - `Brightness`: de "-1" (negro) a "1" (blanco), "0" = normal (fase 3.5). Se hace con una
 //   capa negra o blanca encima del video, que no se dibuja cuando vale 0.
@@ -18,7 +20,7 @@
 //   `video_too_slow`).
 // - `Fps`: cuadros por segundo que de verdad llegan a la pantalla, y los que trae el video
 //   (se guarda solo cuando cambia bastante: cada escritura va al disco).
-// - `Covered`: por qué ventana está en pausa solo: "fullscreen", "maximized" o vacío.
+// - `Covered`: por qué ventana está en pausa solo: una de las de `PauseWhen`, o vacío.
 import QtQuick
 import QtQuick.Window
 import QtMultimedia
@@ -39,7 +41,11 @@ WallpaperItem {
     Loader {
         id: windowsLoader
         source: "Windows.qml"
-        onLoaded: item.screenGeometry = Qt.binding(() => root.screenRect)
+        onLoaded: {
+            item.screenGeometry = Qt.binding(() => root.screenRect);
+            item.needSize = Qt.binding(() => root.wantedVideo !== "" && root.pauseWhen.indexOf("covering") >= 0);
+            item.needApps = Qt.binding(() => root.rules !== "");
+        }
         onStatusChanged: if (status === Loader.Error)
             console.warn("Mirai Shin: the window list is not available; no pause for full screen")
     }
@@ -51,9 +57,27 @@ WallpaperItem {
             return "fullscreen";
         if (w.maximized && root.pauseWhen.indexOf("maximized") >= 0)
             return "maximized";
+        if (w.covering && root.pauseWhen.indexOf("covering") >= 0)
+            return "covering";
+        if (w.active && root.pauseWhen.indexOf("active_window") >= 0)
+            return "active_window";
         return "";
     }
     onCoveredChanged: save("Covered", covered)
+
+    // ---- Apps abiertas, para las reglas por app del servicio (fase 4.11) ----
+    readonly property string rules: root.configuration.Rules || ""
+    Loader {
+        active: root.rules !== ""
+        source: "Rules.qml"
+        onLoaded: {
+            item.screenName = Qt.binding(() => Screen.name);
+            item.here = Qt.binding(() => windowsLoader.item ? windowsLoader.item.apps : []);
+            item.token = Qt.binding(() => root.rules);
+        }
+        onStatusChanged: if (status === Loader.Error)
+            console.warn("Mirai Shin: app rules need Plasma 6.2 or newer")
+    }
 
     // En pausa por el daemon (a mano, batería…) o por una ventana encima.
     readonly property bool paused: root.configuration.Paused === "true" || covered !== ""

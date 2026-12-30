@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use miraishin_core::pause::Cover;
+use miraishin_core::pause::{covers_most, Cover};
 use miraishin_core::surface::{OutputInfo, Place, Scale, Size, SurfaceEvent};
 
 /// DPI de Windows al 100 %.
@@ -212,6 +212,15 @@ pub struct TopWindow {
     pub rect: PxRect,
     pub maximized: bool,
     pub minimized: bool,
+    /// Está en otro escritorio virtual, o es una app de la tienda suspendida: no se ve.
+    pub hidden: bool,
+    /// Es la que se está usando.
+    pub front: bool,
+}
+
+/// El nombre del archivo de una ruta de Windows.
+pub fn file_name(path: &str) -> &str {
+    path.rsplit(['\\', '/']).next().unwrap_or(path)
 }
 
 /// Monitor donde está una ventana: el que tiene la mayor parte de ella. `None` si no toca
@@ -237,19 +246,27 @@ fn overlap(a: PxRect, b: PxRect) -> i64 {
 
 /// Qué monitores tienen el fondo tapado. Igual que en KDE: cuenta cualquier ventana visible
 /// y no minimizada, maximizada o en pantalla completa en ese monitor (las de otros
-/// escritorios virtuales ya vienen quitadas). Pantalla completa = cubre todo el monitor,
+/// escritorios virtuales no). Pantalla completa = cubre todo el monitor,
 /// barra de tareas incluida, sin estar maximizada (una maximizada deja ver la barra).
 /// `d3d_fullscreen`: monitor de la ventana del frente si Windows dice que hay un juego en
-/// pantalla completa exclusiva (`SHQueryUserNotificationState`). Devuelve solo los tapados.
+/// pantalla completa exclusiva (`SHQueryUserNotificationState`). `before`: lo que se dijo la vez
+/// anterior, para que «casi todo» no parpadee. Devuelve solo los monitores con algo que decir.
 pub fn covered(
     windows: &[TopWindow],
     monitors: &[Monitor],
     d3d_fullscreen: Option<&str>,
+    before: &HashMap<String, Cover>,
 ) -> HashMap<String, Cover> {
     let mut out: HashMap<String, Cover> = HashMap::new();
     for w in windows {
-        if w.minimized {
+        if w.minimized || w.hidden {
             continue;
+        }
+        for m in monitors {
+            let was = before.get(&m.name).is_some_and(|c| c.covering);
+            if covers_most(overlap(w.rect, m.rect), overlap(m.rect, m.rect), was) {
+                out.entry(m.name.clone()).or_default().covering = true;
+            }
         }
         let Some(m) = monitor_of(w.rect, monitors) else {
             continue;
@@ -259,12 +276,13 @@ pub fn covered(
             && w.rect.top <= m.rect.top
             && w.rect.right >= m.rect.right
             && w.rect.bottom >= m.rect.bottom;
-        if !(full || w.maximized) {
+        if !(full || w.maximized || w.front) {
             continue;
         }
         let c = out.entry(m.name.clone()).or_default();
         c.fullscreen |= full;
         c.maximized |= w.maximized;
+        c.active |= w.front;
     }
     if let Some(name) = d3d_fullscreen {
         if monitors.iter().any(|m| m.name == name) {
@@ -452,11 +470,14 @@ mod tests {
             },
             maximized,
             minimized: false,
+            hidden: false,
+            front: false,
         }
     }
 
     #[test]
     fn ventanas_que_tapan() {
+        let none = HashMap::new();
         // Dos monitores: el principal 1920×1080 y otro a la izquierda.
         let ms = [
             area("D1", 0, 0, 1920, 1080),
@@ -470,28 +491,31 @@ mod tests {
             ],
             &ms,
             None,
+            &none,
         );
         assert_eq!(c.len(), 1);
         assert_eq!(
             c["D1"],
             Cover {
                 fullscreen: true,
-                maximized: false
+                covering: true,
+                ..Cover::default()
             }
         );
         // Maximizada en D2 (deja la barra): maximizada, no pantalla completa.
-        let c = covered(&[win(-1280, 0, 0, 984, true)], &ms, None);
+        let c = covered(&[win(-1280, 0, 0, 984, true)], &ms, None, &none);
         assert_eq!(
             c["D2"],
             Cover {
-                fullscreen: false,
-                maximized: true
+                maximized: true,
+                covering: true,
+                ..Cover::default()
             }
         );
         // Minimizada o normal: nada.
         let mut m = win(0, 0, 1920, 1040, true);
         m.minimized = true;
-        assert!(covered(&[m, win(10, 10, 800, 600, false)], &ms, None).is_empty());
+        assert!(covered(&[m, win(10, 10, 800, 600, false)], &ms, None, &none).is_empty());
         // Una ventana que cruza: cuenta donde está la mayor parte.
         assert_eq!(
             monitor_of(
@@ -507,9 +531,44 @@ mod tests {
             Some("D1")
         );
         // Juego en pantalla completa exclusiva que Windows informa aparte.
-        let c = covered(&[], &ms, Some("D2"));
+        let c = covered(&[], &ms, Some("D2"), &none);
         assert!(c["D2"].fullscreen);
-        assert!(covered(&[], &ms, Some("D9")).is_empty());
+        assert!(covered(&[], &ms, Some("D9"), &none).is_empty());
+    }
+
+    #[test]
+    fn en_uso_y_casi_todo() {
+        let ms = [
+            area("D1", 0, 0, 1000, 1000),
+            area("D2", 1000, 0, 1000, 1000),
+        ];
+        let none = HashMap::new();
+        let mut w = win(0, 0, 1000, 890, false);
+        assert!(covered(&[w], &ms, None, &none).is_empty());
+        // Ya lo decía: sigue hasta bajar del 85 %.
+        let was = covered(&[win(0, 0, 1000, 900, false)], &ms, None, &none);
+        assert!(was["D1"].covering);
+        assert!(covered(&[w], &ms, None, &was)["D1"].covering);
+        assert!(covered(&[win(0, 0, 1000, 840, false)], &ms, None, &was).is_empty());
+        // Dos medianas no se suman.
+        let half = [win(0, 0, 500, 1000, false), win(500, 0, 1000, 1000, false)];
+        assert!(covered(&half, &ms, None, &none).is_empty());
+        // La que se está usando, solo en su monitor, y no si no se ve.
+        w.front = true;
+        let c = covered(&[w], &ms, None, &none);
+        assert!(c["D1"].active && !c.contains_key("D2"));
+        w.hidden = true;
+        assert!(covered(&[w], &ms, None, &was).is_empty());
+    }
+
+    #[test]
+    fn nombre_del_archivo() {
+        assert_eq!(
+            file_name("C:\\Juegos\\Elden Ring\\eldenring.exe"),
+            "eldenring.exe"
+        );
+        assert_eq!(file_name("solo.exe"), "solo.exe");
+        assert_eq!(file_name("C:\\"), "");
     }
 
     #[test]

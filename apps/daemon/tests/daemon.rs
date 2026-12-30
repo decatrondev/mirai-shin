@@ -218,5 +218,6 @@ fn test_video_env() -> miraishin_daemon::VideoEnv {
         no_real_gpu: false,
         ffmpeg: None,
         check_delays: Vec::new(),
+        light_grace: Duration::from_millis(300),
     }
 }

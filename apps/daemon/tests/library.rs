@@ -45,6 +45,7 @@ async fn start() -> Daemon {
             no_real_gpu: false,
             ffmpeg: None,
             check_delays: Vec::new(),
+            light_grace: Duration::from_millis(300),
         }),
         power: Some(miraishin_daemon::power::none()),
         session: Some(miraishin_daemon::session::none()),

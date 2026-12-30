@@ -18,6 +18,8 @@ IF SOMETHING IS MISSING
 - WebView2: a free Microsoft component that draws the window. Windows 11
   includes it. If it is missing, the app tells you and takes you to
   https://developer.microsoft.com/microsoft-edge/webview2/
+- The icon next to the clock: Windows may keep it under the “^” arrow. Drag it
+  to the taskbar to always see it.
 - A file in this folder (the service, a .dll or ffmpeg.exe): extract the whole
   zip again. If it goes missing again, check whether your antivirus removed it.
 

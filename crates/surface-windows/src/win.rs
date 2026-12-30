@@ -12,8 +12,10 @@ use std::time::{Duration, Instant};
 use miraishin_core::fit::FitMode;
 use miraishin_core::pause::Cover;
 use miraishin_core::playback::PlaybackSettings;
+use miraishin_core::rules::AppWindow;
 use miraishin_core::surface::{
     check_frame, EventSink, Frame, OutputInfo, Size, Surface, SurfaceError, SurfaceEvent,
+    WindowSupport,
 };
 use miraishin_render_video::Player;
 use windows_sys::Win32::Foundation::{
@@ -56,6 +58,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_EX_TRANSPARENT, WS_POPUP,
 };
 
+use crate::apps::Apps;
 use crate::layout::{
     child_rect, covered, diff, form_from_exstyle, monitor_of, output_info, rgba_to_bgrx,
     DesktopForm, Monitor, PxRect, SpawnArgs, TopWindow,
@@ -96,6 +99,7 @@ enum Command {
     Clear(String),
     SetPaused(String, bool),
     SetPlayback(PlaybackSettings),
+    WatchApps(bool),
     Shutdown,
 }
 
@@ -248,6 +252,21 @@ impl Surface for WindowsSurface {
     fn set_playback(&mut self, playback: &PlaybackSettings) -> Result<(), SurfaceError> {
         self.send(Command::SetPlayback(*playback))
     }
+
+    fn window_support(&self) -> WindowSupport {
+        WindowSupport {
+            rules: None,
+            active: true,
+            covering: true,
+            covering_costs: false,
+            hidden_counts: false,
+        }
+    }
+
+    fn watch_apps(&mut self, on: bool) -> Result<(), &'static str> {
+        self.send(Command::WatchApps(on))
+            .map_err(|_| "rules_no_window_list")
+    }
 }
 
 impl Drop for WindowsSurface {
@@ -335,6 +354,9 @@ struct State {
     playback: PlaybackSettings,
     /// Lo último que se avisó de cada monitor tapado.
     covers: HashMap<String, Cover>,
+    /// Alguna regla por app necesita las ventanas (fase 4.11), y lo último que se avisó.
+    apps: Option<Apps>,
+    open: Option<Vec<AppWindow>>,
     /// La pantalla está apagada (Windows lo avisa para todas a la vez).
     screen_off: bool,
 }
@@ -411,6 +433,8 @@ fn run(rx: mpsc::Receiver<Command>, shared: Arc<Mutex<Shared>>, events: EventSin
             paused: HashSet::new(),
             playback: PlaybackSettings::default(),
             covers: HashMap::new(),
+            apps: None,
+            open: None,
             screen_off: false,
         };
         state.monitors = enumerate_monitors();
@@ -470,6 +494,7 @@ fn run(rx: mpsc::Receiver<Command>, shared: Arc<Mutex<Shared>>, events: EventSin
                         Command::Clear(name) => state.clear(&name),
                         Command::SetPaused(name, paused) => state.set_paused(&name, paused),
                         Command::SetPlayback(p) => state.set_playback(p),
+                        Command::WatchApps(on) => state.watch_apps(on),
                         Command::Shutdown => break 'outer,
                     }
                 }
@@ -601,8 +626,12 @@ impl State {
     /// Lee las ventanas de primer nivel y avisa los monitores cuyo fondo quedó tapado o
     /// destapado (pantalla completa o maximizada, regla en `layout::covered`).
     unsafe fn scan_windows(&mut self) {
-        let mut list: Vec<TopWindow> = Vec::new();
-        EnumWindows(Some(collect_window), &mut list as *mut _ as LPARAM);
+        let mut found = Found {
+            front: GetForegroundWindow(),
+            list: Vec::new(),
+        };
+        EnumWindows(Some(collect_window), &mut found as *mut _ as LPARAM);
+        let list: Vec<TopWindow> = found.list.iter().map(|f| f.window).collect();
         // Un juego en pantalla completa exclusiva (Direct3D): el monitor de la ventana del frente.
         let mut quns = 0;
         let d3d = if SHQueryUserNotificationState(&mut quns) == 0
@@ -615,21 +644,63 @@ impl State {
         } else {
             None
         };
-        let now = covered(&list, &self.monitors, d3d.as_deref());
+        let now = covered(&list, &self.monitors, d3d.as_deref(), &self.covers);
         for m in &self.monitors {
             let new = now.get(&m.name).copied().unwrap_or_default();
             let old = self.covers.get(&m.name).copied().unwrap_or_default();
             if new != old {
-                tracing::debug!(output = %m.name, fullscreen = new.fullscreen,
-                    maximized = new.maximized, "windows over the wallpaper");
+                tracing::debug!(output = %m.name, cover = ?new, "windows over the wallpaper");
                 (self.events)(SurfaceEvent::Covered {
                     output: m.name.clone(),
-                    fullscreen: new.fullscreen,
-                    maximized: new.maximized,
+                    cover: new,
                 });
             }
         }
         self.covers = now;
+        self.tell_apps(&found.list);
+    }
+
+    /// Avisa de qué programa es cada ventana, si alguien lo necesita y cambió.
+    unsafe fn tell_apps(&mut self, list: &[Seen]) {
+        let Some(apps) = self.apps.as_mut() else {
+            return;
+        };
+        apps.keep(|hwnd| list.iter().any(|s| s.hwnd as isize == hwnd));
+        let mut open: Vec<AppWindow> = Vec::new();
+        for seen in list {
+            let Some(app) = apps.of(seen.hwnd, seen.pid, seen.store) else {
+                continue;
+            };
+            let w = &seen.window;
+            let place = (!w.minimized && !w.hidden)
+                .then(|| monitor_of(w.rect, &self.monitors))
+                .flatten();
+            open.push(AppWindow {
+                app: app.exe,
+                name: app.name,
+                outputs: place.map(|m| m.name.clone()).into_iter().collect(),
+                front: w.front,
+            });
+        }
+        // Windows las da por orden de cercanía: cambiar de ventana no es que cambie la lista.
+        open.sort_by(|a, b| {
+            (&a.app, &a.outputs, a.front, &a.name).cmp(&(&b.app, &b.outputs, b.front, &b.name))
+        });
+        if self.open.as_ref() != Some(&open) {
+            self.open = Some(open.clone());
+            (self.events)(SurfaceEvent::Windows(open));
+        }
+    }
+
+    unsafe fn watch_apps(&mut self, on: bool) {
+        if self.apps.is_some() == on {
+            return;
+        }
+        self.apps = on.then(Apps::default);
+        self.open = None;
+        if on {
+            self.scan_windows();
+        }
     }
 
     unsafe fn destroy_window(&mut self, name: &str) {
@@ -1225,24 +1296,38 @@ const SHELL_CLASSES: &[&str] = &[
     "Shell_SecondaryTrayWnd",
 ];
 
-/// Junta las ventanas de primer nivel que cuentan para tapar el fondo.
+/// El marco de las apps de la tienda (es de Windows; el programa está adentro) y su ventana de
+/// adentro, que queda suelta e invisible con la app minimizada o suspendida.
+const STORE_FRAME: &str = "ApplicationFrameWindow";
+const STORE_INNER: &str = "Windows.UI.Core.CoreWindow";
+
+struct Seen {
+    hwnd: HWND,
+    pid: u32,
+    store: bool,
+    window: TopWindow,
+}
+
+struct Found {
+    front: HWND,
+    list: Vec<Seen>,
+}
+
+/// Junta las ventanas de primer nivel de los demás programas.
 unsafe extern "system" fn collect_window(hwnd: HWND, data: LPARAM) -> i32 {
-    let list = &mut *(data as *mut Vec<TopWindow>);
+    let found = &mut *(data as *mut Found);
     if IsWindowVisible(hwnd) == 0 {
         return 1;
     }
     // En otro escritorio virtual, o una app de la tienda suspendida.
     let mut cloaked: u32 = 0;
-    if DwmGetWindowAttribute(
+    let hidden = DwmGetWindowAttribute(
         hwnd,
         DWMWA_CLOAKED as u32,
         &mut cloaked as *mut u32 as *mut _,
         4,
     ) == 0
-        && cloaked != 0
-    {
-        return 1;
-    }
+        && cloaked != 0;
     // Herramientas, capas transparentes que dejan pasar los clics (superposiciones de juegos
     // o de grabación) y ventanas que no se pueden activar.
     let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
@@ -1256,11 +1341,9 @@ unsafe extern "system" fn collect_window(hwnd: HWND, data: LPARAM) -> i32 {
     }
     let mut class = [0u16; 64];
     let n = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32);
-    if n > 0 {
-        let name = String::from_utf16_lossy(&class[..n as usize]);
-        if SHELL_CLASSES.contains(&name.as_str()) {
-            return 1;
-        }
+    let class = String::from_utf16_lossy(&class[..n.max(0) as usize]);
+    if SHELL_CLASSES.contains(&class.as_str()) || (hidden && class == STORE_INNER) {
+        return 1;
     }
     let Some(rect) = window_rect(hwnd) else {
         return 1;
@@ -1268,10 +1351,17 @@ unsafe extern "system" fn collect_window(hwnd: HWND, data: LPARAM) -> i32 {
     if rect.right <= rect.left || rect.bottom <= rect.top {
         return 1;
     }
-    list.push(TopWindow {
-        rect,
-        maximized: IsZoomed(hwnd) != 0,
-        minimized: IsIconic(hwnd) != 0,
+    found.list.push(Seen {
+        hwnd,
+        pid,
+        store: class == STORE_FRAME,
+        window: TopWindow {
+            rect,
+            maximized: IsZoomed(hwnd) != 0,
+            minimized: IsIconic(hwnd) != 0,
+            hidden,
+            front: hwnd == found.front,
+        },
     });
     1
 }

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 const MAIN_QML: &str = include_str!("../../../packaging/kde-wallpaper/contents/ui/main.qml");
 const WINDOWS_QML: &str = include_str!("../../../packaging/kde-wallpaper/contents/ui/Windows.qml");
+const RULES_QML: &str = include_str!("../../../packaging/kde-wallpaper/contents/ui/Rules.qml");
 const MAIN_XML: &str = include_str!("../../../packaging/kde-wallpaper/contents/config/main.xml");
 
 /// Id del complemento en Plasma: el id de la app.
@@ -41,6 +42,7 @@ pub fn files() -> Vec<(&'static str, String)> {
         ("contents/ui/main.qml", MAIN_QML.to_string()),
         ("contents/ui/Windows.qml", WINDOWS_QML.to_string()),
         ("contents/config/main.xml", MAIN_XML.to_string()),
+        ("contents/ui/Rules.qml", RULES_QML.to_string()),
     ]
 }
 
@@ -101,6 +103,11 @@ mod tests {
         assert!(f[1].1.contains("WallpaperItem"));
         assert!(f[2].1.contains("TasksModel"));
         assert!(f[3].1.contains(r#"name="Image""#));
+        // El complemento le habla al servicio por el nombre de la marca.
+        assert!(f[4].1.contains(&format!(r#"service: "{}""#, plugin_id())));
+        assert!(f[4]
+            .1
+            .contains(&format!(r#"iface: "{}.Windows""#, plugin_id())));
     }
 
     #[test]

@@ -5,8 +5,9 @@
 use miraishin_core::copies::VideoSaver;
 use miraishin_core::pause::PauseSettings;
 use miraishin_core::playback::{self, PlaybackSettings};
+use miraishin_core::rules::{Action, AppRule, Place, When, MAX_RULES};
 use std::path::{Path, PathBuf};
-use toml_edit::{value, DocumentMut};
+use toml_edit::{value, ArrayOfTables, DocumentMut, Item, Table};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Language {
@@ -89,8 +90,12 @@ pub struct Settings {
     /// Copias de ahorro de los videos (fase 2.9): `auto`, `on` u `off`.
     pub video_saver: VideoSaver,
     /// Cuándo se pausa el video solo (fase 3): `pause_on_fullscreen`, `pause_on_maximized`,
-    /// `pause_on_battery`, `pause_on_lock`, `pause_on_screen_off` (sí o no).
+    /// `pause_on_battery`, `pause_on_lock`, `pause_on_screen_off`, `pause_on_covering`,
+    /// `pause_on_active_window` (sí o no).
     pub pause: PauseSettings,
+    /// Reglas por app (fase 4.11), una tabla `[[app_rules]]` cada una: `app`, `name`, `when`
+    /// (`open`, `front`), `action` (`pause`, `light`), `place` (`all`, `app`) y `on`.
+    pub app_rules: Vec<AppRule>,
     /// Velocidad, brillo y límite de cuadros (fase 3.5): `speed` (0,25–4), `brightness`
     /// (−100–100) y `fps_limit` (0 = sin límite, hasta 240).
     pub playback: PlaybackSettings,
@@ -110,6 +115,7 @@ impl Default for Settings {
             log_level: LogLevel::default(),
             video_saver: VideoSaver::default(),
             pause: PauseSettings::default(),
+            app_rules: Vec::new(),
             playback: PlaybackSettings::default(),
             autostart: None,
             tray: true,
@@ -185,12 +191,29 @@ impl Settings {
             ("pause_on_battery", &mut p.on_battery),
             ("pause_on_lock", &mut p.on_lock),
             ("pause_on_screen_off", &mut p.on_screen_off),
+            ("pause_on_covering", &mut p.on_covering),
+            ("pause_on_active_window", &mut p.on_active_window),
         ] {
             if let Some(item) = doc.get(key) {
                 match item.as_bool() {
                     Some(b) => *field = b,
                     None => warnings.push(SettingsWarning::InvalidValue(key)),
                 }
+            }
+        }
+        if let Some(item) = doc.get("app_rules") {
+            // Una regla mal escrita se salta; las demás valen.
+            let tables: Vec<&Table> = item
+                .as_array_of_tables()
+                .map(|t| t.iter().collect())
+                .unwrap_or_default();
+            s.app_rules = tables
+                .iter()
+                .filter_map(|t| read_rule(t))
+                .take(MAX_RULES)
+                .collect();
+            if s.app_rules.len() < tables.len() || item.as_array_of_tables().is_none() {
+                warnings.push(SettingsWarning::InvalidValue("app_rules"));
             }
         }
         if let Some(item) = doc.get("speed") {
@@ -253,8 +276,26 @@ impl Settings {
             ("pause_on_battery", p.on_battery),
             ("pause_on_lock", p.on_lock),
             ("pause_on_screen_off", p.on_screen_off),
+            ("pause_on_covering", p.on_covering),
+            ("pause_on_active_window", p.on_active_window),
         ] {
             doc[key] = value(v);
+        }
+        if self.app_rules.is_empty() {
+            doc.remove("app_rules");
+        } else {
+            let mut tables = ArrayOfTables::new();
+            for r in &self.app_rules {
+                let mut t = Table::new();
+                t["app"] = value(&r.app);
+                t["name"] = value(&r.name);
+                t["when"] = value(r.when.as_str());
+                t["action"] = value(r.action.as_str());
+                t["place"] = value(r.place.as_str());
+                t["on"] = value(r.on);
+                tables.push(t);
+            }
+            doc["app_rules"] = Item::ArrayOfTables(tables);
         }
         let pb = &self.playback;
         // `1` y no `1.0` en el archivo cuando es entero: se lee igual y se ve más simple.
@@ -269,9 +310,64 @@ impl Settings {
     }
 }
 
+/// Una tabla `[[app_rules]]`. Solo `app` es obligatoria; lo demás tiene el valor de una regla
+/// nueva. `None` si algo está mal.
+fn read_rule(t: &Table) -> Option<AppRule> {
+    fn choice<T>(t: &Table, key: &str, usual: T, parse: fn(&str) -> Option<T>) -> Option<T> {
+        match t.get(key) {
+            Some(v) => parse(v.as_str()?),
+            None => Some(usual),
+        }
+    }
+    AppRule {
+        app: t.get("app")?.as_str()?.to_string(),
+        name: match t.get("name") {
+            Some(n) => n.as_str()?.to_string(),
+            None => String::new(),
+        },
+        when: choice(t, "when", When::Open, When::parse)?,
+        action: choice(t, "action", Action::Pause, Action::parse)?,
+        place: choice(t, "place", Place::All, Place::parse)?,
+        on: match t.get("on") {
+            Some(v) => v.as_bool()?,
+            None => true,
+        },
+    }
+    .checked()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reglas_por_app() {
+        let (s, w) = Settings::parse(
+            "futura = 1\n[[app_rules]]\napp = \"juego.exe\"\n\n[[app_rules]]\napp = \"b\"\nname = \"B\"\nwhen = \"front\"\naction = \"light\"\nplace = \"app\"\non = false\n\n[[app_rules]]\napp = \"c\"\nwhen = \"a veces\"\n\n[[app_rules]]\nname = \"sin app\"\n",
+        );
+        assert_eq!(w, vec![SettingsWarning::InvalidValue("app_rules")]);
+        assert_eq!(s.app_rules.len(), 2);
+        let first = &s.app_rules[0];
+        assert_eq!((first.name.as_str(), first.on), ("juego.exe", true));
+        assert_eq!(
+            (first.when, first.action, first.place),
+            (When::Open, Action::Pause, Place::All)
+        );
+        assert_eq!(s.app_rules[1].place, Place::App);
+        // Ida y vuelta, sin perder lo que no se conoce.
+        let text = s.merge_into("futura = 1\n");
+        let (again, w) = Settings::parse(&text);
+        assert!(w.is_empty() && text.contains("futura = 1"), "{text}");
+        assert_eq!(again.app_rules, s.app_rules);
+        // Sin reglas no queda nada en el archivo.
+        let none = Settings::default().merge_into(&text);
+        assert!(
+            !none.contains("app_rules") && !none.contains("juego"),
+            "{none}"
+        );
+        let (s, w) = Settings::parse("app_rules = 3\n");
+        assert!(s.app_rules.is_empty() && w.len() == 1);
+    }
 
     #[test]
     fn sin_archivo_usa_valores_por_defecto() {

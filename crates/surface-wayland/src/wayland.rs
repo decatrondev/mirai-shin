@@ -11,8 +11,10 @@ use khronos_egl as egl_api;
 use miraishin_core::fit::FitMode;
 use miraishin_core::pause::{self, Cover, Window};
 use miraishin_core::playback::PlaybackSettings;
+use miraishin_core::rules::AppWindow;
 use miraishin_core::surface::{
     check_frame, EventSink, Frame, OutputInfo, Place, Size, Surface, SurfaceError, SurfaceEvent,
+    WindowSupport,
 };
 use miraishin_render_video::Player;
 use smithay_client_toolkit::{
@@ -104,12 +106,15 @@ enum Command {
     Clear(String),
     SetPaused(String, bool),
     SetPlayback(PlaybackSettings),
+    WatchApps(bool),
     Shutdown,
 }
 
 struct Shared {
     outputs: Vec<OutputInfo>,
     alive: bool,
+    /// El escritorio informa qué ventanas hay (`wlr-foreign-toplevel`).
+    window_list: bool,
 }
 
 /// Manija del fondo por layer-shell. Se usa desde el hilo del daemon; el trabajo de Wayland
@@ -131,6 +136,7 @@ impl WaylandSurface {
         let shared = Arc::new(Mutex::new(Shared {
             outputs: Vec::new(),
             alive: true,
+            window_list: false,
         }));
         let (tx, rx) = channel::<Command>();
         let (ready_tx, ready_rx) = mpsc::channel();
@@ -233,6 +239,29 @@ impl Surface for WaylandSurface {
 
     fn set_playback(&mut self, playback: &PlaybackSettings) -> Result<(), SurfaceError> {
         self.send(Command::SetPlayback(*playback))
+    }
+
+    /// Sin `wlr-foreign-toplevel` no hay lista de ventanas. El tamaño no lo informa, ni si una
+    /// ventana está en otro escritorio virtual: sigue en el monitor donde estaba.
+    fn window_support(&self) -> WindowSupport {
+        let list = self.shared.lock().is_ok_and(|s| s.window_list);
+        WindowSupport {
+            rules: (!list).then_some("rules_no_window_list"),
+            active: list,
+            covering: false,
+            covering_costs: false,
+            hidden_counts: list,
+        }
+    }
+
+    fn watch_apps(&mut self, on: bool) -> Result<(), &'static str> {
+        if on {
+            if let Some(code) = self.window_support().rules {
+                return Err(code);
+            }
+        }
+        self.send(Command::WatchApps(on))
+            .map_err(|_| "rules_no_window_list")
     }
 }
 
@@ -364,6 +393,9 @@ struct State {
     /// Se guarda para que el compositor siga avisando. `None` si no lo ofrece.
     _toplevels: Option<toplevels::ZwlrForeignToplevelManagerV1>,
     windows: HashMap<ObjectId, ToplevelInfo>,
+    /// Alguien necesita saber qué apps hay (fase 4.11), y lo último que se avisó.
+    watch_apps: bool,
+    open_apps: Option<Vec<AppWindow>>,
     /// Lo último avisado de cada monitor tapado (sin entrada = no tapado).
     covered: HashMap<String, Cover>,
     /// Pantallas encendidas o apagadas (fase 3.4): `wlr-output-power-management` o, en KDE,
@@ -375,6 +407,8 @@ struct State {
 /// Una ventana según `wlr-foreign-toplevel` (se junta hasta su `done`).
 #[derive(Default)]
 struct ToplevelInfo {
+    /// Su identificador; en programas X11, la clase.
+    app: String,
     outputs: Vec<wl_output::WlOutput>,
     states: Vec<u32>,
 }
@@ -432,6 +466,9 @@ fn run(
     } else {
         None
     };
+    if let Ok(mut s) = shared.lock() {
+        s.window_list = toplevel_manager.is_some();
+    }
     if backgrounds {
         tracing::info!(
             available = toplevel_manager.is_some(),
@@ -481,6 +518,8 @@ fn run(
         playback: PlaybackSettings::default(),
         ping,
         _toplevels: toplevel_manager,
+        watch_apps: false,
+        open_apps: None,
         windows: HashMap::new(),
         covered: HashMap::new(),
         power_manager,
@@ -512,6 +551,7 @@ fn run(
         ChannelEvent::Msg(Command::Clear(name)) => state.clear(&name),
         ChannelEvent::Msg(Command::SetPaused(name, paused)) => state.set_paused(&name, paused),
         ChannelEvent::Msg(Command::SetPlayback(p)) => state.set_playback(p),
+        ChannelEvent::Msg(Command::WatchApps(on)) => state.set_watch_apps(on),
         ChannelEvent::Msg(Command::Shutdown) | ChannelEvent::Closed => state.exit = true,
     });
     if inserted.is_err() {
@@ -1300,12 +1340,7 @@ impl State {
             .windows
             .values()
             .map(|t| Window {
-                outputs: t
-                    .outputs
-                    .iter()
-                    .filter_map(|wl| self.outputs.iter().find(|o| &o.wl == wl))
-                    .map(|o| o.info.name.clone())
-                    .collect(),
+                outputs: self.names_of(&t.outputs),
                 fullscreen: has(t, toplevel::State::Fullscreen),
                 maximized: has(t, toplevel::State::Maximized),
                 minimized: has(t, toplevel::State::Minimized),
@@ -1331,10 +1366,54 @@ impl State {
             if self.outputs.iter().any(|o| o.info.name == name) {
                 self.emit(SurfaceEvent::Covered {
                     output: name,
-                    fullscreen: new.fullscreen,
-                    maximized: new.maximized,
+                    cover: new,
                 });
             }
+        }
+        self.tell_apps();
+    }
+
+    /// Avisa qué apps están abiertas (fase 4.11), si alguien lo necesita y cambió.
+    fn tell_apps(&mut self) {
+        if !self.watch_apps {
+            return;
+        }
+        let has = |t: &ToplevelInfo, s: toplevel::State| t.states.contains(&(s as u32));
+        let mut open: Vec<AppWindow> = self
+            .windows
+            .values()
+            .filter(|t| !t.app.is_empty())
+            .map(|t| AppWindow {
+                app: t.app.clone(),
+                name: String::new(),
+                outputs: if has(t, toplevel::State::Minimized) {
+                    Vec::new()
+                } else {
+                    self.names_of(&t.outputs)
+                },
+                front: has(t, toplevel::State::Activated),
+            })
+            .collect();
+        open.sort_by(|a, b| (&a.app, &a.outputs, a.front).cmp(&(&b.app, &b.outputs, b.front)));
+        if self.open_apps.as_ref() != Some(&open) {
+            self.open_apps = Some(open.clone());
+            self.emit(SurfaceEvent::Windows(open));
+        }
+    }
+
+    fn names_of(&self, outputs: &[wl_output::WlOutput]) -> Vec<String> {
+        outputs
+            .iter()
+            .filter_map(|wl| self.outputs.iter().find(|o| &o.wl == wl))
+            .map(|o| o.info.name.clone())
+            .collect()
+    }
+
+    fn set_watch_apps(&mut self, on: bool) {
+        if self.watch_apps != on {
+            self.watch_apps = on;
+            self.open_apps = None;
+            self.tell_apps();
         }
     }
 }
@@ -1382,6 +1461,9 @@ impl Dispatch2<toplevel::ZwlrForeignToplevelHandleV1, State> for ToplevelData {
                     .iter()
                     .map(|c| u32::from_ne_bytes(*c))
                     .collect();
+            }
+            toplevel::Event::AppId { app_id } => {
+                state.windows.entry(id).or_default().app = app_id;
             }
             toplevel::Event::OutputEnter { output } => {
                 state.windows.entry(id).or_default().outputs.push(output);
