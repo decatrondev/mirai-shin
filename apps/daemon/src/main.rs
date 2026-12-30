@@ -55,6 +55,7 @@ fn main() -> ExitCode {
         program: thumbs::own_program(),
         autostart: autostart::system(),
         stats: None,
+        tray: miraishin_daemon::tray::own_program(),
     };
     match runtime.block_on(run(config)) {
         Ok(()) => ExitCode::SUCCESS,

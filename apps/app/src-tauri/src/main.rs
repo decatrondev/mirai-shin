@@ -5,6 +5,7 @@
 #[cfg(windows)]
 mod webview2;
 
+use miraishin_app_bridge::single::{self, Claim};
 use miraishin_app_bridge::{
     open_url, start_daemon, Bridge, LaunchError, Notice, State, Timing, IMPORT_EXTENSIONS,
 };
@@ -107,6 +108,54 @@ fn dragged(event: &DragDropEvent) -> Option<Value> {
     })
 }
 
+/// Trae la ventana al frente, también si estaba minimizada. `activation`: el permiso de Wayland;
+/// sin él, el escritorio puede dejarla donde está y solo marcarla en la barra de tareas.
+fn bring_to_front(app: &tauri::AppHandle, activation: Option<String>) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(window) = handle.get_webview_window("main") else {
+            return;
+        };
+        let _ = window.unminimize();
+        let _ = window.show();
+        #[cfg(target_os = "linux")]
+        if let (Some(token), Ok(gtk)) = (&activation, window.gtk_window()) {
+            use gtk::prelude::GtkWindowExt;
+            gtk.set_startup_id(token);
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = &activation;
+        let _ = window.set_focus();
+    });
+}
+
+/// Windows solo deja que pase al frente quien tiene el clic, que es esta ventana nueva: le cede el
+/// permiso a la que ya estaba.
+#[cfg(windows)]
+fn let_the_other_come_forward() {
+    #[link(name = "user32")]
+    extern "system" {
+        fn AllowSetForegroundWindow(process: u32) -> i32;
+    }
+    const ANY: u32 = u32::MAX;
+    // SAFETY: solo recibe un número; si no se puede, no pasa nada.
+    unsafe { AllowSetForegroundWindow(ANY) };
+}
+
+/// Si ya hay una ventana, la muestra y esta se cierra.
+fn only_window() -> Option<miraishin_ipc::Listener> {
+    let endpoint = Endpoint::window_for_user().ok()?;
+    #[cfg(windows)]
+    let_the_other_come_forward();
+    let activation = std::env::var("XDG_ACTIVATION_TOKEN").ok();
+    let claim = single::claim(&endpoint, activation, single::PATIENCE);
+    match tauri::async_runtime::block_on(claim) {
+        Claim::First(listener) => Some(listener),
+        Claim::Shown => std::process::exit(0),
+        Claim::Alone => None,
+    }
+}
+
 fn main() {
     // En Wayland, el escritorio busca el nombre y el ícono de la ventana en
     // `<app_id>.desktop`, y GTK toma ese `app_id` del nombre del programa.
@@ -118,6 +167,8 @@ fn main() {
         webview2::explain();
         std::process::exit(1);
     }
+
+    let listener = only_window();
 
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -149,7 +200,13 @@ fn main() {
             }
             _ => {}
         })
-        .setup(|app| {
+        .setup(move |app| {
+            if let Some(listener) = listener {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(single::listen(listener, move |activation| {
+                    bring_to_front(&handle, activation)
+                }));
+            }
             let handle = app.handle().clone();
             let (bridge, link) = Bridge::new(
                 Endpoint::default_for_user()?,

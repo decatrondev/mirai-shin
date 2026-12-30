@@ -33,8 +33,9 @@ Herramienta de consola para hablar con el daemon. Se entrega con la app, para di
 | `fps <n>` | Como mucho esa cantidad de cuadros por segundo en todos los monitores, de 1 a 240; `fps off` quita el límite. Se guarda en los ajustes |
 | `playlists` | Listas de fondos: número, nombre, cada cuánto cambian, si van en orden o al azar y en qué monitores se usan. Se crean y se editan desde la [app](app.md#listas) |
 | `play <número> [--monitor <nombre>] [--mode <modo>]` | Usa esa lista: el fondo cambia solo. Sin `--monitor`, en todos los monitores a la vez, con el mismo fondo. `play off` deja de cambiar y queda el fondo que se ve |
+| `next` | Pasa ya al siguiente fondo de la lista, en cada monitor que usa una. El tiempo empieza a contar de nuevo |
 | `ping` | Comprueba que el daemon responde |
-| `shutdown` | Apaga el daemon |
+| `shutdown` | Apaga el daemon. En Sway, Hyprland y Windows los fondos se quitan; en KDE Plasma queda puesto el último |
 
 La carpeta es la que muestra `list`; el nombre del monitor, el que muestra `outputs`. Un monitor nuevo recibe el fondo elegido para todos. Si una imagen no se puede leer, ese monitor muestra un color grafito y `outputs` muestra el código del problema.
 
@@ -51,6 +52,17 @@ En Windows el daemon pone una ventana por monitor detrás de los íconos del esc
 Un video en pausa deja de decodificarse: en Sway y Hyprland se pausa mpv (si dos monitores comparten el mismo video y solo uno está en pausa, mpv sigue para el otro y el que está en pausa deja de dibujar); en KDE Plasma el complemento pausa su reproductor; en Windows se pausa el mpv de cada monitor y deja de dibujar. `outputs` dice por qué está en pausa cada monitor.
 
 Con `--json` muestra la respuesta del daemon tal cual. Códigos de salida: `0` bien, `1` error, `2` el daemon no está corriendo (no es una falla). Los textos salen en el idioma de los ajustes o, si es `system`, en el del sistema: el de `LC_ALL` o `LANG` y, en Windows sin esas variables, el de los menús de Windows. En español si es español; en inglés con cualquier otro.
+
+## Icono de la bandeja
+
+`miraishin-tray` es un programa aparte y pequeño: lo abre el daemon y se cierra con él. Está junto al reloj aunque la app esté cerrada. Viene encendido y se quita en los [ajustes de la app](app.md#ajustes).
+
+- **Clic** abre la app, o la trae al frente si ya está abierta. **Clic derecho** abre el menú.
+- **Pausar** y **Reanudar** hacen lo mismo que `pause` y `resume`, en todos los monitores. Si el video está en pausa por otra razón, como la batería, el menú lo dice.
+- **Siguiente de la lista** hace lo mismo que `next`.
+- **Salir** cierra el icono, apaga el daemon y quita los fondos; en KDE Plasma vuelve el fondo que tenías antes. Lo que elegiste se guarda y vuelve al encender el daemon. No cambia el autoarranque.
+
+En Linux usa `StatusNotifierItem`: lo muestran KDE Plasma, Waybar con su módulo `tray`, swaybar si tu distribución la compiló con bandeja, y GNOME con la extensión AppIndicator. Si no hay quién lo muestre no es un error: el icono espera, y aparece solo cuando hay una bandeja. En Windows puede quedar guardado en la flecha «^» de la barra de tareas; arrástralo para verlo siempre.
 
 ## Autoarranque
 
@@ -95,6 +107,7 @@ wallpapers_dir = "/home/ana/Fondos"  # opcional; por defecto, la carpeta de arri
 language = "system"                   # system, es, en
 log_level = "info"                    # error, warn, info, debug, trace
 video_saver = "auto"                  # auto, on, off (ver «Copias compatibles»)
+tray = true                           # icono de la bandeja
 pause_on_fullscreen = true            # pausa el video con una app en pantalla completa en ese monitor
 pause_on_maximized = true             # … con una ventana maximizada en ese monitor
 pause_on_battery = true               # … con el equipo funcionando con batería
@@ -117,4 +130,4 @@ Todas las claves son opcionales. Un valor no válido usa su valor por defecto y 
 
 Si este equipo no puede reproducir bien un video, el daemon crea una vez una copia en VP9 (WebM, formato libre que traen todas las distribuciones) y reproduce esa. El original nunca se toca. Sube de a un paso: el original, después una copia del tamaño del monitor más grande, y después una copia de ahorro (720p, 30 cuadros por segundo). En KDE Plasma sube cuando Plasma informa `video_no_decoder`, `video_no_frames` o `video_too_slow` (pregunta a los 3, 10 y 22 segundos de poner el video). Mientras se crea la copia sigue el fondo anterior y `outputs` muestra el avance; al terminar reemplaza al viejo sin hueco. En un equipo con un procesador rápido la copia tarda menos de lo que dura el video (un Ryzen 5 3500U convierte 20 segundos de video 4K en unos 14 segundos).
 
-`video_saver`: `auto` (por defecto) empieza con la copia de ahorro cuando el equipo no tiene una tarjeta gráfica real (máquina virtual, o sin tarjeta) y si no, sube solo si hace falta; `on` usa siempre la copia de ahorro; `off` nunca la usa (como mucho, la copia del tamaño del monitor). Al salir de `on`, las copias de ahorro se borran; la que haga falta se vuelve a hacer. Cuando se empezaría por la copia de ahorro (`auto` sin tarjeta real, u `on`) pero el video ya es así (hasta 1280×720 y 30 cuadros por segundo, en H.264, VP8, VP9 o AV1), se reproduce el original sin convertirlo, y la copia se crea solo si KDE Plasma informa que no se ve. Un video HEVC se copia siempre, porque algunas distribuciones no traen su decodificador. Las copias van en `video-copies/` dentro de la carpeta de datos de la app; se pueden borrar y se vuelven a crear cuando hacen falta. Si el video de un fondo cambia, su copia vieja se borra al crear la nueva; las copias de fondos quitados se borran la próxima vez que arranca el daemon. Códigos: `video_damaged` (el archivo del video está dañado o incompleto, por ejemplo una descarga cortada: `ffmpeg` no lo puede abrir; hay que volver a bajarlo o copiarlo), `copy_failed` (no se pudo convertir por otra razón, por ejemplo falta espacio en disco; al volver a elegir el fondo se intenta otra vez) y `copy_unavailable` (no hay `ffmpeg`; el Flatpak lo trae).
+`video_saver`: `auto` (por defecto) empieza con la copia de ahorro cuando el equipo no tiene una tarjeta gráfica real (máquina virtual, o sin tarjeta) y si no, sube solo si hace falta; `on` usa siempre la copia de ahorro; `off` nunca la usa (como mucho, la copia del tamaño del monitor). Al salir de `on`, las copias de ahorro se borran; la que haga falta se vuelve a hacer. Cuando se empezaría por la copia de ahorro (`auto` sin tarjeta real, u `on`) pero el video ya es así (hasta 1280×720 y 30 cuadros por segundo, en H.264, VP8, VP9 o AV1), se reproduce el original sin convertirlo, y la copia se crea solo si KDE Plasma informa que no se ve. Un video HEVC se copia siempre, porque algunas distribuciones no traen su decodificador. Las copias van en `video-copies/` dentro de la carpeta de datos de la app; se pueden borrar y se vuelven a crear cuando hacen falta. Si el video de un fondo cambia, su copia vieja se borra al crear la nueva; las copias de fondos quitados se borran la próxima vez que arranca el daemon. Códigos: `video_damaged` (el archivo del video está dañado o incompleto, por ejemplo una descarga cortada: `ffmpeg` no lo puede abrir; hay que volver a bajarlo o copiarlo), `copy_failed` (no se pudo convertir por otra razón, por ejemplo falta espacio en disco; al volver a elegir el fondo se intenta otra vez) y `copy_unavailable` (no hay `ffmpeg`; el Flatpak lo trae). Con estos dos últimos se reproduce el original y `outputs` lo avisa; el color de respaldo queda para cuando el original tampoco se ve.

@@ -34,6 +34,8 @@ miraishin-locale = { path = "../../../crates/locale" }
 # La misma versión que ya usa Tauri.
 [target.'cfg(target_os = "linux")'.dependencies]
 glib = "0.22"
+# Para pasar al frente en Wayland con el permiso del clic (`set_startup_id`).
+gtk = "0.19"
 
 [profile.release]
 lto = "thin"

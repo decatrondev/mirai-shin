@@ -181,6 +181,7 @@
       ],
       "notes": [
         "Los cambios valen al momento.",
+        "Si no quieres el icono junto al reloj, quítalo en «$t(settings.tray)». Tus fondos siguen igual.",
         "Con el servicio apagado solo se pueden cambiar el tema y el idioma.",
         "Cambiar de carpeta no mueve ni borra tus fondos. Si vuelves a la de antes, aparecen otra vez.",
         "La copia más liviana se ve con menos detalle y ocupa algo de disco. Tu video original no cambia.",
@@ -398,6 +399,7 @@
     "noneText": "Cuando conectes uno, aparece aquí solo.",
     "number": "Monitor {{number}}",
     "copying": "Preparando el video: {{percent}} %",
+    "originalTitle": "Monitor {{number}}: «{{title}}» se ve con el video original",
     "problemTitle": "Monitor {{number}}: no se pudo mostrar «{{title}}»",
     "problem": "No se pudo mostrar este fondo",
     "paused": "En pausa: {{reason}}",
@@ -428,6 +430,11 @@
     "listToAll": "Usar esta lista en todos",
     "clear": "Quitar el fondo",
     "clearAll": "Quitar el fondo de todos"
+  },
+  "original": {
+    "copy_unavailable": "No se pudo hacer la copia liviana porque falta ffmpeg (la versión Flatpak ya lo trae; en otro Linux, instala el paquete «ffmpeg»; en Windows va con la app: si falta ffmpeg.exe o una de las DLL que lo acompañan, descomprime otra vez el zip completo). Mientras tanto, el equipo trabaja más.",
+    "copy_failed": "No se pudo hacer la copia liviana (falta espacio en el disco, o con qué leer ese formato). Mientras tanto, el equipo trabaja más. Al volver a elegir el fondo se intenta otra vez.",
+    "other": "No se pudo hacer la copia liviana ({{code}}). Mientras tanto, el equipo trabaja más."
   },
   "problem": {
     "wallpaper_not_found": "Ese fondo no está en la carpeta de fondos de ahora. No es un error: elige otro, o vuelve en Ajustes a la carpeta donde está. Se ve el color de respaldo.",
@@ -470,10 +477,13 @@
     "other": "Este escritorio no dejó poner el fondo (código: {{code}})."
   },
   "settings": {
-    "needsService": "El autoarranque, la carpeta de fondos, los videos y el registro se cambian con el servicio encendido. Enciéndelo desde Mi biblioteca.",
+    "needsService": "El autoarranque, el icono de la bandeja, la carpeta de fondos, los videos y el registro se cambian con el servicio encendido. Enciéndelo desde Mi biblioteca.",
     "startup": "Al encender el equipo",
     "startupText": "Para que tus fondos aparezcan solos al iniciar sesión, sin abrir esta ventana.",
     "autostart": "Poner los fondos al iniciar sesión",
+    "tray": "Icono en la bandeja",
+    "trayText": "Junto al reloj, para pausar, pasar al siguiente fondo de la lista, abrir esta ventana o salir. «Salir» apaga el servicio y quita los fondos; lo que elegiste no se pierde.",
+    "trayShow": "Mostrar el icono",
     "autostartAsking": "Esperando a tu escritorio. Si te pregunta si {{brand}} puede arrancar solo, acepta.",
     "folderText": "Aquí se guarda lo que importas. Al elegir otra no se mueve ni se borra nada de la de ahora.",
     "folderMissing": "No se encuentra. Si está en un disco externo, conéctalo; si no, elige otra.",
@@ -562,6 +572,11 @@
     "autostart_bad_path": "La carpeta donde está {{brand}} tiene una ruta muy larga o con un signo que el sistema no acepta aquí (por ejemplo «=»). Muévelo a otra carpeta e inténtalo otra vez.",
     "autostart_denied": "Tu escritorio no le dio permiso a {{brand}} para arrancar solo. Puedes dárselo en los ajustes de tu sistema e intentarlo otra vez.",
     "autostart_unavailable": "Este escritorio no contestó al pedirle que {{brand}} arranque solo. Puedes agregar miraishin-daemon a los programas de inicio desde los ajustes de tu sistema.",
+    "tray_missing": "Falta el programa del icono (miraishin-tray), que va junto a miraishin-daemon. Vuelve a instalar {{brand}} o descomprime otra vez el paquete completo.",
+    "tray_failed": "El icono no se pudo abrir o se cerró solo. Apágalo y enciéndelo aquí para intentarlo otra vez.",
+    "tray_no_host": "Este escritorio no tiene ahora dónde mostrar el icono. No es un error: todo lo del icono se puede hacer también desde esta ventana o con miraishin-ctl. En Waybar, agrega el módulo «tray» a su configuración; en GNOME hace falta la extensión AppIndicator. Si la bandeja aparece después, el icono sale solo.",
+    "playlist_not_in_use": "No hay ninguna lista en uso.",
+    "playlist_no_other": "La lista en uso no tiene otro fondo que se pueda mostrar.",
     "autostart_by_hand": "Quedó anotado, pero Sway, Hyprland y otros parecidos no siempre abren solos los programas de inicio. Si al volver a entrar no ves tus fondos, agrega esta orden a la configuración de tu escritorio:",
     "open_failed": "No se pudo abrir la carpeta. Búscala con tu administrador de archivos: la ruta está arriba.",
     "playlist_not_found": "Esa lista ya no existe.",

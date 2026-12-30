@@ -1,5 +1,21 @@
 {
   "webview2": {
     "missing": "{{brand}} needs WebView2, a free Microsoft component that draws its window, and it is missing on this computer.\n\n1. Install it from the Microsoft page:\n{{url}}\n2. Open {{brand}} again.\n\nOpen that page now?"
+  },
+  "tray": {
+    "open": "Open {{brand}}",
+    "pause": "Pause",
+    "resume": "Resume",
+    "next": "Next in playlist",
+    "quit": "Quit",
+    "paused": "Paused: {{reason}}",
+    "reasons": {
+      "sleep": "computer asleep",
+      "locked": "screen locked",
+      "screen_off": "screen off",
+      "battery": "on battery",
+      "fullscreen": "app in full screen",
+      "maximized": "maximized window"
+    }
   }
 }

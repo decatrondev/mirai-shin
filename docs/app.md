@@ -68,6 +68,7 @@ Every change takes effect at once. Except for the theme and the language, everyt
 
 - **Theme and language:** `miraishin-ctl` uses the same language. If you change it while the daemon is stopped, the daemon is told when it starts.
 - **Show my wallpapers when I log in:** starts the daemon, not this window. It is off by default. How each system does it: [autostart](daemon.md#autostart).
+- **Tray icon:** the [icon next to the clock](daemon.md#tray-icon). It is on by default. If this desktop has nowhere to show it, it says so here.
 - **Wallpapers folder:** choosing another one does not move or delete anything. The wallpapers in the previous folder are no longer shown in the app, and come back if you return to it. If a monitor was showing a wallpaper that is not in the new folder, it shows a plain color and the app explains it. The folder cannot be changed while a file is being imported.
 - **Use a lighter copy of the video** and **frames per second, at most:** to use less power ([details](daemon.md#compatible-copies-of-videos)). On KDE Plasma the frame limit is done with a copy of each video, which takes a while the first time.
 - **Logs:** how much the daemon writes, and a button to open the folder with those files. They are not sent to anyone.
@@ -102,6 +103,10 @@ A folder without a `manifest.json` cannot be removed from the app: it could hold
 
 This is not an error: the daemon is not running. "Start the service" opens the `miraishin-daemon` that sits in the same folder as the app. If you start it some other way, the app connects by itself.
 
+## Only one window
+
+If you open the app when it is already open, the window you had comes to the front, even if it was minimized. On some Linux desktops, the system may only highlight it in the taskbar.
+
 ## Building
 
 You need Node.js 22 and stable Rust. On Linux, also the WebKitGTK 4.1 development files (`libwebkit2gtk-4.1-dev` on Debian and Ubuntu, `webkit2gtk4.1-devel` on Fedora).
@@ -113,7 +118,7 @@ cd apps/app/src-tauri
 cargo build
 ```
 
-`npm run build:app` goes first because the interface is embedded in the executable. To use the start button, copy `miraishin-daemon` next to the built app.
+`npm run build:app` goes first because the interface is embedded in the executable. To use the start button, copy `miraishin-daemon` next to the built app, and `miraishin-tray` to have the tray icon.
 
 `npm run dev:app` opens only the interface at `http://127.0.0.1:5194`, with sample data.
 
@@ -123,7 +128,7 @@ cargo build
 npm run package:windows
 ```
 
-Makes a zip in `dist/windows/` with the app, `miraishin-daemon`, `miraishin-ctl`, the video DLLs, `ffmpeg.exe`, the licenses and a `README.txt` in English (`LEEME.txt` in Spanish). It runs on 64-bit Windows; besides Node.js and Rust it needs the Windows SDK, which comes with the Visual C++ build tools.
+Makes a zip in `dist/windows/` with the app, `miraishin-daemon`, `miraishin-tray`, `miraishin-ctl`, the video DLLs, `ffmpeg.exe`, the licenses and a `README.txt` in English (`LEEME.txt` in Spanish). It runs on 64-bit Windows; besides Node.js and Rust it needs the Windows SDK, which comes with the Visual C++ build tools.
 
 Before that, `packaging/windows/dist/` must hold what [`build-libmpv.sh`](../packaging/windows/build-libmpv.sh) leaves: the DLLs, `ffmpeg.exe`, `licenses/` and `VERSIONES.txt`. The license texts of the code inside those DLLs are already in [`packaging/windows/licenses/`](../packaging/windows/licenses/LEEME-README.txt). Each file is compared with its SHA-256 in [`SHA256SUMS`](../packaging/windows/SHA256SUMS); if one is missing, extra or different, the command says so and makes nothing. If you build those pieces again, review the new files and update that list.
 

@@ -69,6 +69,7 @@ function State({ selection: { item, output, all } }: { selection: Selection }) {
   if (output.wallpaper !== item.folder) return listed
   if (output.copy_progress != null) return <p className="panel-state" role="status">{t('panel.copying')}</p>
   if (output.problem) return <p className="panel-state" data-bad role="status">{codeText(t, 'problem', output.problem)}</p>
+  if (output.copy_problem) return <p className="panel-state" role="status">{codeText(t, 'original', output.copy_problem)}</p>
   if (output.paused) return <p className="panel-state" role="status">{t('monitors.paused', { reason: codeText(t, 'pause', output.paused) })}</p>
   return listed
 }

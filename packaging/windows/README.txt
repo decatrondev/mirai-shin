@@ -23,7 +23,8 @@ IF SOMETHING IS MISSING
 
 TO REMOVE IT
 1. In Settings, turn off "{{t settings.autostart}}".
-2. Close the window. Open PowerShell in this folder and type:
+2. Close the window. Right-click the {{brand}} icon next to the clock and
+   choose “Quit”. If you removed it, open PowerShell in this folder and type:
    .\miraishin-ctl.exe shutdown
 3. Delete this folder.
 Your wallpapers and settings stay in %APPDATA%\{{appId}}

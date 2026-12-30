@@ -1,5 +1,5 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced|windows|sandbox|novm|oldstats|idle */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced|original|notray|windows|sandbox|novm|oldstats|idle */
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
 import type { DaemonState, DraggedFiles, General, Import, LibraryItem, Output, Outputs, Pauses, Playback, Playlist, Stats, Status, Thumbnail } from './types'
@@ -34,6 +34,7 @@ export function demo(): Backend {
   let screens = scene === 'nosurface' ? []
     : scene === 'copy' ? [{ ...outputs[0], copy_progress: 40 }, ...outputs.slice(1)]
     : scene === 'bad' ? [{ ...outputs[0], problem: 'video_no_decoder' }, ...outputs.slice(1)]
+    : scene === 'original' ? [{ ...outputs[0], copy_problem: 'copy_unavailable' }, ...outputs.slice(1)]
     : scene === 'one' ? outputs.slice(0, 1)
     : scene === 'mirror' ? outputs.slice(0, 2).map(o => ({ ...o, place: { x: 0, y: 0, width: 1920, height: 1080 } }))
     : scene === 'stack' ? [outputs[0], { ...outputs[1], place: { x: 640, y: -1200, width: 3440, height: 1440 } }]
@@ -62,6 +63,7 @@ export function demo(): Backend {
       : scene === 'denied' ? { state: 'off', problem: 'autostart_denied', command: null }
       : scene === 'noauto' ? { state: 'unavailable', problem: 'autostart_unavailable', command: null } : { state: 'off', problem: null, command: null },
   }
+  if (scene !== 'old') general = { ...general, tray: { on: true, problem: scene === 'notray' ? 'tray_no_host' : null } }
   let pause: Pauses = { on_fullscreen: true, on_maximized: true, on_battery: true, on_lock: true, on_screen_off: true }
   const data: Record<string, unknown> = {
     status: {
@@ -189,7 +191,8 @@ export function demo(): Backend {
         const { path: to, on } = params as { path?: string | null; on?: boolean }
         const before = data.status as Status
         let folder = before.wallpapers_dir
-        if (method === 'settings.set') general = { ...general, ...(params as Partial<General>) }
+        const { tray, ...plain } = params as Partial<Omit<General, 'tray'>> & { tray?: boolean }
+        if (method === 'settings.set') general = { ...general, ...plain, ...(tray === undefined ? {} : { tray: { on: tray, problem: null } }) }
         if (method === 'autostart.set') general = { ...general, autostart: { ...general.autostart, state: on ? 'on' : 'off', problem: null } }
         if (method === 'folder.set') { general = { ...general, default_folder: !to }; folder = to ? to.replace('/home/ana', '~') : usual }
         data.status = { ...before, wallpapers_dir: folder, wallpapers_dir_exists: method === 'folder.set' || before.wallpapers_dir_exists, settings: general }

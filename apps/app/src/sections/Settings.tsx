@@ -33,6 +33,7 @@ export function Settings({ language, choose }: Props) {
       {general && (
         <>
           <Startup general={general} />
+          {general.tray && <Tray tray={general.tray} />}
           <Folder general={general} />
           <Videos />
           <Log general={general} />
@@ -99,6 +100,18 @@ function Startup({ general: { autostart } }: { general: General }) {
         </div>
       )}
       <Trouble error={error} notSaved={false} />
+    </Group>
+  )
+}
+
+function Tray({ tray: { on, problem } }: { tray: NonNullable<General['tray']> }) {
+  const { t } = useTranslation()
+  const { busy, error, notSaved, run } = useAction()
+  return (
+    <Group title={t('settings.tray')} text={t('settings.trayText')}>
+      <CheckField label={t('settings.trayShow')} checked={on} onChange={tray => { if (!busy) void run('settings.set', { tray }) }} />
+      {problem && <div className="settings-note" role="status"><p>{codeText(t, 'error', problem)}</p></div>}
+      <Trouble error={error} notSaved={notSaved} />
     </Group>
   )
 }

@@ -33,8 +33,9 @@ A console tool to talk to the daemon, shipped with the app for diagnostics and s
 | `fps <n>` | At most that many frames per second on every monitor, from 1 to 240; `fps off` removes the limit. Saved in the settings |
 | `playlists` | Wallpaper playlists: number, name, how often they change, whether they go in order or shuffled, and which monitors use them. Create and edit them in the [app](app.md#playlists) |
 | `play <number> [--monitor <name>] [--mode <mode>]` | Uses that playlist: the wallpaper changes on its own. Without `--monitor`, on every monitor at once, with the same wallpaper. `play off` stops changing and keeps the current wallpaper |
+| `next` | Goes to the next wallpaper in the playlist now, on every monitor that uses one. The time starts counting again |
 | `ping` | Checks that the daemon answers |
-| `shutdown` | Stops the daemon |
+| `shutdown` | Stops the daemon. On Sway, Hyprland and Windows the wallpapers are removed; on KDE Plasma the last one stays |
 
 The folder is the one shown by `list`; the monitor name, the one shown by `outputs`. A new monitor gets the wallpaper chosen for all. If an image cannot be read, that monitor shows a solid graphite color and `outputs` shows the problem code.
 
@@ -51,6 +52,17 @@ On Windows the daemon puts one window per monitor behind the desktop icons; clic
 A paused video stops decoding: on Sway and Hyprland mpv pauses (if two monitors share the same video and only one is paused, mpv keeps playing for the other and the paused one stops drawing); on KDE Plasma the add-on pauses its player; on Windows each monitor's mpv pauses and stops drawing. `outputs` shows why each monitor is paused.
 
 Add `--json` to print the daemon's raw answer. Exit codes: `0` ok, `1` error, `2` the daemon is not running (not a failure). The texts follow the language in the settings or, if it is `system`, the system language: the one in `LC_ALL` or `LANG` and, on Windows without those variables, the one Windows shows its menus in. Spanish if it is Spanish; English for any other.
+
+## Tray icon
+
+`miraishin-tray` is a small separate program: the daemon opens it, and it closes with the daemon. It is next to the clock even if the app is closed. It is on by default and is removed in the [app settings](app.md#settings).
+
+- **Click** opens the app, or brings it to the front if it is already open. **Right click** opens the menu.
+- **Pause** and **Resume** do the same as `pause` and `resume`, on every monitor. If the video is paused for another reason, such as battery, the menu says so.
+- **Next in playlist** does the same as `next`.
+- **Quit** closes the icon, stops the daemon and removes the wallpapers; on KDE Plasma, the wallpaper you had before comes back. What you chose is kept, and returns when the daemon starts. It does not change autostart.
+
+On Linux it uses `StatusNotifierItem`: KDE Plasma shows it, and so do Waybar with its `tray` module, swaybar if your distribution built it with a tray, and GNOME with the AppIndicator extension. If nothing can show it, that is not an error: the icon waits, and appears on its own once there is a tray. On Windows it may be kept under the "^" arrow in the taskbar; drag it out to see it always.
 
 ## Autostart
 
@@ -95,6 +107,7 @@ wallpapers_dir = "/home/ana/Wallpapers"  # optional; default: the folder above
 language = "system"                       # system, es, en
 log_level = "info"                        # error, warn, info, debug, trace
 video_saver = "auto"                      # auto, on, off (see "Compatible copies")
+tray = true                               # tray icon
 pause_on_fullscreen = true                # pause the video when an app is in full screen on that monitor
 pause_on_maximized = true                 # … when a window is maximized on that monitor
 pause_on_battery = true                   # … when the computer runs on battery
@@ -117,4 +130,4 @@ Every key is optional. An invalid value uses its default and is noted in the log
 
 If this computer cannot play a video well, the daemon makes a copy of it once, in VP9 (WebM, a free format every distribution includes), and plays that copy. The original is never changed. It goes up one step at a time: the original, then a copy at the size of the largest monitor, then a power-saving copy (720p, 30 frames per second). On KDE Plasma it steps up when Plasma reports `video_no_decoder`, `video_no_frames` or `video_too_slow` (it asks 3, 10 and 22 seconds after showing the video). While the copy is being made, the previous wallpaper stays and `outputs` shows the progress; when it is ready it replaces the old one without a gap. On a computer with a fast processor a copy takes less time than the video lasts (a Ryzen 5 3500U converts 20 seconds of 4K video in about 14 seconds).
 
-`video_saver`: `auto` (default) starts with the power-saving copy when the computer has no real graphics card (a virtual machine, or no graphics card at all) and otherwise steps up only if needed; `on` always uses the power-saving copy; `off` never uses it (at most the copy at monitor size). When you leave `on`, the power-saving copies are deleted; any that is needed is made again. When playback would start with the power-saving copy (`auto` with no real graphics card, or `on`) but the video already is like that (up to 1280×720 and 30 frames per second, in H.264, VP8, VP9 or AV1), the original plays without converting it, and the copy is made only if KDE Plasma reports that it does not play. HEVC video is always copied, because some distributions do not ship its decoder. Copies live in `video-copies/` inside the app's data folder; they can be deleted, and they are made again when needed. When a wallpaper's video changes, its old copy is deleted as soon as the new one is made; copies of removed wallpapers are deleted the next time the daemon starts. Codes: `video_damaged` (the video file is damaged or incomplete, for example a download that was cut short: `ffmpeg` cannot open it; download or copy it again), `copy_failed` (it could not be converted for another reason, for example the disk is full; choosing the wallpaper again tries once more) and `copy_unavailable` (there is no `ffmpeg`; the Flatpak includes it).
+`video_saver`: `auto` (default) starts with the power-saving copy when the computer has no real graphics card (a virtual machine, or no graphics card at all) and otherwise steps up only if needed; `on` always uses the power-saving copy; `off` never uses it (at most the copy at monitor size). When you leave `on`, the power-saving copies are deleted; any that is needed is made again. When playback would start with the power-saving copy (`auto` with no real graphics card, or `on`) but the video already is like that (up to 1280×720 and 30 frames per second, in H.264, VP8, VP9 or AV1), the original plays without converting it, and the copy is made only if KDE Plasma reports that it does not play. HEVC video is always copied, because some distributions do not ship its decoder. Copies live in `video-copies/` inside the app's data folder; they can be deleted, and they are made again when needed. When a wallpaper's video changes, its old copy is deleted as soon as the new one is made; copies of removed wallpapers are deleted the next time the daemon starts. Codes: `video_damaged` (the video file is damaged or incomplete, for example a download that was cut short: `ffmpeg` cannot open it; download or copy it again), `copy_failed` (it could not be converted for another reason, for example the disk is full; choosing the wallpaper again tries once more) and `copy_unavailable` (there is no `ffmpeg`; the Flatpak includes it). With these last two, the original plays and `outputs` says so; the fallback color is left for when the original cannot be shown either.

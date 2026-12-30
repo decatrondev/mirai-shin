@@ -20,9 +20,20 @@ pub enum Endpoint {
 impl Endpoint {
     /// Dónde escucha el daemon del usuario actual.
     pub fn default_for_user() -> io::Result<Self> {
+        Self::named("daemon", "")
+    }
+
+    /// Dónde escucha la ventana abierta de este usuario: así la segunda no se abre.
+    pub fn window_for_user() -> io::Result<Self> {
+        Self::named("window", "-window")
+    }
+
+    /// `file`: el nombre del socket; `suffix`: lo que lleva el pipe después del usuario.
+    fn named(file: &str, suffix: &str) -> io::Result<Self> {
         let app = &miraishin_brand::get().app_id;
         #[cfg(unix)]
         {
+            let _ = suffix;
             // `$XDG_RUNTIME_DIR/app/<id>/`: dentro de Flatpak es la única carpeta de ejecución que
             // comparten todos los procesos de la app (cada `flatpak run` tiene la suya privada), y
             // fuera de Flatpak es la misma ruta real, así que la app y el daemon se encuentran
@@ -32,7 +43,9 @@ impl Endpoint {
                 .ok_or_else(|| {
                     io::Error::new(io::ErrorKind::NotFound, "sin carpeta de ejecución")
                 })?;
-            Ok(Self::Unix(base.join("app").join(app).join("daemon.sock")))
+            Ok(Self::Unix(
+                base.join("app").join(app).join(format!("{file}.sock")),
+            ))
         }
         #[cfg(windows)]
         {
@@ -41,7 +54,8 @@ impl Endpoint {
                 .chars()
                 .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
                 .collect();
-            Ok(Self::Pipe(format!(r"\\.\pipe\{app}-{user}")))
+            let _ = file;
+            Ok(Self::Pipe(format!(r"\\.\pipe\{app}-{user}{suffix}")))
         }
     }
 }

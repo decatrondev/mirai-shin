@@ -17,6 +17,7 @@ members = [
     "crates/surface-windows",
     "apps/daemon",
     "apps/ctl",
+    "apps/tray",
     "tools/layer-probe",
     "tools/win-video-probe",
     "tools/power-probe",
@@ -58,6 +59,7 @@ tempfile = "3"
 
 # Crates propios
 miraishin-brand = { path = "crates/brand" }
+miraishin-app-bridge = { path = "crates/app-bridge" }
 miraishin-locale = { path = "crates/locale" }
 miraishin-core = { path = "crates/core" }
 miraishin-store = { path = "crates/store" }
