@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Segmented } from '@mirai-shin/ui'
 import { useStore } from '../store'
-import { codeText, nameOf, stateText, titleOf } from '../text'
+import { codeText, nameOf, shownText, stateText, titleOf } from '../text'
 import type { Mode, Output } from '../types'
 
 const MODES: Mode[] = ['fill', 'fit', 'stretch', 'center']
@@ -43,8 +43,13 @@ export function MonitorPanel({ aimed, onChange }: { aimed: Output | null; onChan
   const everywhere = aimed != null && outputs.data?.all === aimed.wallpaper
     && screens.every(o => o.wallpaper === aimed.wallpaper && o.playlist === aimed.playlist && o.mode === aimed.mode)
 
+  // Pusieron otro fondo desde el escritorio: a qué se puede volver.
+  const back = aimed?.released
+  const backList = playlists.data?.find(l => l.id === back?.playlist)
+  const backTo = backList?.name ?? titleOf(library.data, back?.wallpaper ?? null)
+
   const rows: [string, string][] = [
-    [t('monitors.wallpaper'), !any ? t('monitors.none') : wallpaper ? titleOf(library.data, wallpaper) ?? wallpaper : t('monitors.different')],
+    [t('monitors.wallpaper'), !any ? targets[0] && targets.every(o => o.released) ? shownText(t, library.data, targets[0]) : t('monitors.none') : wallpaper ? titleOf(library.data, wallpaper) ?? wallpaper : t('monitors.different')],
   ]
   if (list) rows.push([t('monitors.list'), list.name])
   if (aimed) {
@@ -60,6 +65,7 @@ export function MonitorPanel({ aimed, onChange }: { aimed: Output | null; onChan
         <h2 id="monitor-title">{aimed ? t('monitors.number', { number }) : t('monitors.all')}</h2>
         {aimed?.description && aimed.description !== nameOf(aimed) && <p className="monitor-model">{aimed.description}</p>}
         {aimed && stateText(t, aimed) && <p className="panel-state" data-calm={!aimed.paused || undefined} role="status">{stateText(t, aimed)}</p>}
+        {back && <p className="panel-state" data-calm>{t('monitors.releasedText')}</p>}
         <dl className="panel-facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         {any && (
           <div className="list-actions">
@@ -82,7 +88,12 @@ export function MonitorPanel({ aimed, onChange }: { aimed: Output | null; onChan
       </div>
       <div className="apply">
         {failed?.on === key && <p className="is-bad" role="alert">{codeText(t, 'error', failed.code)}</p>}
-        <button type="button" className="ms-action" onClick={onChange}>{t(!any ? 'monitors.choose' : aimed ? 'monitors.change' : 'monitors.changeAll')}</button>
+        {backTo && (
+          <button type="button" className="ms-action" aria-disabled={busy !== undefined} onClick={() => void run('back', 'wallpaper.restore', { output: aimed?.name })}>
+            {busy === 'back' ? t('panel.applying') : t(backList ? 'monitors.backToList' : 'monitors.back', { title: backTo })}
+          </button>
+        )}
+        <button type="button" className={backTo ? 'ms-ghost' : 'ms-action'} onClick={onChange}>{t(!any ? 'monitors.choose' : aimed ? 'monitors.change' : 'monitors.changeAll')}</button>
         {aimed && any && screens.length > 1 && !everywhere && (
           <button type="button" className="ms-ghost" aria-disabled={busy !== undefined} onClick={() => void toAll()}>
             {busy === 'all' ? t('panel.applying') : t(list ? 'monitors.listToAll' : 'monitors.toAll')}

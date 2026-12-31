@@ -147,6 +147,7 @@
         "If a video is paused, the row of its screen says why.",
         "“$t(monitors.fit)” appears when the screen has a wallpaper. Changing it does not stop the playlist in use.",
         "“$t(monitors.clear)” and “$t(monitors.clearAll)” delete nothing from your library. If a playlist was in use there, it stops being used.",
+        "On KDE, if you set another wallpaper from Plasma, that monitor stays as you left it: playlists and pauses do not touch it. To go back, choose it here and set the previous wallpaper again.",
         "When you connect another monitor, it shows up here on its own."
       ]
     },
@@ -456,6 +457,10 @@
     "all": "All monitors",
     "different": "A different one on each monitor",
     "same": "The same on all: {{title}}",
+    "released": "This monitor uses a wallpaper set from Plasma",
+    "releasedText": "{{brand}} does not change it or pause it. You can go back whenever you want.",
+    "back": "Set “{{title}}” again",
+    "backToList": "Use the playlist “{{title}}” again",
     "inRow": "The position of each monitor is unknown, or they are mirrored: here they are shown in a row.",
     "wallpaper": "Wallpaper",
     "list": "Playlist",

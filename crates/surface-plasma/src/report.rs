@@ -38,9 +38,6 @@ impl Reports {
         if self.gone.contains(&screen) {
             return None;
         }
-        if v["bye"] == true {
-            return self.remove(&screen);
-        }
         let entries = |key: &str| -> Option<Vec<Entry>> {
             v[key]
                 .as_array()?
@@ -78,10 +75,11 @@ impl Reports {
     /// la lista nueva si cambió.
     pub fn forget(&mut self, screen: &str) -> Option<Vec<AppWindow>> {
         self.gone.insert(screen.to_string());
-        self.remove(screen)
+        self.leave(screen)
     }
 
-    fn remove(&mut self, screen: &str) -> Option<Vec<AppWindow>> {
+    /// El complemento se fue de ese monitor. Si vuelve, sus avisos cuentan.
+    pub fn leave(&mut self, screen: &str) -> Option<Vec<AppWindow>> {
         self.here.remove(screen)?;
         if self.here.is_empty() {
             // No queda quien avise: lo que diga el próximo es nuevo, aunque sea lo mismo.
@@ -105,6 +103,15 @@ impl Reports {
         self.told = Some(all.clone());
         Some(all)
     }
+}
+
+/// Lo que avisa `Presence.qml`: en qué monitor, y si el complemento apareció o se fue.
+pub fn presence(text: &str) -> Option<(String, bool)> {
+    if text.len() > MAX_LEN {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    Some((v["screen"].as_str()?.to_string(), v["there"].as_bool()?))
 }
 
 /// De `6.4.2`, `(6, 4)`.
@@ -166,8 +173,7 @@ mod tests {
         let list = r.take(&text("1", "DP-2", calc, here), "1").unwrap();
         assert_eq!(list[1].outputs, ["DP-2"]);
         // Cambiar el fondo a mano en Plasma: se despide el complemento.
-        let bye = r#"{"token":"1","screen":"DP-2","bye":true}"#;
-        assert_eq!(r.take(bye, "1").unwrap().len(), 1);
+        assert_eq!(r.leave("DP-2").unwrap().len(), 1);
         assert!(r.take(&text("1", "DP-2", calc, here), "1").is_some());
     }
 
@@ -194,6 +200,17 @@ mod tests {
         assert!(r.take(&text("1", "DP-1", "[[1,2]]", "[]"), "1").is_none());
         let long = text("1", &"x".repeat(MAX_LEN), "[]", "[]");
         assert!(r.take(&long, "1").is_none());
+    }
+
+    #[test]
+    fn el_complemento_aparece_y_se_va() {
+        assert_eq!(
+            presence(r#"{"screen":"DP-1","there":false}"#),
+            Some(("DP-1".into(), false))
+        );
+        // Una lista de ventanas no es eso.
+        assert_eq!(presence(&text("1", "DP-1", "[]", "[]")), None);
+        assert_eq!(presence("{"), None);
     }
 
     #[test]

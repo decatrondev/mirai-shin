@@ -28,6 +28,9 @@ pub mod methods {
     pub const WALLPAPER_CLEAR: &str = "wallpaper.clear";
     /// Cambia cómo se acomoda el fondo elegido, sin tocar el fondo ni la lista (fase 4.5).
     pub const WALLPAPER_MODE: &str = "wallpaper.mode";
+    /// Vuelve a poner lo que mostraba un monitor (o todos) antes de que pusieran otro fondo desde
+    /// el escritorio.
+    pub const WALLPAPER_RESTORE: &str = "wallpaper.restore";
     /// Pausa a mano el video (fase 3): de todos los monitores o de uno.
     pub const PLAYBACK_PAUSE: &str = "playback.pause";
     pub const PLAYBACK_RESUME: &str = "playback.resume";
@@ -753,9 +756,21 @@ pub struct OutputItem {
     /// La lista que cambia su fondo (fase 4.4): la suya o la de todos.
     #[serde(default)]
     pub playlist: Option<i64>,
+    /// Tiene un fondo puesto desde el escritorio (KDE): no es de los nuestros y no se toca.
+    #[serde(default)]
+    pub released: Option<ReleasedInfo>,
     /// `None` si el sistema no lo dice.
     #[serde(default)]
     pub place: Option<OutputPlace>,
+}
+
+/// Lo que `wallpaper.restore` volvería a poner. Los dos vacíos: ya no está.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct ReleasedInfo {
+    #[serde(default)]
+    pub wallpaper: Option<String>,
+    #[serde(default)]
+    pub playlist: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]

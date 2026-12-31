@@ -19,6 +19,7 @@ La app dice en pantalla qué pasa y cómo arreglarlo. Esta página lo junta todo
 | KDE Plasma pide cerrar la sesión (`kde_plugin_needs_restart`) | Cierra tu sesión y vuelve a entrar, solo la primera vez: así Plasma ve el complemento de fondos. |
 | «Tu escritorio todavía se está abriendo» (`desktop_waiting`) | Espera un momento: los fondos aparecen solos. |
 | No se pudo hablar con KDE Plasma (`kde_plasma_unavailable`) | Cierra tu sesión y vuelve a entrar. |
+| «Este monitor usa un fondo puesto desde Plasma» | No es un error: pusiste otro fondo en Plasma y Mirai Shin lo respeta. Para volver, elige ese monitor en Monitores y usa «Volver a poner». |
 | No se pudo instalar el complemento de Plasma (`kde_plugin_install_failed`) | Revisa que `~/.local/share/plasma/wallpapers` se pueda escribir. |
 | Tu sesión no usa Wayland (`no_wayland`) | Si tu pantalla de inicio de sesión ofrece una sesión «Wayland», elígela. X11 llega en una próxima versión. |
 | Tu escritorio todavía no lo permite, por ejemplo GNOME (`no_layer_shell`) | Llega en una próxima versión. Lo que elijas queda guardado. |

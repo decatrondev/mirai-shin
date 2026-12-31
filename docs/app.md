@@ -71,6 +71,7 @@ When you choose a screen, or "All monitors", the right panel lets you:
 - **How it fits:** "Fill" covers the screen and crops what does not fit; "Fit" shows the whole wallpaper and may leave borders; "Stretch" covers the screen without cropping and may distort it; "Center" keeps its real size. It does not stop the playlist in use. On a monitor that follows the playlist for all, the change applies to every monitor that follows it.
 - **Set this wallpaper on all** (or **Use this playlist on all**): the other monitors show the same.
 - **Remove the wallpaper:** the monitor stops showing a wallpaper from the app and leaves its playlist. Nothing is deleted from your library.
+- **Set "…" again:** on KDE, when you set [another wallpaper from Plasma](daemon.md#another-wallpaper-set-from-plasma) on that monitor. It goes back to what it showed before, or to its playlist.
 
 ## Settings
 

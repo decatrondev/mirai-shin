@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 const MAIN_QML: &str = include_str!("../../../packaging/kde-wallpaper/contents/ui/main.qml");
 const WINDOWS_QML: &str = include_str!("../../../packaging/kde-wallpaper/contents/ui/Windows.qml");
+const PRESENCE_QML: &str =
+    include_str!("../../../packaging/kde-wallpaper/contents/ui/Presence.qml");
 const RULES_QML: &str = include_str!("../../../packaging/kde-wallpaper/contents/ui/Rules.qml");
 const MAIN_XML: &str = include_str!("../../../packaging/kde-wallpaper/contents/config/main.xml");
 
@@ -43,6 +45,7 @@ pub fn files() -> Vec<(&'static str, String)> {
         ("contents/ui/Windows.qml", WINDOWS_QML.to_string()),
         ("contents/config/main.xml", MAIN_XML.to_string()),
         ("contents/ui/Rules.qml", RULES_QML.to_string()),
+        ("contents/ui/Presence.qml", PRESENCE_QML.to_string()),
     ]
 }
 

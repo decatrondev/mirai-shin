@@ -44,10 +44,26 @@ struct Screen {
     no_rules: Option<&'static str>,
     watching: bool,
     released: bool,
+    /// Los monitores que se pidió limpiar.
+    cleared: Vec<String>,
+    /// Monitores donde alguien puso otro fondo desde el escritorio (KDE).
+    taken: HashSet<String>,
     sink: Option<EventSink>,
 }
 
 type Shared = Arc<Mutex<Screen>>;
+
+impl Screen {
+    /// Lo que puso la persona solo se tapa si el daemon ya soltó el monitor: entonces es porque
+    /// volvieron a elegir algo en la app.
+    fn put(&mut self, output: &str) {
+        let ours = self.frames.contains_key(output) || self.videos.contains_key(output);
+        assert!(
+            !(self.taken.remove(output) && ours),
+            "{output}: tapó el fondo de la persona"
+        );
+    }
+}
 
 struct FakeSurface(Shared);
 
@@ -64,6 +80,7 @@ impl Surface for FakeSurface {
             .cloned()
             .ok_or(SurfaceError::UnknownOutput)?;
         check_frame(&o, &frame)?;
+        s.put(output);
         s.videos.remove(output);
         s.frames.insert(output.into(), frame);
         Ok(())
@@ -81,6 +98,7 @@ impl Surface for FakeSurface {
         if !s.outputs.iter().any(|o| o.name == output) {
             return Err(SurfaceError::UnknownOutput);
         }
+        s.put(output);
         s.frames.remove(output);
         // Un video recién puesto arranca reproduciéndose.
         s.paused.remove(output);
@@ -122,6 +140,14 @@ impl Surface for FakeSurface {
     fn release(&mut self) {
         self.0.lock().unwrap().released = true;
     }
+    fn still_ours(&mut self, output: &str) -> Option<bool> {
+        Some(!self.0.lock().unwrap().taken.contains(output))
+    }
+    fn let_go(&mut self, output: &str) {
+        let mut s = self.0.lock().unwrap();
+        s.frames.remove(output);
+        s.videos.remove(output);
+    }
     fn window_pause(&self, output: &str) -> Option<miraishin_core::pause::PauseReason> {
         self.0.lock().unwrap().window_pauses.get(output).copied()
     }
@@ -138,6 +164,7 @@ impl Surface for FakeSurface {
     }
     fn clear(&mut self, output: &str) -> Result<(), SurfaceError> {
         let mut s = self.0.lock().unwrap();
+        s.cleared.push(output.into());
         s.frames.remove(output);
         s.videos.remove(output);
         Ok(())
@@ -2367,6 +2394,214 @@ async fn listas_esperan_si_nadie_mira() {
     assert_eq!(color(&screen, "DP-1"), Some(RED));
     power(false);
     wait_for(|| color(&screen, "DP-1") == Some(GREEN)).await;
+    stop(c, task).await;
+}
+
+/// Alguien pone otro fondo en `output` desde el escritorio. `told`: el complemento avisa.
+fn take(screen: &Shared, output: &str, told: bool) {
+    let mut s = screen.lock().unwrap();
+    s.taken.insert(output.into());
+    if told {
+        (s.sink.as_mut().unwrap())(SurfaceEvent::Touched);
+    }
+}
+
+#[tokio::test]
+async fn otro_fondo_desde_el_escritorio() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    let wall = paths.default_wallpapers_dir();
+    image_wallpaper(&wall, "rojo", RED);
+    image_wallpaper(&wall, "azul", BLUE);
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120), out("DP-2", 100, 50, 120)],
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    let set = |folder: &str, output: Option<&str>| json!({"folder": folder, "output": output});
+    let on = |output: &str| json!({ "output": output });
+
+    // Uno sigue lo de todos y el otro tiene el suyo: los dos se sueltan y se recuerda qué había.
+    c.call(methods::WALLPAPER_SET, set("rojo", None))
+        .await
+        .unwrap();
+    c.call(methods::WALLPAPER_SET, set("azul", Some("DP-2")))
+        .await
+        .unwrap();
+    take(&screen, "DP-2", true);
+    wait_for(|| color(&screen, "DP-2").is_none()).await;
+    let list = outputs_of(&mut c).await;
+    assert_eq!(field(&list, "DP-2", "wallpaper"), Value::Null);
+    assert_eq!(
+        field(&list, "DP-2", "released"),
+        json!({"wallpaper": "azul", "playlist": null})
+    );
+    assert_eq!(field(&list, "DP-1", "wallpaper"), json!("rojo"));
+    assert_eq!(field(&list, "DP-1", "released"), Value::Null);
+
+    // Al reiniciar el servicio sigue suelto, y nadie toca esa pantalla.
+    stop(c, task).await;
+    screen.lock().unwrap().cleared.clear();
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    let list = outputs_of(&mut c).await;
+    assert_eq!(field(&list, "DP-2", "released")["wallpaper"], json!("azul"));
+    assert_eq!(color(&screen, "DP-2"), None);
+    assert!(screen.lock().unwrap().taken.contains("DP-2"));
+
+    // «Volver a poner».
+    let list = c
+        .call(methods::WALLPAPER_RESTORE, on("DP-2"))
+        .await
+        .unwrap();
+    assert_eq!(field(&list, "DP-2", "wallpaper"), json!("azul"));
+    assert_eq!(field(&list, "DP-2", "released"), Value::Null);
+    assert_eq!(color(&screen, "DP-2"), Some(BLUE));
+    let again = c.call(methods::WALLPAPER_RESTORE, on("DP-2")).await;
+    assert_eq!(code(again), codes::WALLPAPER_NOT_FOUND);
+
+    // Sin aviso (Plasma 6.1) también se nota: al mirar los monitores, y antes de cambiar algo.
+    take(&screen, "DP-1", false);
+    let list = outputs_of(&mut c).await;
+    assert_eq!(field(&list, "DP-1", "released")["wallpaper"], json!("rojo"));
+    // El que seguía lo de todos vuelve a seguirlo: aquí, lo que haya ahora para todos.
+    c.call(methods::WALLPAPER_RESTORE, on("DP-1"))
+        .await
+        .unwrap();
+    assert_eq!(color(&screen, "DP-1"), Some(RED));
+    take(&screen, "DP-1", false);
+    c.call(methods::LIBRARY_RESCAN, Value::Null).await.unwrap();
+    wait_for(|| color(&screen, "DP-1").is_none()).await;
+
+    // Vuelven a elegir el nuestro en el escritorio.
+    {
+        let mut s = screen.lock().unwrap();
+        s.taken.remove("DP-1");
+        (s.sink.as_mut().unwrap())(SurfaceEvent::Touched);
+    }
+    wait_for(|| color(&screen, "DP-1") == Some(RED)).await;
+
+    // Elegir algo para ese monitor, o para todos, también lo recupera.
+    take(&screen, "DP-1", false);
+    c.call(methods::WALLPAPER_SET, set("azul", Some("DP-1")))
+        .await
+        .unwrap();
+    assert_eq!(color(&screen, "DP-1"), Some(BLUE));
+    take(&screen, "DP-1", true);
+    take(&screen, "DP-2", true);
+    let list = c
+        .call(methods::WALLPAPER_SET, set("rojo", None))
+        .await
+        .unwrap();
+    for o in ["DP-1", "DP-2"] {
+        assert_eq!(color(&screen, o), Some(RED));
+        assert_eq!(field(&list, o, "released"), Value::Null);
+    }
+
+    // Se desconecta, y al volver Plasma muestra ahí el de la persona.
+    let gone = {
+        let mut s = screen.lock().unwrap();
+        let o = s.outputs.pop().unwrap();
+        (s.sink.as_mut().unwrap())(SurfaceEvent::OutputRemoved {
+            name: o.name.clone(),
+        });
+        o
+    };
+    while outputs_of(&mut c).await["items"].as_array().unwrap().len() > 1 {}
+    {
+        let mut s = screen.lock().unwrap();
+        s.taken.insert("DP-2".into());
+        s.outputs.push(gone.clone());
+        (s.sink.as_mut().unwrap())(SurfaceEvent::OutputAdded(gone));
+    }
+    let list = outputs_of(&mut c).await;
+    assert_eq!(field(&list, "DP-2", "released")["wallpaper"], json!("rojo"));
+    c.call(methods::WALLPAPER_RESTORE, on("DP-2"))
+        .await
+        .unwrap();
+
+    // «Salir» no toca el monitor suelto.
+    take(&screen, "DP-2", false);
+    screen.lock().unwrap().cleared.clear();
+    c.call(methods::SHUTDOWN, json!({"clear": true}))
+        .await
+        .unwrap();
+    drop(c);
+    task.await.unwrap();
+    assert_eq!(screen.lock().unwrap().cleared, ["DP-1"]);
+}
+
+#[tokio::test]
+async fn una_lista_no_tapa_el_fondo_del_escritorio() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    let wall = paths.default_wallpapers_dir();
+    image_wallpaper(&wall, "rojo", RED);
+    image_wallpaper(&wall, "azul", BLUE);
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120), out("DP-2", 100, 50, 120)],
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    let made = c
+        .call(
+            methods::PLAYLISTS_CREATE,
+            json!({"name": "x", "folders": ["rojo", "azul"]}),
+        )
+        .await
+        .unwrap();
+    let id = made["id"].clone();
+
+    // La lista de todos sigue en los demás.
+    c.call(methods::PLAYLISTS_PLAY, json!({ "id": id }))
+        .await
+        .unwrap();
+    take(&screen, "DP-2", false);
+    c.call(methods::PLAYLISTS_NEXT, Value::Null).await.unwrap();
+    assert_eq!(color(&screen, "DP-1"), Some(BLUE));
+    let list = outputs_of(&mut c).await;
+    assert_eq!(field(&list, "DP-2", "playlist"), Value::Null);
+    assert_eq!(
+        field(&list, "DP-2", "released"),
+        json!({"wallpaper": "azul", "playlist": id})
+    );
+    c.call(methods::WALLPAPER_RESTORE, json!({"output": "DP-2"}))
+        .await
+        .unwrap();
+    let list = outputs_of(&mut c).await;
+    assert_eq!(field(&list, "DP-2", "playlist"), id);
+
+    // La propia se deja, y «Volver a poner» la usa otra vez.
+    c.call(methods::PLAYLISTS_PLAY, json!({"id": id, "output": "DP-2"}))
+        .await
+        .unwrap();
+    take(&screen, "DP-2", true);
+    wait_for(|| color(&screen, "DP-2").is_none()).await;
+    let lists = c.call(methods::PLAYLISTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(lists["items"][0]["uses"].as_array().unwrap().len(), 1);
+    c.call(methods::WALLPAPER_RESTORE, json!({"output": "DP-2"}))
+        .await
+        .unwrap();
+    let lists = c.call(methods::PLAYLISTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(lists["items"][0]["uses"].as_array().unwrap().len(), 2);
+    assert_eq!(color(&screen, "DP-2"), Some(RED));
+
+    // Si la lista ya no existe, vuelve el fondo que se veía.
+    take(&screen, "DP-2", true);
+    wait_for(|| color(&screen, "DP-2").is_none()).await;
+    c.call(methods::PLAYLISTS_DELETE, json!({ "id": id }))
+        .await
+        .unwrap();
+    let list = c
+        .call(methods::WALLPAPER_RESTORE, json!({"output": "DP-2"}))
+        .await
+        .unwrap();
+    assert_eq!(field(&list, "DP-2", "wallpaper"), json!("rojo"));
+    assert_eq!(field(&list, "DP-2", "playlist"), Value::Null);
     stop(c, task).await;
 }
 

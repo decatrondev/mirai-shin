@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useStore } from '../store'
-import { codeText, titleOf } from '../text'
+import { codeText, shownText } from '../text'
 import { useThumbnailOf } from '../thumbnails'
 import type { Output, Place } from '../types'
 import { arrange } from './arrange'
@@ -37,7 +37,7 @@ function Monitor({ output: o, number, place, width, height, chosen, onAim }: Mon
   const { library, thumbnails } = useStore()
   const usable = library.data?.some(i => i.valid && i.folder === o.wallpaper)
   const thumb = useThumbnailOf(thumbnails, usable ? o.wallpaper : null)
-  const label = `${t('monitors.number', { number })}: ${titleOf(library.data, o.wallpaper) ?? t('monitors.none')}`
+  const label = `${t('monitors.number', { number })}: ${shownText(t, library.data, o)}`
   return (
     <button
       type="button" className="stage-screen" aria-pressed={chosen} aria-label={label} title={label} onClick={onAim}
@@ -46,7 +46,7 @@ function Monitor({ output: o, number, place, width, height, chosen, onAim }: Mon
       <span data-paused={o.paused ? true : undefined}>
         <FitImage thumb={thumb} output={o} mode={o.mode} shown />
         {thumb?.state === 'failed' && <small>{codeText(t, 'thumbnail', thumb.problem ?? '')}</small>}
-        {!o.wallpaper && <small>{t('monitors.none')}</small>}
+        {!o.wallpaper && <small>{shownText(t, library.data, o)}</small>}
         <b>{number}</b>
       </span>
     </button>

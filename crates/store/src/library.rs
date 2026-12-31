@@ -19,6 +19,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_assignments.sql"),
     include_str!("../migrations/0003_playlists.sql"),
+    include_str!("../migrations/0004_released.sql"),
 ];
 
 /// Nombre de monitor que significa «todos los monitores» en `assignments`.
@@ -112,6 +113,15 @@ pub struct PlaylistUse {
     pub playlist: i64,
     pub changed_at: DateTime<Utc>,
     pub seen: Vec<String>,
+}
+
+/// Un monitor donde pusieron otro fondo desde el escritorio, y a qué volvería.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Released {
+    pub output: String,
+    /// `None` en los dos: lo que había ya no está.
+    pub folder: Option<String>,
+    pub playlist: Option<i64>,
 }
 
 pub struct Library {
@@ -341,6 +351,7 @@ impl Library {
     pub fn unassign(&mut self, output: &str, now: DateTime<Utc>) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
         leave_playlists(&tx, output)?;
+        forget_released(&tx, output)?;
         if output == ALL_OUTPUTS {
             tx.execute("DELETE FROM assignments", [])?;
         } else {
@@ -352,6 +363,98 @@ impl Library {
         }
         tx.commit()?;
         Ok(())
+    }
+
+    /// Pusieron otro fondo en `output` desde el escritorio: ese monitor queda sin nada elegido,
+    /// deja su lista, y se recuerda lo que mostraba. `false` si no mostraba nada.
+    pub fn release(&mut self, output: &str, now: DateTime<Utc>) -> Result<bool, StoreError> {
+        let tx = self.conn.transaction()?;
+        let own: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM assignments WHERE output = ?1)",
+            [output],
+            |r| r.get(0),
+        )?;
+        let from = if own { output } else { ALL_OUTPUTS };
+        let kept = tx.execute(
+            "INSERT OR REPLACE INTO released
+                 (output, folder, mode, playlist_id, seen, everyone, released_at)
+             SELECT ?1, a.folder, a.mode, p.playlist_id, COALESCE(p.seen, '[]'), ?3, ?4
+             FROM assignments a LEFT JOIN playlist_outputs p ON p.output = a.output
+             WHERE a.output = ?2 AND a.folder IS NOT NULL",
+            params![output, from, !own, now.to_rfc3339()],
+        )?;
+        if kept == 0 {
+            return Ok(false);
+        }
+        leave_playlists(&tx, output)?;
+        tx.execute(
+            "INSERT INTO assignments (output, folder, mode, updated_at) VALUES (?1, NULL, 'fill', ?2)
+             ON CONFLICT(output) DO UPDATE SET folder = NULL, updated_at = ?2",
+            params![output, now.to_rfc3339()],
+        )?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// Los monitores con un fondo puesto desde el escritorio. El que seguía lo de todos volvería a
+    /// lo que haya para todos ahora.
+    pub fn released(&self) -> Result<Vec<Released>, StoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT r.output,
+                    COALESCE(a.folder, (SELECT folder FROM wallpapers WHERE folder = r.folder AND valid)),
+                    CASE WHEN a.folder IS NOT NULL
+                         THEN (SELECT playlist_id FROM playlist_outputs WHERE output = a.output)
+                         ELSE (SELECT id FROM playlists WHERE id = r.playlist_id) END
+             FROM released r
+             LEFT JOIN assignments a ON r.everyone AND a.output = ?1 AND a.folder IS NOT NULL
+             ORDER BY r.output",
+        )?;
+        let rows = stmt.query_map([ALL_OUTPUTS], |r| {
+            Ok(Released {
+                output: r.get(0)?,
+                folder: r.get(1)?,
+                playlist: r.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Vuelve a lo que mostraba antes de `release`. `false` si ya no hay a qué volver.
+    pub fn take_back(&mut self, output: &str, now: DateTime<Utc>) -> Result<bool, StoreError> {
+        let Some(to) = self.released()?.into_iter().find(|r| r.output == output) else {
+            return Ok(false);
+        };
+        if to.folder.is_none() && to.playlist.is_none() {
+            return Ok(false);
+        }
+        let tx = self.conn.transaction()?;
+        let follows: bool = tx.query_row(
+            "SELECT r.everyone AND EXISTS
+                 (SELECT 1 FROM assignments WHERE output = ?2 AND folder IS NOT NULL)
+             FROM released r WHERE r.output = ?1",
+            [output, ALL_OUTPUTS],
+            |r| r.get(0),
+        )?;
+        if follows {
+            tx.execute("DELETE FROM assignments WHERE output = ?1", [output])?;
+        } else {
+            let (folder, mode, seen): (String, String, String) = tx.query_row(
+                "SELECT folder, mode, seen FROM released WHERE output = ?1",
+                [output],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?;
+            put(&tx, output, &folder, &mode, now)?;
+            if let Some(list) = to.playlist {
+                tx.execute(
+                    "INSERT INTO playlist_outputs (output, playlist_id, changed_at, seen)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![output, list, now.to_rfc3339(), seen],
+                )?;
+            }
+        }
+        forget_released(&tx, output)?;
+        tx.commit()?;
+        Ok(true)
     }
 
     /// Cambia cómo se acomoda lo elegido, sin tocar el fondo ni la lista. Un monitor que muestra
@@ -633,6 +736,7 @@ fn put(
     now: DateTime<Utc>,
 ) -> rusqlite::Result<()> {
     leave_playlists(conn, output)?;
+    forget_released(conn, output)?;
     if output == ALL_OUTPUTS {
         conn.execute("DELETE FROM assignments", [])?;
     }
@@ -648,6 +752,14 @@ fn put(
 fn leave_playlists(conn: &Connection, output: &str) -> rusqlite::Result<usize> {
     conn.execute(
         "DELETE FROM playlist_outputs WHERE output = ?1 OR ?1 = ?2",
+        [output, ALL_OUTPUTS],
+    )
+}
+
+/// Se eligió algo para ese monitor (o para todos): ya no hay a qué volver.
+fn forget_released(conn: &Connection, output: &str) -> rusqlite::Result<usize> {
+    conn.execute(
+        "DELETE FROM released WHERE output = ?1 OR ?1 = ?2",
         [output, ALL_OUTPUTS],
     )
 }

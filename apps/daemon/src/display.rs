@@ -12,6 +12,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use chrono::Utc;
 use miraishin_core::copies::{fixable_by_copy, CopyLevel, CopyTarget, VideoInfo, VideoSaver};
 use miraishin_core::fit::FitMode;
 use miraishin_core::pause::{self, OutputSignals, PauseReason, PauseSettings, SystemSignals};
@@ -21,7 +22,7 @@ use miraishin_core::surface::Size;
 use miraishin_core::surface::{
     EventSink, Frame, OutputInfo, Surface, SurfaceError, SurfaceEvent, WindowSupport,
 };
-use miraishin_ipc::{events, Event, OutputItem, OutputPlace, OutputsList};
+use miraishin_ipc::{events, Event, OutputItem, OutputPlace, OutputsList, ReleasedInfo};
 use miraishin_render_image as render;
 use miraishin_store::{Assignment, Library, PlaylistUse, ALL_OUTPUTS};
 use serde_json::json;
@@ -43,6 +44,8 @@ enum Msg {
     Apply(Option<oneshot::Sender<()>>),
     Surface(SurfaceEvent),
     Outputs(oneshot::Sender<OutputsList>),
+    /// Comprobar si pusieron otro fondo desde el escritorio.
+    Look(oneshot::Sender<()>),
     /// Avance de una copia compatible (fase 2.9).
     CopyProgress(PathBuf, u8),
     /// Terminó una copia: `Err` con el código si falló.
@@ -202,6 +205,7 @@ impl Display {
             wallpapers_dir,
             events,
             shown: HashMap::new(),
+            placed: HashSet::new(),
             videos: HashSet::new(),
             known: Vec::new(),
             first: true,
@@ -263,6 +267,15 @@ impl Display {
     pub async fn apply(&self) {
         let (tx, rx) = oneshot::channel();
         if self.tx.send(Msg::Apply(Some(tx))).is_ok() {
+            let _ = rx.await;
+        }
+    }
+
+    /// Suelta los monitores donde pusieron otro fondo desde el escritorio. Va antes de guardar algo
+    /// que se eligió: después no se sabría cuál de los dos fue el último.
+    pub async fn look(&self) {
+        let (tx, rx) = oneshot::channel();
+        if self.tx.send(Msg::Look(tx)).is_ok() {
             let _ = rx.await;
         }
     }
@@ -442,6 +455,9 @@ struct Worker {
     wallpapers_dir: PathBuf,
     events: broadcast::Sender<Event>,
     shown: HashMap<String, Shown>,
+    /// Donde pusimos un fondo y no se quitó, aunque ahora el monitor esté desconectado: al volver,
+    /// Plasma puede mostrar otro ahí.
+    placed: HashSet<String>,
     /// Monitores con un video puesto: en `outputs` se le pregunta a la superficie si de
     /// verdad se ve (en KDE lo sabe Plasma, después de `show_video`).
     videos: HashSet<String>,
@@ -607,6 +623,11 @@ impl Worker {
                         self.follow_rules();
                     }
                 }
+                Msg::Surface(SurfaceEvent::Touched) => {
+                    if self.look() {
+                        self.apply();
+                    }
+                }
                 Msg::Surface(SurfaceEvent::ScreenPower { output, off }) => {
                     let s = self.signals.entry(output.clone()).or_default();
                     if s.screen_off != off {
@@ -636,7 +657,16 @@ impl Worker {
                     self.send_outputs();
                 }
                 Msg::Outputs(reply) => {
+                    if self.look() {
+                        self.apply();
+                    }
                     let _ = reply.send(self.list());
+                }
+                Msg::Look(reply) => {
+                    if self.look() {
+                        self.apply();
+                    }
+                    let _ = reply.send(());
                 }
                 Msg::CopyProgress(path, pct) => {
                     if let Some(p) = self.jobs.get_mut(&path) {
@@ -793,10 +823,15 @@ impl Worker {
 
     /// Quita los fondos sin tocar lo elegido: la próxima vez vuelven.
     fn clear_all(&mut self) {
+        self.look();
+        let released = self.released();
         let Some(surface) = self.surface.as_mut() else {
             return;
         };
         for o in surface.outputs() {
+            if released.contains(&o.name) {
+                continue;
+            }
             if let Err(e) = surface.clear(&o.name) {
                 tracing::warn!(output = %o.name, code = e.as_str(), "could not clear the wallpaper");
             }
@@ -1026,7 +1061,83 @@ impl Worker {
         }
     }
 
+    /// Los monitores con un fondo puesto desde el escritorio.
+    fn released(&self) -> HashSet<String> {
+        let lib = self.library.lock().unwrap_or_else(|p| p.into_inner());
+        let list = lib.released().unwrap_or_else(|e| {
+            tracing::error!(error = %e, "could not read the released monitors");
+            Vec::new()
+        });
+        list.into_iter().map(|r| r.output).collect()
+    }
+
+    /// Suelta los monitores donde pusieron otro fondo desde el escritorio, y vuelve a tomar los
+    /// sueltos donde eligieron otra vez el nuestro. Dice si cambió algo: falta `apply`.
+    fn look(&mut self) -> bool {
+        let released = self.released();
+        let Some(surface) = self.surface.as_mut() else {
+            return false;
+        };
+        let mut changed = false;
+        for output in surface.outputs() {
+            let name = &output.name;
+            let free = released.contains(name);
+            if !free && !self.placed.contains(name) {
+                continue;
+            }
+            // Suelto y sin el nuestro, o nuestro y todavía puesto: nada que hacer.
+            if surface.still_ours(name).is_none_or(|ours| ours != free) {
+                continue;
+            }
+            let done = {
+                let mut lib = self.library.lock().unwrap_or_else(|p| p.into_inner());
+                if free {
+                    lib.take_back(name, Utc::now())
+                } else {
+                    lib.release(name, Utc::now())
+                }
+            };
+            match done {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(e) => {
+                    tracing::error!(error = %e, "could not save the monitor");
+                    continue;
+                }
+            }
+            changed = true;
+            if free {
+                tracing::info!(output = %name, "our wallpaper was chosen again on the desktop");
+                continue;
+            }
+            tracing::info!(output = %name, "another wallpaper was set on the desktop; monitor released");
+            surface.let_go(name);
+            self.placed.remove(name);
+            self.shown.remove(name);
+            self.videos.remove(name);
+            self.playing.remove(name);
+            self.copying.remove(name);
+            self.copy_label.remove(name);
+            self.copy_skipped.remove(name);
+            self.fps_copy.remove(name);
+            self.problems.remove(name);
+            self.paused.remove(name);
+            self.manual.remove(name);
+            self.light.remove(name);
+            self.light_until.remove(name);
+            self.checks.retain(|(_, o)| o != name);
+        }
+        if changed {
+            let _ = self
+                .events
+                .send(Event::new(events::PLAYLISTS_CHANGED, json!({})));
+        }
+        changed
+    }
+
     fn apply(&mut self) {
+        let looked = self.look();
+        let released = self.released();
         let assignments = Self::assignments(&self.library);
         let Some(outputs) = self.surface.as_ref().map(|s| s.outputs()) else {
             return;
@@ -1037,7 +1148,7 @@ impl Worker {
             .max_by_key(|s| u64::from(s.width) * u64::from(s.height))
             .unwrap_or(Size::new(1920, 1080));
         // Uno nuevo, uno menos o cambiado de lugar: quien los dibuja tiene que saberlo.
-        let mut changed = self.known != outputs;
+        let mut changed = looked || self.known != outputs;
         self.known = outputs.clone();
         let hits = self.wanted();
         changed |= hits != self.hits;
@@ -1057,8 +1168,10 @@ impl Worker {
                 self.copy_label.remove(&output.name);
                 self.copy_skipped.remove(&output.name);
                 self.fps_copy.remove(&output.name);
-                if self.shown.remove(&output.name).is_some() || self.first {
+                let clear = self.first && !released.contains(&output.name);
+                if self.shown.remove(&output.name).is_some() || clear {
                     let _ = surface.clear(&output.name);
+                    self.placed.remove(&output.name);
                     self.playing.remove(&output.name);
                     changed = true;
                 }
@@ -1195,6 +1308,7 @@ impl Worker {
                                     // Recién puesto: la pausa se vuelve a pedir abajo.
                                     self.paused.remove(&output.name);
                                     self.shown.insert(output.name.clone(), key);
+                                    self.placed.insert(output.name.clone());
                                     self.videos.insert(output.name.clone());
                                     self.playing.insert(output.name.clone(), file);
                                     if let Some(code) = skipped {
@@ -1249,6 +1363,7 @@ impl Worker {
                 Ok(()) => {
                     tracing::info!(output = %output.name, folder = %folder, mode = mode.as_str(),
                         problem = ?problem, "wallpaper shown");
+                    self.placed.insert(output.name.clone());
                     self.shown
                         .insert(output.name.clone(), Shown { problem, ..key });
                     self.videos.remove(&output.name);
@@ -1560,6 +1675,10 @@ impl Worker {
             let lib = self.library.lock().unwrap_or_else(|p| p.into_inner());
             lib.playlist_uses().unwrap_or_default()
         };
+        let released = {
+            let lib = self.library.lock().unwrap_or_else(|p| p.into_inner());
+            lib.released().unwrap_or_default()
+        };
         let (surface, surface_available) = {
             let s = lock(&self.state);
             (s.surface.clone(), s.available)
@@ -1613,6 +1732,12 @@ impl Worker {
                         pause_unsupported: self.pause_unsupported.contains(&o.name),
                         fps_copy: self.fps_copy.get(&o.name).copied(),
                         playlist: playlist_of(&assignments, &uses, &o.name),
+                        released: released.iter().find(|r| r.output == o.name).map(|r| {
+                            ReleasedInfo {
+                                wallpaper: r.folder.clone(),
+                                playlist: r.playlist,
+                            }
+                        }),
                         place: o.place.map(|p| OutputPlace {
                             x: p.x,
                             y: p.y,

@@ -19,12 +19,13 @@ use zbus::blocking::fdo::DBusProxy;
 use zbus::blocking::Connection;
 use zbus::fdo::RequestNameFlags;
 
+use crate::previous::Previous;
 use crate::report::{self, Reports};
 use crate::{package, script};
 
 const STATE_FILE: &str = "state.json";
 const PLASMA: &str = "org.kde.plasmashell";
-/// Dónde escucha el servicio a `Rules.qml`.
+/// Dónde escucha el servicio a `Rules.qml` y a `Presence.qml`.
 const RULES_PATH: &str = "/Windows";
 
 /// Lo que comparten la superficie y quien escucha al complemento.
@@ -79,7 +80,14 @@ impl RulesInterface {
         if header.sender() != Some(&*plasma) {
             return Err(zbus::fdo::Error::AccessDenied("only Plasma".into()));
         }
-        self.0.update(|token, reports| reports.take(&text, token));
+        if let Some((output, there)) = report::presence(&text) {
+            if !there {
+                self.0.update(|_, reports| reports.leave(&output));
+            }
+            self.0.emit(SurfaceEvent::Touched);
+        } else {
+            self.0.update(|token, reports| reports.take(&text, token));
+        }
         Ok(())
     }
 }
@@ -92,9 +100,8 @@ pub struct PlasmaSurface {
     watcher: OutputWatcher,
     dbus: Connection,
     frames_dir: PathBuf,
-    /// Tipo de fondo que tenía cada monitor antes del nuestro (se guarda en disco: hay que
-    /// poder devolverlo aunque el daemon se haya reiniciado).
-    previous: HashMap<String, String>,
+    /// Tipo de fondo que tenía cada monitor antes del nuestro.
+    previous: Previous,
     /// Archivo del cuadro que muestra cada monitor (se borra al cambiar o quitar).
     current: HashMap<String, PathBuf>,
     /// Monitores donde se pidió un video (solo a esos se les pregunta su estado).
@@ -132,10 +139,7 @@ impl PlasmaSurface {
             return Err("kde_plugin_needs_restart".into());
         }
         std::fs::create_dir_all(&frames_dir).map_err(|_| "kde_frames_dir_failed".to_string())?;
-        let previous = std::fs::read_to_string(frames_dir.join(STATE_FILE))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
+        let previous = Previous::load(frames_dir.join(STATE_FILE));
         let rules = Arc::new(Rules {
             events: Mutex::new(events),
             watch: Mutex::new(None),
@@ -213,12 +217,6 @@ impl PlasmaSurface {
             .into_iter()
             .find(|o| o.name == name)
             .ok_or(SurfaceError::UnknownOutput)
-    }
-
-    fn save_state(&self) {
-        if let Ok(text) = serde_json::to_string(&self.previous) {
-            let _ = std::fs::write(self.frames_dir.join(STATE_FILE), text);
-        }
     }
 
     /// Al arrancar, los PNG de una sesión anterior ya no se usan (se escriben nuevos).
@@ -388,7 +386,7 @@ impl Surface for PlasmaSurface {
 
     /// El complemento mira las ventanas solo mientras `Rules` tiene algo.
     fn watch_apps(&mut self, on: bool) -> Result<(), &'static str> {
-        if on && self.no_rules == Some("rules_dbus_name") {
+        if self.no_rules == Some("rules_dbus_name") {
             // Pudo quedar libre: por ejemplo, era del servicio anterior, que se estaba cerrando.
             self.listen();
         }
@@ -411,11 +409,7 @@ impl Surface for PlasmaSurface {
     /// `Paused` queda guardado en Plasma: sin quitarlo, el video seguiría congelado sin nadie que
     /// lo reanude.
     fn release(&mut self) {
-        // Si Plasma ya se cerró (al salir de la sesión), llamarlo lo volvería a abrir.
-        let running = DBusProxy::new(&self.dbus)
-            .and_then(|d| Ok(d.name_has_owner(PLASMA.try_into()?)?))
-            .unwrap_or(false);
-        if !running {
+        if !self.plasma_is_open() {
             return;
         }
         let _ = self.watch_apps(false);
@@ -434,23 +428,44 @@ impl Surface for PlasmaSurface {
         script::parse_covered(&reply)
     }
 
+    /// El complemento avisa al irse, pero también se va al cerrar la sesión: decide lo que diga
+    /// Plasma, y si no contesta no se sabe.
+    fn still_ours(&mut self, output: &str) -> Option<bool> {
+        if !self.plasma_is_open() {
+            return None;
+        }
+        let reply = eval(&self.dbus, &script::whose(output, package::plugin_id())).ok()?;
+        match script::parse_whose(&reply)? {
+            Ok(()) => Some(true),
+            Err(other) => {
+                // Es el que hay que devolver al salir, también si vuelven al nuestro desde Plasma.
+                self.previous.saw(output, &other, package::plugin_id());
+                Some(false)
+            }
+        }
+    }
+
+    fn let_go(&mut self, output: &str) {
+        self.videos.remove(output);
+        self.paused.remove(output);
+        self.ours.remove(output);
+        self.rules.forget(output);
+        if let Some(old) = self.current.remove(output) {
+            let _ = std::fs::remove_file(old);
+        }
+    }
+
     fn clear(&mut self, output: &str) -> Result<(), SurfaceError> {
         self.videos.remove(output);
         self.paused.remove(output);
         self.ours.remove(output);
-        let restore = self
-            .previous
-            .get(output)
-            .cloned()
-            .unwrap_or_else(|| script::PLASMA_DEFAULT.to_string());
+        let restore = self.previous.of(output);
         let reply = eval(
             &self.dbus,
             &script::clear(output, &restore, package::plugin_id()),
         );
         if let Ok(Ok(_)) = reply.as_deref().map(script::parse) {
-            if self.previous.remove(output).is_some() {
-                self.save_state();
-            }
+            self.previous.done(output);
         }
         self.rules.forget(output);
         if let Some(old) = self.current.remove(output) {
@@ -461,6 +476,13 @@ impl Surface for PlasmaSurface {
 }
 
 impl PlasmaSurface {
+    /// Si Plasma ya se cerró (al salir de la sesión), llamarlo lo volvería a abrir.
+    fn plasma_is_open(&self) -> bool {
+        DBusProxy::new(&self.dbus)
+            .and_then(|d| Ok(d.name_has_owner(PLASMA.try_into()?)?))
+            .unwrap_or(false)
+    }
+
     /// ¿Algún monitor conectado tiene nuestro fondo? Si no, nadie avisa las ventanas.
     fn on_screen(&self) -> bool {
         let outputs = self.watcher.outputs();
@@ -490,19 +512,18 @@ impl PlasmaSurface {
     /// Pone nuestro complemento en la pantalla de `output` con esa configuración, y recuerda
     /// el tipo de fondo que había antes.
     fn put(&mut self, output: &str, entries: &[(&str, String)]) -> Result<(), SurfaceError> {
+        // Donde ya lo pusimos no se vuelve a tomar la pantalla: alguien pudo poner otro.
+        let take = !self.ours.contains(output);
         self.rules.expect(output);
         let entries: Vec<(&str, &str)> = entries.iter().map(|(k, v)| (*k, v.as_str())).collect();
         let reply = eval(
             &self.dbus,
-            &script::show(output, &entries, package::plugin_id()),
+            &script::show(output, &entries, package::plugin_id(), take),
         );
         match reply.as_deref().map(script::parse) {
             Ok(Ok(prev)) => {
                 self.ours.insert(output.to_string());
-                if !prev.is_empty() && prev != package::plugin_id() {
-                    self.previous.insert(output.to_string(), prev);
-                    self.save_state();
-                }
+                self.previous.saw(output, &prev, package::plugin_id());
                 Ok(())
             }
             other => {

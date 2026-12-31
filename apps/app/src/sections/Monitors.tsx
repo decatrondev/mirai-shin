@@ -4,7 +4,7 @@ import { DaemonGate, LoadError, SurfaceNote } from '../DaemonGate'
 import { arrange } from '../monitors/arrange'
 import { Stage } from '../monitors/Stage'
 import { useStore } from '../store'
-import { codeText, nameOf, stateText, titleOf } from '../text'
+import { codeText, nameOf, shownText, stateText, titleOf } from '../text'
 import type { Output } from '../types'
 
 /** `aimed`: el monitor elegido; `null` = todos. */
@@ -51,9 +51,9 @@ function All({ items, chosen, onAim }: { items: Output[]; chosen: boolean; onAim
   const { t } = useTranslation()
   const { library, playlists } = useStore()
   const [first] = items
-  const same = items.every(o => o.wallpaper === first.wallpaper)
+  const same = items.every(o => o.wallpaper === first.wallpaper && !o.released === !first.released)
   const list = items.every(o => o.playlist === first.playlist) ? playlists.data?.find(l => l.id === first.playlist) : undefined
-  const shows = !same ? t('monitors.different') : titleOf(library.data, first.wallpaper) ?? t('monitors.none')
+  const shows = !same ? t('monitors.different') : shownText(t, library.data, first)
   return (
     <label>
       <input type="radio" name="monitor" checked={chosen} onChange={onAim} />
@@ -75,7 +75,7 @@ function Row({ output: o, number, chosen, onAim }: { output: Output; number: num
     <label>
       <input type="radio" name="monitor" checked={chosen} onChange={onAim} />
       <b>{t('monitors.number', { number })}<small>{o.description || nameOf(o)}</small></b>
-      <span>{titleOf(library.data, o.wallpaper) ?? t('monitors.none')}</span>
+      <span>{shownText(t, library.data, o)}</span>
       {note ? <span className={o.problem ? 'is-bad' : 'is-warn'}>{note}</span> : <span>{list && t('lists.inMonitor', { name: list.name })}</span>}
     </label>
   )
