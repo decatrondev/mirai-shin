@@ -46,6 +46,9 @@ struct Screen {
     released: bool,
     /// Los monitores que se pidió limpiar.
     cleared: Vec<String>,
+    /// Monitores donde se ve otra actividad de KDE, y los que se pidió tomar igual.
+    elsewhere: HashSet<String>,
+    claimed: Vec<String>,
     /// Monitores donde alguien puso otro fondo desde el escritorio (KDE).
     taken: HashSet<String>,
     sink: Option<EventSink>,
@@ -142,6 +145,14 @@ impl Surface for FakeSurface {
     }
     fn still_ours(&mut self, output: &str) -> Option<bool> {
         Some(!self.0.lock().unwrap().taken.contains(output))
+    }
+    fn claim(&mut self, output: &str) -> bool {
+        let mut s = self.0.lock().unwrap();
+        let hidden = s.elsewhere.remove(output);
+        if hidden {
+            s.claimed.push(output.into());
+        }
+        hidden
     }
     fn let_go(&mut self, output: &str) {
         let mut s = self.0.lock().unwrap();
@@ -2531,6 +2542,51 @@ async fn otro_fondo_desde_el_escritorio() {
     drop(c);
     task.await.unwrap();
     assert_eq!(screen.lock().unwrap().cleared, ["DP-1"]);
+}
+
+/// Con otra actividad de KDE a la vista, solo lo que elige la persona se pone ahí también.
+#[tokio::test]
+async fn otra_actividad_a_la_vista() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    let wall = paths.default_wallpapers_dir();
+    image_wallpaper(&wall, "rojo", RED);
+    image_wallpaper(&wall, "azul", BLUE);
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120), out("DP-2", 100, 50, 120)],
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    let made = json!({"name": "x", "folders": ["rojo", "azul"]});
+    let made = c.call(methods::PLAYLISTS_CREATE, made).await.unwrap();
+    c.call(methods::PLAYLISTS_PLAY, json!({ "id": made["id"] }))
+        .await
+        .unwrap();
+    let hide = || {
+        let mut s = screen.lock().unwrap();
+        s.elsewhere = ["DP-1".to_string(), "DP-2".to_string()].into();
+        s.claimed.clear();
+    };
+    hide();
+    c.call(methods::PLAYLISTS_NEXT, Value::Null).await.unwrap();
+    outputs_of(&mut c).await;
+    assert!(screen.lock().unwrap().claimed.is_empty());
+    c.call(
+        methods::WALLPAPER_SET,
+        json!({"folder": "azul", "output": "DP-2"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(screen.lock().unwrap().claimed, ["DP-2"]);
+    assert_eq!(color(&screen, "DP-2"), Some(BLUE));
+    hide();
+    c.call(methods::PLAYLISTS_PLAY, json!({ "id": made["id"] }))
+        .await
+        .unwrap();
+    assert_eq!(screen.lock().unwrap().claimed.len(), 2);
+    stop(c, task).await;
 }
 
 #[tokio::test]

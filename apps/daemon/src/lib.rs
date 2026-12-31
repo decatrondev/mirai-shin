@@ -874,6 +874,7 @@ impl Daemon {
             .assign(&output, &p.folder, mode.as_str(), Utc::now())
             .map_err(internal)?;
         self.display.apply().await;
+        self.display.claim(&output).await;
         self.playlists.changed();
         to_value(self.display.outputs().await)
     }
@@ -928,6 +929,7 @@ impl Daemon {
         let output = self.checked_output(p.output).await?;
         self.display.look().await;
         self.playlists.play(p.id, &output, mode.as_str()).await?;
+        self.display.claim(&output).await;
         to_value(self.display.outputs().await)
     }
 

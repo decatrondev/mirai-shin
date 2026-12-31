@@ -4,6 +4,8 @@
 /// Tipo de fondo de Plasma por defecto, para devolver si no se sabe cuál había.
 pub const PLASMA_DEFAULT: &str = "org.kde.image";
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use miraishin_core::pause::{PauseReason, PauseSettings};
 use miraishin_core::playback::{self, PlaybackSettings};
 
@@ -19,29 +21,47 @@ pub fn probe(plugin_name: &str) -> String {
     )
 }
 
-/// Pone nuestro complemento en la pantalla del monitor `output` y escribe su configuración
-/// en el orden dado (Plasma avisa al complemento de cada clave). Imprime `ok:<tipo anterior>`.
-///
-/// Sin `take`, solo donde ya está el nuestro (en otra actividad de KDE puede haber otro fondo), y
-/// si no está en ninguna, no toca nada e imprime `other`.
-pub fn show(output: &str, entries: &[(&str, &str)], plugin_id: &str, take: bool) -> String {
+/// Los escritorios de Plasma: el que se ve en la pantalla de `output`, los de la actividad actual y
+/// el tipo de fondo de cada uno (ver `desks::View`). Solo lee. Imprime `no_desktop` si esa pantalla
+/// no tiene ninguno.
+pub fn view(output: &str) -> String {
+    format!(
+        "var s = screenForConnector({out});
+var d = s >= 0 ? desktopForScreen(s) : undefined;
+if (!d) {{ print(\"no_desktop\"); }} else {{
+  var here = [];
+  try {{ here = desktopsForActivity(currentActivity()).map(d => d.id); }} catch (e) {{}}
+  var kinds = {{}};
+  desktops().forEach(d => {{ kinds[d.id] = d.wallpaperPlugin; }});
+  print(JSON.stringify({{now: d.id, here: here, kinds: kinds}}));
+}}",
+        out = lit(output),
+    )
+}
+
+/// Escribe esas claves, en orden (Plasma avisa al complemento de cada una), en los escritorios
+/// `ids` donde está el nuestro. En `take` lo pone, haya lo que haya. Imprime `ok:`, o `none` si no
+/// quedó nada escrito.
+pub fn write(
+    ids: &BTreeSet<i64>,
+    take: Option<i64>,
+    entries: &[(&str, &str)],
+    plugin_id: &str,
+) -> String {
     let writes: String = entries
         .iter()
         .map(|(k, v)| format!("\n  d.writeConfig({}, {});", lit(k), lit(v)))
         .collect();
     format!(
-        "var s = screenForConnector({out});
-var now = s >= 0 ? desktopForScreen(s) : undefined;
-var all = !now ? [] : {take} ? [now] : desktops().filter(d => d.screen == s && d.wallpaperPlugin == {id});
-if (!now) {{ print(\"no_desktop\"); }} else if (!all.length) {{ print(\"other\"); }} else {{
-  var prev = all[0].wallpaperPlugin;
-  all.forEach(d => {{
-  d.wallpaperPlugin = {id};
+        "var ids = {ids:?}, take = {take};
+var all = desktops().filter(d => d.id === take || (ids.includes(d.id) && d.wallpaperPlugin == {id}));
+all.forEach(d => {{
+  if (d.id === take) {{ d.wallpaperPlugin = {id}; }}
   d.currentConfigGroup = [\"Wallpaper\", {id}, \"General\"];{writes}
-  }});
-  print(\"ok:\" + prev);
-}}",
-        out = lit(output),
+}});
+print(all.length ? \"ok:\" : \"none\");",
+        ids = ids.iter().collect::<Vec<_>>(),
+        take = take.map_or("null".to_string(), |t| t.to_string()),
         id = lit(plugin_id),
     )
 }
@@ -113,63 +133,14 @@ pub fn paused_value(paused: bool) -> String {
     if paused { "true" } else { "" }.to_string()
 }
 
-/// Escribe claves en la configuración de nuestro complemento en la pantalla de `output`, sin
-/// cambiar el tipo de fondo. Imprime `ok:` o `none` si ahí no está el nuestro.
-pub fn write(output: &str, entries: &[(&str, &str)], plugin_id: &str) -> String {
-    let writes: String = entries
-        .iter()
-        .map(|(k, v)| format!("\n  d.writeConfig({}, {});", lit(k), lit(v)))
-        .collect();
+/// Devuelve a cada escritorio su tipo de fondo, donde todavía está el nuestro.
+pub fn restore(kinds: &BTreeMap<i64, String>, plugin_id: &str) -> String {
     format!(
-        "var s = screenForConnector({out});
-var d = s >= 0 ? desktopForScreen(s) : undefined;
-if (!d || d.wallpaperPlugin != {id}) {{ print(\"none\"); }} else {{
-  d.currentConfigGroup = [\"Wallpaper\", {id}, \"General\"];{writes}
-  print(\"ok:\");
-}}",
-        out = lit(output),
+        "var kinds = {kinds};
+desktops().filter(d => d.wallpaperPlugin == {id} && kinds[d.id]).forEach(d => {{ d.wallpaperPlugin = kinds[d.id]; }});
+print(\"ok:\");",
+        kinds = serde_json::json!(kinds),
         id = lit(plugin_id),
-    )
-}
-
-/// ¿Está el nuestro en la pantalla de `output`? Cuenta en cualquier actividad de KDE: pasar a otra
-/// no es cambiar el fondo. Imprime `ours`, `other:<tipo que hay>` o `no_desktop`.
-pub fn whose(output: &str, plugin_id: &str) -> String {
-    format!(
-        "var s = screenForConnector({out});
-var d = s >= 0 ? desktopForScreen(s) : undefined;
-if (!d) {{ print(\"no_desktop\"); }}
-else if (desktops().some(d => d.screen == s && d.wallpaperPlugin == {id})) {{ print(\"ours\"); }}
-else {{ print(\"other:\" + d.wallpaperPlugin); }}",
-        out = lit(output),
-        id = lit(plugin_id),
-    )
-}
-
-/// De la respuesta de `whose`: `Ok` si es el nuestro, `Err` con el tipo que hay si es otro.
-/// `None` si no se sabe.
-pub fn parse_whose(reply: &str) -> Option<Result<(), String>> {
-    match reply.trim() {
-        "ours" => Some(Ok(())),
-        r => Some(Err(r
-            .strip_prefix("other:")
-            .filter(|p| !p.is_empty())?
-            .to_string())),
-    }
-}
-
-/// Devuelve el tipo de fondo anterior en la pantalla de `output`, si tiene el nuestro.
-pub fn clear(output: &str, restore: &str, plugin_id: &str) -> String {
-    format!(
-        "var s = screenForConnector({out});
-var d = s >= 0 ? desktopForScreen(s) : undefined;
-if (!d) {{ print(\"no_desktop\"); }} else {{
-  if (d.wallpaperPlugin == {id}) {{ d.wallpaperPlugin = {restore}; }}
-  print(\"ok:\");
-}}",
-        out = lit(output),
-        id = lit(plugin_id),
-        restore = lit(restore),
     )
 }
 
@@ -227,18 +198,6 @@ pub fn parse_status(reply: &str) -> Option<String> {
     ok.then(|| value.to_string())
 }
 
-/// Lee la respuesta de `show`/`clear`: `Ok(tipo anterior)` o el código del problema.
-pub fn parse(reply: &str) -> Result<String, String> {
-    let reply = reply.trim();
-    if let Some(prev) = reply.strip_prefix("ok:") {
-        return Ok(prev.to_string());
-    }
-    if reply == "no_desktop" {
-        return Err("kde_no_desktop".into());
-    }
-    Err("kde_script_failed".into())
-}
-
 /// `file://` de una ruta absoluta, con los caracteres raros escapados.
 pub fn file_url(path: &std::path::Path) -> String {
     let mut out = String::from("file://");
@@ -259,22 +218,23 @@ mod tests {
 
     #[test]
     fn el_texto_entra_escapado() {
-        let s = show(
-            "DP-1\"); evil(); (\"",
+        let v = view("DP-1\"); evil(); (\"");
+        assert!(v.contains(r#"screenForConnector("DP-1\"); evil(); (\"")"#));
+        assert!(!v.contains("wallpaperPlugin ="), "solo lee");
+        let s = write(
+            &[3, 8].into(),
+            Some(8),
             &[("Image", "file:///x.png"), ("Video", "\");x(\"")],
             "net.x.Y",
-            true,
         );
-        assert!(s.contains(r#"screenForConnector("DP-1\"); evil(); (\"")"#));
+        assert!(s.contains("var ids = [3, 8], take = 8;"));
         assert!(s.contains(r#"d.wallpaperPlugin = "net.x.Y";"#));
-        assert!(s.contains(r#"d.writeConfig("Image", "file:///x.png");"#));
         assert!(s.contains(r#"d.writeConfig("Video", "\");x(\"");"#));
         // En orden.
         assert!(s.find("\"Image\"").unwrap() < s.find("\"Video\"").unwrap());
-        let c = clear("Virtual-1", PLASMA_DEFAULT, "net.x.Y");
-        assert!(c.contains(
-            r#"if (d.wallpaperPlugin == "net.x.Y") { d.wallpaperPlugin = "org.kde.image"; }"#
-        ));
+        assert!(write(&[].into(), None, &[], "x").contains("var ids = [], take = null;"));
+        let c = restore(&[(3, PLASMA_DEFAULT.to_string())].into(), "net.x.Y");
+        assert!(c.contains(r#"var kinds = {"3":"org.kde.image"};"#));
         assert!(probe("Mirai Shin").contains(r#"knownWallpaperPlugins()["Mirai Shin"]"#));
     }
 
@@ -321,37 +281,6 @@ mod tests {
         s.on_covering = false;
         s.on_active_window = false;
         assert_eq!(pause_when(&s), "");
-        let w = write("DP-1", &[("Paused", "true")], "net.x.Y");
-        assert!(w.contains(r#"d.wallpaperPlugin != "net.x.Y""#));
-        assert!(w.contains(r#"d.writeConfig("Paused", "true");"#));
-        assert!(!w.contains("d.wallpaperPlugin ="));
-    }
-
-    #[test]
-    fn de_quien_es_el_fondo() {
-        // Sin permiso para tomar la pantalla, solo se escribe donde ya está el nuestro.
-        let s = show("DP-1", &[], "net.x.Y", false);
-        assert!(s.contains(r#"false ? [now] : desktops().filter("#));
-        assert!(s.contains(r#"d.wallpaperPlugin == "net.x.Y")"#));
-        let w = whose("DP-1", "net.x.Y");
-        assert!(w.contains(r#"screenForConnector("DP-1")"#));
-        assert!(!w.contains("d.wallpaperPlugin = "), "solo lee");
-        assert_eq!(parse_whose("ours\n"), Some(Ok(())));
-        assert_eq!(
-            parse_whose("other:org.kde.color"),
-            Some(Err("org.kde.color".into()))
-        );
-        for unknown in ["no_desktop", "", "other:", "TypeError: x"] {
-            assert_eq!(parse_whose(unknown), None, "{unknown}");
-        }
-    }
-
-    #[test]
-    fn respuestas() {
-        assert_eq!(parse("ok:org.kde.image\n"), Ok("org.kde.image".into()));
-        assert_eq!(parse("ok:"), Ok(String::new()));
-        assert_eq!(parse("no_desktop"), Err("kde_no_desktop".into()));
-        assert_eq!(parse("TypeError: x"), Err("kde_script_failed".into()));
     }
 
     #[test]

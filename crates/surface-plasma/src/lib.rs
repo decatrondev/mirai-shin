@@ -10,9 +10,10 @@
 //!   nuestro.
 //! - Los monitores se conocen por Wayland (`OutputWatcher`), igual que en Sway.
 
-pub mod package;
 #[cfg(any(target_os = "linux", test))]
-mod previous;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod desks;
+pub mod package;
 pub mod report;
 pub mod script;
 
