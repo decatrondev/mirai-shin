@@ -1,5 +1,5 @@
-//! Listas de fondos que cambian solas (fase 4.4). Reglas puras: el tiempo que pasó y el número
-//! al azar entran por parámetro.
+//! Listas de fondos que cambian solas (fase 4.4), cada cierto tiempo o por hora del día (4.12).
+//! Reglas puras: el tiempo que pasó, la hora y el número al azar entran por parámetro.
 
 use std::time::Duration;
 
@@ -11,6 +11,11 @@ pub const EVERY_DEFAULT: u64 = 30 * 60;
 pub const NAME_MAX: usize = 60;
 pub const MAX_ITEMS: usize = 500;
 pub const MAX_PLAYLISTS: usize = 100;
+/// Franjas del día de una lista, como mucho.
+pub const MAX_SLOTS: usize = 24;
+pub const DAY_MINUTES: u16 = 24 * 60;
+/// Con las que empieza una lista por hora: 06:00, 12:00 y 19:00.
+pub const SLOTS_DEFAULT: [u16; 3] = [6 * 60, 12 * 60, 19 * 60];
 
 pub fn check_every(secs: i64) -> Option<u64> {
     u64::try_from(secs)
@@ -25,6 +30,22 @@ pub fn check_name(name: &str) -> Option<String> {
     let ok =
         !name.is_empty() && name.chars().count() <= NAME_MAX && !name.chars().any(char::is_control);
     ok.then(|| name.to_string())
+}
+
+/// El nombre de una franja: como el de una lista, pero puede faltar.
+pub fn check_slot_name(name: &str) -> Option<String> {
+    if name.trim().is_empty() {
+        Some(String::new())
+    } else {
+        check_name(name)
+    }
+}
+
+/// Qué franja corre en ese minuto del día. `starts` va en orden. Antes de la primera sigue la
+/// última, que viene de ayer.
+pub fn slot_at(starts: &[u16], minute: u16) -> Option<usize> {
+    let last = starts.len().checked_sub(1)?;
+    Some(starts.iter().rposition(|s| *s <= minute).unwrap_or(last))
 }
 
 /// Un fondo de la lista. `playable`: está en la biblioteca y se puede mostrar.
@@ -80,6 +101,30 @@ pub fn step(now: &Now) -> Step {
         Some(e) if fits && e < now.every => Step::Wait(now.every - e),
         _ => Step::Show(turn),
     }
+}
+
+/// El primero al empezar una franja. `last`: el último que mostró la vez anterior; sigue desde
+/// ahí, o en una franja corta los del final no saldrían nunca. `keep`: si el que se ve ya es de
+/// esta franja, se queda. `None` si no hay ninguno que se pueda mostrar.
+pub fn enter(now: &Now, last: Option<&str>, keep: bool) -> Option<Turn> {
+    let playable = |f: &str| now.items.iter().any(|i| i.playable && i.folder == f);
+    let turn = |folder: &str| Turn {
+        folder: folder.to_string(),
+        seen: Vec::from_iter(now.shuffle.then(|| folder.to_string())),
+    };
+    if let Some(current) = now.current.filter(|c| keep && playable(c)) {
+        return Some(turn(current));
+    }
+    next(&Now {
+        current: last,
+        ..*now
+    })
+    .or_else(|| {
+        now.items
+            .iter()
+            .find(|i| i.playable)
+            .map(|i| turn(i.folder))
+    })
 }
 
 /// El que sigue, sin mirar el tiempo. `None` si no hay otro.
@@ -231,7 +276,53 @@ mod tests {
     }
 
     #[test]
+    fn que_franja_corre() {
+        let starts = [6 * 60, 12 * 60, 19 * 60];
+        for (minute, want) in [
+            (0, 2),
+            (359, 2),
+            (360, 0),
+            (719, 0),
+            (720, 1),
+            (1140, 2),
+            (1439, 2),
+        ] {
+            assert_eq!(slot_at(&starts, minute), Some(want), "{minute}");
+        }
+        assert_eq!(slot_at(&[600], 5), Some(0), "una sola dura todo el día");
+        assert_eq!(slot_at(&[], 5), None);
+    }
+
+    #[test]
+    fn al_empezar_una_franja() {
+        let l = items(&["a", "b", "c"]);
+        let first = |last, keep| enter(&now(&l, Some("b"), 0), last, keep).map(|t| t.folder);
+        // La primera vez, el primero; después, el que sigue al último que salió.
+        assert_eq!(first(None, false).as_deref(), Some("a"));
+        assert_eq!(first(Some("b"), false).as_deref(), Some("c"));
+        assert_eq!(first(Some("c"), false).as_deref(), Some("a"));
+        // El que se ve ya es de la franja.
+        assert_eq!(first(None, true).as_deref(), Some("b"));
+        // Con uno solo, ese, todos los días.
+        let one = items(&["!x", "a"]);
+        let t = enter(&now(&one, Some("z"), 0), Some("a"), false).unwrap();
+        assert_eq!(t.folder, "a");
+        assert_eq!(enter(&now(&items(&["!x"]), Some("z"), 0), None, true), None);
+        // Al azar, sigue sin repetir los de ayer.
+        let seen = ["a".to_string(), "b".to_string()];
+        let azar = Now {
+            shuffle: true,
+            seen: &seen,
+            ..now(&l, Some("z"), 0)
+        };
+        assert_eq!(enter(&azar, Some("b"), false).unwrap().folder, "c");
+    }
+
+    #[test]
     fn nombres_y_tiempos() {
+        assert_eq!(check_slot_name("  ").as_deref(), Some(""));
+        assert_eq!(check_slot_name(" Tarde ").as_deref(), Some("Tarde"));
+        assert_eq!(check_slot_name(&"a".repeat(61)), None);
         assert_eq!(check_name("  Noche  ").as_deref(), Some("Noche"));
         assert_eq!(check_name("   "), None);
         assert_eq!(check_name("a\nb"), None);

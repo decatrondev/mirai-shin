@@ -11,6 +11,8 @@ import type { Playlist } from '../types'
 import { Dialog } from './Dialog'
 import { IntervalField } from './IntervalField'
 import { NameDialog } from './NameDialog'
+import { SlotsField } from './SlotsField'
+import { startsWith } from './slots'
 
 /** La lista elegida: qué se ve ahora, cada cuánto cambia, en qué orden, y dónde se usa (fijo al pie). */
 export function ListPanel({ list: saved }: { list: Playlist }) {
@@ -29,7 +31,18 @@ export function ListPanel({ list: saved }: { list: Playlist }) {
   const index = Math.max(0, target === null ? screens.findIndex(o => o.playlist === list.id) : screens.findIndex(o => o.name === target))
   const output = screens[index]
   const inUse = target === null ? everywhere : output?.playlist === list.id
-  const playable = list.folders.filter(f => library.data?.some(i => i.valid && i.folder === f))
+  const usable = (folder: string) => library.data?.some(i => i.valid && i.folder === folder) ?? false
+  const playable = startsWith(list, usable)
+  const setMode = (mode: 'time' | 'hours') => {
+    if (mode === 'time') void set({ by_hour: false })
+    // La primera vez van con nombre, y todos los fondos en la primera.
+    else if (list.slots?.length) void set({ by_hour: true })
+    else void set({ by_hour: true, slots: [
+      { id: 0, start: 6 * 60, name: t('lists.slotMorning'), folders: list.folders },
+      { id: 0, start: 12 * 60, name: t('lists.slotAfternoon'), folders: [] },
+      { id: 0, start: 19 * 60, name: t('lists.slotNight'), folders: [] },
+    ] })
+  }
   const shown = inUse ? output?.wallpaper ?? outputs.data?.all ?? null : list.shuffle ? null : playable[0] ?? null
 
   return (
@@ -47,7 +60,16 @@ export function ListPanel({ list: saved }: { list: Playlist }) {
           <button type="button" className="panel-reset" onClick={() => setDialog('rename')}>{t('lists.rename')}</button>
           <button type="button" className="panel-reset" onClick={() => setDialog('delete')}>{t('lists.delete')}</button>
         </div>
-        <IntervalField value={list.every_secs} onChange={every_secs => void set({ every_secs })} />
+        {list.slots && (
+          <section className="panel-group list-mode">
+            <Segmented
+              label={t('lists.mode')} value={list.by_hour ? 'hours' : 'time'} onChange={setMode}
+              options={[{ value: 'time', label: t('lists.modeTime') }, { value: 'hours', label: t('lists.modeHours') }]}
+            />
+          </section>
+        )}
+        {list.by_hour && list.slots && <SlotsField slots={list.slots} now={list.slot_now} onChange={slots => void set({ slots })} />}
+        <IntervalField inSlot={list.by_hour} value={list.every_secs} onChange={every_secs => void set({ every_secs })} />
         <section className="panel-group">
           <Segmented
             label={t('lists.order')} value={list.shuffle ? 'shuffle' : 'ordered'} onChange={v => void set({ shuffle: v === 'shuffle' })}
@@ -57,7 +79,7 @@ export function ListPanel({ list: saved }: { list: Playlist }) {
         </section>
         {error && <p className="is-bad" role="alert">{codeText(t, 'error', error)}</p>}
       </div>
-      <UseBar list={list} target={target} number={index + 1} inUse={inUse} playable={playable.length} onAim={aim} />
+      <UseBar list={list} target={target} number={index + 1} inUse={inUse} playable={list.folders.filter(usable).length} onAim={aim} />
       {dialog === 'rename' && (
         <NameDialog
           title={t('lists.rename')} name={list.name} confirm={t('lists.save')} onClose={() => setDialog(undefined)}
@@ -111,25 +133,28 @@ type UseBarProps = { list: Playlist; target: string | null; number: number; inUs
 function UseBar({ list, target, number, inUse, playable, onAim }: UseBarProps) {
   const { t } = useTranslation()
   const { backend, outputs, playlists, reloadPlaylists } = useStore()
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'use' | 'next'>()
   const [error, setError] = useState<string>()
   const screens = outputs.data?.items ?? []
   const other = target === null ? undefined : playlists.data?.find(l => l.id !== list.id && l.id === screens.find(o => o.name === target)?.playlist)
   const idle = !busy && outputs.data !== undefined && (inUse || playable > 0)
 
+  const run = async (what: 'use' | 'next', method: string, params: unknown) => {
+    if (busy) return
+    setBusy(what)
+    setError(undefined)
+    try { await backend.call(method, params) } catch (e) { setError(String(e)) }
+    await reloadPlaylists()
+    setBusy(undefined)
+  }
   const act = async () => {
     if (!idle) return
-    setBusy(true)
-    setError(undefined)
-    try {
-      if (!inUse) await backend.call('playlists.play', { id: list.id, output: target })
-      else await backend.call('playlists.stop', target === null ? { id: list.id } : { output: target })
-    } catch (e) { setError(String(e)) }
-    await reloadPlaylists()
-    setBusy(false)
+    if (!inUse) await run('use', 'playlists.play', { id: list.id, output: target })
+    else await run('use', 'playlists.stop', target === null ? { id: list.id } : { output: target })
   }
+  const canNext = list.uses.some(u => u.can_next)
   const note = playable === 0 ? t('lists.needOne') : playable === 1 ? t('lists.needTwo') : other && t('lists.otherUsed', { name: other.name })
-  const text = busy ? t('panel.applying')
+  const text = busy === 'use' ? t('panel.applying')
     : target === null ? t(inUse ? 'lists.stopAll' : 'lists.useAll')
     : t(inUse ? 'lists.stopOn' : 'lists.useOn', { number })
 
@@ -142,7 +167,21 @@ function UseBar({ list, target, number, inUse, playable, onAim }: UseBarProps) {
       {note && <p className="muted">{note}</p>}
       {error && <p className="is-bad" role="alert">{codeText(t, 'error', error)}</p>}
       <button type="button" className={inUse ? 'ms-ghost' : 'ms-action'} aria-disabled={!idle} onClick={() => void act()}><span role="status">{text}</span></button>
+      {list.uses.length > 0 && <NextButton list={list} can={canNext} busy={busy !== undefined} onNext={() => void run('next', 'playlists.next', { id: list.id })} />}
     </div>
+  )
+}
+
+/** Pasa ya al fondo siguiente. Si no hay otro, sale gris y dice por qué. `all`: el monitor sigue la lista de todos. */
+export function NextButton({ list, can, busy, all, onNext }: { list: Playlist; can: boolean; busy: boolean; all?: boolean; onNext: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <button type="button" className="ms-ghost" aria-disabled={busy || !can} aria-describedby={can ? undefined : 'no-next'} onClick={() => { if (can && !busy) onNext() }}>
+        {t(all ? 'lists.nextNowAll' : 'lists.nextNow')}
+      </button>
+      {!can && <p id="no-next" className="muted">{t(list.by_hour ? 'lists.noNextSlot' : 'lists.noNext')}</p>}
+    </>
   )
 }
 

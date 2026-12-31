@@ -5,6 +5,8 @@
 //! - Energía: `RegisterPowerSettingNotification` con `GUID_ACDC_POWER_SOURCE` (cargador o
 //!   batería) y `GUID_POWER_SAVING_STATUS` (ahorro de batería, cuenta como batería). Windows
 //!   manda el valor actual apenas se registra.
+//! - Despertar: `WM_POWERBROADCAST` con `PBT_APMRESUMEAUTOMATIC`. Con `RegisterSuspendResume…`
+//!   llega también en los equipos que solo tienen suspensión moderna.
 //! - Bloqueo: `WTSRegisterSessionNotification` → `WM_WTSSESSION_CHANGE` con
 //!   `WTS_SESSION_LOCK` / `WTS_SESSION_UNLOCK`. Al empezar se da por desbloqueada (el daemon
 //!   arranca con la sesión abierta).
@@ -17,7 +19,9 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{GetLastError, HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::Power::{RegisterPowerSettingNotification, POWERBROADCAST_SETTING};
+use windows_sys::Win32::System::Power::{
+    RegisterPowerSettingNotification, RegisterSuspendResumeNotification, POWERBROADCAST_SETTING,
+};
 use windows_sys::Win32::System::RemoteDesktop::{
     WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION,
 };
@@ -26,15 +30,16 @@ use windows_sys::Win32::System::SystemServices::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassExW,
-    TranslateMessage, DEVICE_NOTIFY_WINDOW_HANDLE, MSG, PBT_POWERSETTINGCHANGE, WM_POWERBROADCAST,
-    WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP, WTS_SESSION_LOCK,
-    WTS_SESSION_UNLOCK,
+    TranslateMessage, DEVICE_NOTIFY_WINDOW_HANDLE, MSG, PBT_APMRESUMEAUTOMATIC,
+    PBT_POWERSETTINGCHANGE, WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_TOOLWINDOW,
+    WS_POPUP, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 
 use crate::layout::on_battery;
 
 /// Recibe `true` con batería (o ahorro de batería) / con la sesión bloqueada.
 pub type Callback = Box<dyn Fn(bool) + Send>;
+pub type AwakeCallback = Box<dyn Fn() + Send>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -44,6 +49,7 @@ enum Kind {
 
 thread_local! {
     static CALLBACK: RefCell<Option<Callback>> = const { RefCell::new(None) };
+    static AWAKE: RefCell<Option<AwakeCallback>> = const { RefCell::new(None) };
     /// Último `GUID_ACDC_POWER_SOURCE` y si el ahorro de batería está encendido.
     static AC_SOURCE: Cell<u32> = const { Cell::new(0) };
     static SAVER: Cell<bool> = const { Cell::new(false) };
@@ -51,15 +57,16 @@ thread_local! {
 
 /// Vigila cargador / batería. `false` si no se pudo arrancar (queda «no disponible»).
 pub fn watch_power(callback: Callback) -> bool {
-    start(Kind::Power, callback)
+    start(Kind::Power, callback, None)
 }
 
-/// Vigila el bloqueo de la sesión. `false` si no se pudo arrancar.
-pub fn watch_lock(callback: Callback) -> bool {
-    start(Kind::Lock, callback)
+/// Vigila el bloqueo de la sesión, y avisa cuando el equipo despierta (puede repetirse). `false`
+/// si no se sabrá el bloqueo; lo de despertar puede andar igual.
+pub fn watch_session(lock: Callback, awake: AwakeCallback) -> bool {
+    start(Kind::Lock, lock, Some(awake))
 }
 
-fn start(kind: Kind, callback: Callback) -> bool {
+fn start(kind: Kind, callback: Callback, awake: Option<AwakeCallback>) -> bool {
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     let name = match kind {
         Kind::Power => "signals-power",
@@ -68,7 +75,10 @@ fn start(kind: Kind, callback: Callback) -> bool {
     let spawned = std::thread::Builder::new()
         .name(name.into())
         // SAFETY: todo lo de Windows se hace en este hilo, dueño de su ventana.
-        .spawn(move || unsafe { run(kind, callback, ready_tx) });
+        .spawn(move || {
+            AWAKE.set(awake);
+            unsafe { run(kind, callback, ready_tx) }
+        });
     spawned.is_ok() && ready_rx.recv().unwrap_or(false)
 }
 
@@ -105,6 +115,12 @@ unsafe fn run(kind: Kind, callback: Callback, ready: std::sync::mpsc::Sender<boo
         return;
     }
     CALLBACK.with_borrow_mut(|c| *c = Some(callback));
+    // Aparte de lo demás: si falla, Windows igual avisa a las ventanas en la suspensión común.
+    if kind == Kind::Lock
+        && RegisterSuspendResumeNotification(hwnd, DEVICE_NOTIFY_WINDOW_HANDLE) == 0
+    {
+        tracing::info!(error = GetLastError(), "no suspend notifications");
+    }
     let ok = match kind {
         Kind::Power => {
             let a = RegisterPowerSettingNotification(
@@ -133,9 +149,11 @@ unsafe fn run(kind: Kind, callback: Callback, ready: std::sync::mpsc::Sender<boo
             "windows did not take the notification"
         );
         let _ = ready.send(false);
-        return;
+        if kind == Kind::Power {
+            return;
+        }
     }
-    let _ = ready.send(true);
+    let _ = ready.send(ok);
     let mut msg: MSG = std::mem::zeroed();
     while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
         TranslateMessage(&msg);
@@ -164,6 +182,14 @@ unsafe extern "system" fn signals_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
                 }
                 notify(on_battery(AC_SOURCE.get(), SAVER.get()));
             }
+            1
+        }
+        WM_POWERBROADCAST if wp as u32 == PBT_APMRESUMEAUTOMATIC => {
+            AWAKE.with_borrow(|a| {
+                if let Some(awake) = a {
+                    awake();
+                }
+            });
             1
         }
         WM_WTSSESSION_CHANGE => {

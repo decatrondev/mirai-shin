@@ -51,8 +51,9 @@ pub type SessionSink = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 /// propia que guarda el `sink` para mandarle cambios a mano.
 pub type SessionFactory = Box<dyn FnOnce(SessionSink) + Send>;
 
-/// La de este equipo: logind en Linux, los avisos de sesión de Windows (fase 3.6; Windows
-/// suspende el proceso entero, no hace falta avisar la suspensión), nada en los demás.
+/// La de este equipo: logind en Linux, los avisos de sesión de Windows (fase 3.6), nada en los
+/// demás. Windows detiene el proceso entero al suspender, así que de ahí solo hace falta saber
+/// que despertó.
 pub fn system() -> SessionFactory {
     Box::new(|sink| {
         #[cfg(target_os = "linux")]
@@ -60,9 +61,11 @@ pub fn system() -> SessionFactory {
         #[cfg(windows)]
         {
             let s = sink.clone();
-            let started = miraishin_surface_windows::signals::watch_lock(Box::new(move |locked| {
-                s(SessionEvent::Lock(LockState::from_locked(locked)))
-            }));
+            let awake = sink.clone();
+            let started = miraishin_surface_windows::signals::watch_session(
+                Box::new(move |locked| s(SessionEvent::Lock(LockState::from_locked(locked)))),
+                Box::new(move || awake(SessionEvent::Sleep(false))),
+            );
             if !started {
                 sink(SessionEvent::Lock(LockState::Unavailable));
             }

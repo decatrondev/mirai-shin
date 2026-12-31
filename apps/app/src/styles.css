@@ -102,6 +102,20 @@ h1 { font: 600 2rem/1.1 var(--head); font-stretch: 80%; margin: 0; }
 .filters button { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
 .filters button[data-used]::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .45rem; border-radius: 50%; background: var(--accent); }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.2rem; } .list-head .ms-ghost { flex: none; }
+/* Por hora del día: un grupo por franja. */
+.slots-lead { margin: 0 0 1.4rem; } .slot + .slot { margin-top: 2.2rem; } .slot > .muted { margin: 0; }
+.slot .list-head { margin-bottom: .9rem; }
+.slot h2 { font: 600 1.25rem/1.2 var(--head); font-stretch: 85%; margin: 0; min-width: 0; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .8rem; }
+.slot h2 small { font: .93rem/1.2 var(--sans); color: var(--muted); }
+.slot-now { font: 600 .82rem/1.2 var(--sans); padding: .15rem .65rem; border: 1px solid var(--accent); border-radius: 99rem; }
+.slots { list-style: none; margin: 0 0 .7rem; padding: 0; display: grid; gap: .5rem; }
+.slots li { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr) auto; gap: .4rem; align-items: center; }
+.slots input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-app); padding: .45rem .7rem; min-width: 0; }
+.slots li[data-now] .slot-hour { border-color: var(--accent); } .slots input[aria-invalid="true"] { border-color: var(--pause); }
+.slots button { width: 2.1rem; height: 2.1rem; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; background: none; color: var(--muted); border-radius: var(--radius-app); }
+.slots button:hover { color: var(--fg); } .slots button[aria-disabled="true"] { cursor: default; opacity: .35; } .slots svg { width: 1.1rem; height: 1.1rem; }
+.panel-group > .panel-reset { justify-self: start; } .slots li p { grid-column: 1 / -1; margin: 0; }
+.slot-checks { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: .5rem; } .slot-checks legend { padding: 0 0 .4rem; font-weight: 600; } .slot-checks > :not(legend) { margin-left: 1rem; }
 .list-item > b { display: block; font-weight: 600; margin-top: .55rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list-item[data-sortable] { cursor: grab; } .grid[data-sorting], .grid[data-sorting] * { cursor: grabbing; }
 .list-item[data-held] { opacity: .4; }
@@ -142,7 +156,7 @@ h1 { font: 600 2rem/1.1 var(--head); font-stretch: 80%; margin: 0; }
 .interval input, .text-field input, .list-new input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-app); padding: .5rem .8rem; min-width: 0; }
 .interval input { width: 5rem; } .interval input[aria-invalid="true"] { border-color: var(--pause); }
 .interval legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.interval .ms-seg span { padding: .3rem .7rem; }
+.interval .ms-seg span { padding: .3rem .7rem; } .list-mode .ms-seg span { padding-inline: .5rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
 .chips button { font: inherit; font-size: .88rem; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: var(--radius-app); padding: .25rem .65rem; cursor: pointer; }
 .chips button:hover { background: var(--hover); color: var(--fg); } .chips button[aria-pressed="true"] { color: var(--fg); border-color: var(--accent); }

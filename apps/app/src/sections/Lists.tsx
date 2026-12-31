@@ -9,7 +9,8 @@ import { useSetting } from '../panel/useSetting'
 import { useStore } from '../store'
 import { codeText } from '../text'
 import { useThumbnail } from '../thumbnails'
-import type { Playlist } from '../types'
+import type { Playlist, Slot } from '../types'
+import { slotName, spanText } from '../lists/slots'
 
 type Props = { list?: Playlist; onPick: (id: number) => void; onLibrary: () => void }
 
@@ -71,22 +72,11 @@ function Loaded({ list, onPick, onLibrary }: Props) {
 
 function Items({ list: saved }: { list: Playlist }) {
   const { t } = useTranslation()
-  const { outputs } = useStore()
   const { value, set, error } = useSetting<Playlist>('playlists.update', saved, saved.id)
   const list = value ?? saved
   const [picking, setPicking] = useState(false)
-  const grid = useRef<HTMLUListElement>(null)
-  /** El botón que se usó para mover: al cambiar de lugar perdería el foco. */
-  const focus = useRef<string>(undefined)
 
-  const move = (from: number, to: number) => void set({ folders: moved(list.folders, from, to) })
-  const { drag, start } = useSort(move)
-  useEffect(() => {
-    if (!focus.current) return
-    grid.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus.current)}"]`)?.focus()
-    focus.current = undefined
-  })
-
+  if (list.by_hour && list.slots) return <Slots list={list} slots={list.slots} error={error} onChange={slots => void set({ slots })} />
   const add = <button type="button" className="ms-ghost" onClick={() => setPicking(true)}>{t('lists.pick')}</button>
   const dialog = picking && <PickDialog list={list} onClose={() => setPicking(false)} />
   if (list.folders.length === 0) {
@@ -99,25 +89,89 @@ function Items({ list: saved }: { list: Playlist }) {
       </>
     )
   }
-  const screens = outputs.data?.items ?? []
   return (
     <>
       <div className="list-head"><p className="muted">{t(list.shuffle ? 'lists.gridShuffle' : 'lists.gridOrdered')}</p>{add}</div>
       {error && <p className="is-bad" role="alert">{codeText(t, 'error', error)}</p>}
-      <ul className="grid" ref={grid} aria-label={list.name} data-sorting={drag ? true : undefined}>
-        {list.folders.map((folder, i) => (
-          <Item
-            key={folder} folder={folder} index={i} count={list.folders.length} ordered={!list.shuffle}
-            screens={screens.flatMap((o, n) => o.playlist === list.id && o.wallpaper === folder ? [n + 1] : [])}
-            drop={drag && drag.over === i && drag.from !== i ? (drag.from > i ? 'before' : 'after') : undefined} held={drag?.from === i}
-            onHold={list.shuffle ? undefined : start(i)}
-            onMove={(to, key) => { focus.current = key; move(i, to) }}
-            onRemove={() => void set({ folders: list.folders.filter(f => f !== folder) })}
-          />
-        ))}
-      </ul>
+      <Grid list={list} label={list.name} folders={list.folders} marked onChange={folders => void set({ folders })} />
       {dialog}
     </>
+  )
+}
+
+/** Los fondos agrupados por franja del día. */
+function Slots({ list, slots, error, onChange }: { list: Playlist; slots: Slot[]; error?: string; onChange: (slots: Slot[]) => void }) {
+  const { t, i18n } = useTranslation()
+  const { library, reloadPlaylists } = useStore()
+  const [picking, setPicking] = useState<number>()
+  // Al llegar la hora, «Ahora» pasa a la otra: el servicio solo avisa de las listas en uso.
+  const end = list.slot_ends_at
+  useEffect(() => {
+    if (!end) return
+    const timer = setTimeout(() => void reloadPlaylists(), Math.max(Date.parse(end) - Date.now(), 0) + 500)
+    return () => clearTimeout(timer)
+  }, [end, reloadPlaylists])
+
+  const running = slots.find(s => s.id === list.slot_now)
+  const picked = slots.find(s => s.id === picking)
+  return (
+    <>
+      <p className="muted slots-lead">{t(list.shuffle ? 'lists.slotsShuffle' : 'lists.slotsOrdered')}</p>
+      {error && <p className="is-bad" role="alert">{codeText(t, 'error', error)}</p>}
+      {slots.map(s => {
+        const name = slotName(s, i18n.language)
+        const usable = !library.data || s.folders.some(f => library.data?.some(i => i.valid && i.folder === f))
+        return (
+          <section key={s.id || `new-${s.start}`} className="slot" aria-label={name}>
+            <div className="list-head">
+              <h2>{name}{s.name && <small>{spanText(slots, s, i18n.language)}</small>}{s === running && <span className="slot-now">{t('lists.slotNow')}</span>}</h2>
+              <button type="button" className="ms-ghost" disabled={!s.id} aria-label={t('lists.slotPick', { name })} onClick={() => setPicking(s.id)}>{t('lists.pick')}</button>
+            </div>
+            {!usable && <p className="muted">{t(s.folders.length ? 'lists.slotBroken' : 'lists.slotEmpty')}</p>}
+            {s.folders.length > 0 && (
+              <Grid
+                list={list} label={name} folders={s.folders} marked={s === running}
+                onChange={folders => onChange(slots.map(o => o === s ? { ...s, folders } : o))}
+              />
+            )}
+          </section>
+        )
+      })}
+      {picked && <PickDialog list={list} slot={picked} onClose={() => setPicking(undefined)} />}
+    </>
+  )
+}
+
+/** `marked`: dice en qué monitores se ve cada uno. */
+type GridProps = { list: Playlist; label: string; folders: string[]; marked: boolean; onChange: (folders: string[]) => void }
+
+function Grid({ list, label, folders, marked, onChange }: GridProps) {
+  const { outputs } = useStore()
+  const grid = useRef<HTMLUListElement>(null)
+  /** El botón que se usó para mover: al cambiar de lugar perdería el foco. */
+  const focus = useRef<string>(undefined)
+
+  const move = (from: number, to: number) => onChange(moved(folders, from, to))
+  const { drag, start } = useSort(move)
+  useEffect(() => {
+    if (!focus.current) return
+    grid.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus.current)}"]`)?.focus()
+    focus.current = undefined
+  })
+  const screens = marked ? outputs.data?.items ?? [] : []
+  return (
+    <ul className="grid" ref={grid} aria-label={label} data-sorting={drag ? true : undefined}>
+      {folders.map((folder, i) => (
+        <Item
+          key={folder} folder={folder} index={i} count={folders.length} ordered={!list.shuffle}
+          screens={screens.flatMap((o, n) => o.playlist === list.id && o.wallpaper === folder ? [n + 1] : [])}
+          drop={drag && drag.over === i && drag.from !== i ? (drag.from > i ? 'before' : 'after') : undefined} held={drag?.from === i}
+          onHold={list.shuffle ? undefined : start(i)}
+          onMove={(to, key) => { focus.current = key; move(i, to) }}
+          onRemove={() => onChange(folders.filter(f => f !== folder))}
+        />
+      ))}
+    </ul>
   )
 }
 

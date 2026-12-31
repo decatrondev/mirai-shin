@@ -2,8 +2,8 @@
 
 use crate::menu::{Ask, Known};
 use miraishin_ipc::{
-    events, methods, CallError, Client, Endpoint, OutputsList, StatusResult, TrayReportResult,
-    PROTOCOL_VERSION,
+    events, methods, CallError, Client, Endpoint, OutputsList, PlaylistsList, StatusResult,
+    TrayReportResult, PROTOCOL_VERSION,
 };
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -45,6 +45,7 @@ impl<F: FnMut(&Known)> Link<F> {
             if ready {
                 since = Instant::now();
                 known.outputs = OutputsList::default();
+                known.next = false;
                 (self.show)(&known);
             }
             if since.elapsed() >= self.patience {
@@ -147,6 +148,9 @@ async fn read_settings(client: &mut Client, known: &mut Known) -> Result<bool, C
 async fn read_outputs(client: &mut Client, known: &mut Known) -> Result<(), CallError> {
     let list = client.call(methods::OUTPUTS_LIST, Value::Null).await?;
     known.outputs = serde_json::from_value(list).unwrap_or_default();
+    let lists = client.call(methods::PLAYLISTS_LIST, Value::Null).await?;
+    let lists: PlaylistsList = serde_json::from_value(lists).unwrap_or_default();
+    known.next = lists.items.iter().flat_map(|l| &l.uses).any(|u| u.can_next);
     Ok(())
 }
 
@@ -175,6 +179,9 @@ mod tests {
                     methods::STATUS => json!({ "settings": {
                         "language": "es", "tray": { "on": *self.tray_on.lock().unwrap() } } }),
                     methods::OUTPUTS_LIST => json!({ "items": [{ "name": "A", "video": true }] }),
+                    methods::PLAYLISTS_LIST => {
+                        json!({ "items": [{ "id": 1, "uses": [{ "can_next": true }] }] })
+                    }
                     methods::TRAY_REPORT => json!({ "stay": params["token"] == "bueno" }),
                     _ => Value::Null,
                 })
@@ -274,9 +281,9 @@ mod tests {
             .unwrap();
         s.until(|s| {
             let shown = s.shown.lock().unwrap();
-            shown
-                .last()
-                .is_some_and(|k| k.spanish && k.menu().iter().any(|i| i.ask == Some(Ask::Resume)))
+            shown.last().is_some_and(|k| {
+                k.spanish && k.next && k.menu().iter().any(|i| i.ask == Some(Ask::Resume))
+            })
         })
         .await;
         s.asks.send(Ask::Quit).unwrap();

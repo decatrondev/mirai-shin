@@ -1,5 +1,5 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced|original|notray|windows|sandbox|novm|oldstats|idle|released|releasedlist|releasedgone */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced|original|notray|windows|sandbox|novm|oldstats|idle|released|releasedlist|releasedgone|hours */
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
 import type { DaemonState, DraggedFiles, General, Import, LibraryItem, Output, Outputs, Pauses, Playback, Playlist, Stats, Status, Thumbnail } from './types'
@@ -50,11 +50,25 @@ export function demo(): Backend {
   let all: string | null = scene === 'same' ? 'aurora' : null
   const soon = (min: number) => new Date(Date.now() + min * 60_000).toISOString()
   let lists: Playlist[] = scene === 'nolists' || scene === 'empty' ? [] : [
-    { id: 1, name: 'Noche', every_secs: 1800, shuffle: false, folders: ['aurora', 'lluvia', 'bosque', 'orbita', 'mar', 'largo'], uses: scene === 'lists' ? [{ output: 'DP-1', next_at: soon(12), waiting: false }] : [] },
+    { id: 1, name: 'Noche', every_secs: 1800, shuffle: false, folders: ['aurora', 'lluvia', 'bosque', 'orbita', 'mar', 'largo'], uses: scene === 'lists' ? [{ output: 'DP-1', next_at: soon(12), waiting: false, can_next: true }] : [] },
     { id: 2, name: 'Trabajo', every_secs: 86400, shuffle: true, folders: ['mar', 'atardecer', 'roto', 'ya-no-esta'], uses: [] },
     { id: 3, name: 'Fines de semana en la montaña', every_secs: 5400, shuffle: false, folders: [], uses: [] },
   ]
+  if (scene === 'hours') {
+    const at = new Date().getHours()
+    const id = at < 6 || at >= 19 ? 3 : at < 12 ? 1 : 2
+    lists[0] = { ...lists[0], name: 'Todo el día', by_hour: true, slot_now: id, slot_ends_at: soon(90), folders: ['aurora', 'lluvia', 'bosque', 'orbita'],
+      slots: [{ id: 1, start: 360, name: 'Mañana', folders: ['aurora', 'lluvia'] }, { id: 2, start: 720, name: 'Tarde', folders: [] }, { id: 3, start: 1140, name: 'Noche', folders: ['orbita', 'bosque', 'aurora'] }],
+      uses: [{ output: null, next_at: soon(90), waiting: false, can_next: id !== 2 }] }
+    screens = screens.map(o => ({ ...o, playlist: 1, wallpaper: id === 3 ? 'orbita' : 'aurora' }))
+  }
+  if (scene !== 'old') lists = lists.map(l => ({ by_hour: false, slots: [], slot_now: null, slot_ends_at: null, ...l }))
   if (scene === 'lists') screens = screens.map((o, i) => i === 0 ? { ...o, playlist: 1 } : o)
+  /** Como el servicio: número a las franjas nuevas, y los fondos de la lista son los de todas. */
+  const numbered = (l: Playlist): Playlist => {
+    const slots = l.slots?.map((s, i) => ({ ...s, id: s.id || Date.now() + i }))
+    return { ...l, slots, slot_now: l.by_hour ? slots?.find(s => s.id === l.slot_now)?.id ?? slots?.[0]?.id : null, folders: l.by_hour && slots ? [...new Set(slots.flatMap(s => s.folders))] : l.folders }
+  }
   let playback: Playback = { speed: 1, brightness: 0, fps_limit: scene === 'forced' ? 48 : 0, fps_by_copy: scene !== 'sway', supported: scene !== 'nosurface' }
   const DIR = '~/.local/share/net.decatron.MiraiShin'
   const usual = `${DIR}/wallpapers`
@@ -84,7 +98,7 @@ export function demo(): Backend {
     'library.list': { items },
     'library.rescan': {},
     'playlists.list': { items: lists },
-    'outputs.list': { items: screens, surface, surface_available: scene !== 'nosurface', all } satisfies Outputs,
+    'outputs.list': { items: screens, surface, surface_available: scene !== 'nosurface', all, all_playlist: scene === 'hours' ? 1 : null } satisfies Outputs,
   }
   let state: DaemonState = scene === 'off' || scene === 'connecting' ? { state: scene } : scene === 'dropoff' ? { state: 'off' }
     : scene === 'incompatible' ? { state: scene, version: '2.0.0' } : { state: 'on', version: '0.1.0' }
@@ -140,14 +154,14 @@ export function demo(): Backend {
         const list = lists.find(l => l.id === p.id)
         const stop = (output: string | null | undefined) => { lists = lists.map(l => ({ ...l, uses: l.uses.filter(u => output ? u.output !== output : output === undefined && l.id !== p.id) })) }
         let made: Playlist | undefined
-        if (method === 'playlists.create') lists = [...lists, made = { id: Date.now(), name: p.name ?? '', every_secs: 1800, shuffle: false, folders: p.folders ?? [], uses: [] }]
-        if (method === 'playlists.update') lists = lists.map(l => l.id === p.id ? { ...l, ...p } as Playlist : l)
-        if (method === 'playlists.add') lists = lists.map(l => l.id === p.id ? { ...l, folders: [...l.folders, folder] } : l)
+        if (method === 'playlists.create') lists = [...lists, made = { id: Date.now(), name: p.name ?? '', every_secs: 1800, shuffle: false, folders: p.folders ?? [], uses: [], by_hour: false, slots: [] }]
+        if (method === 'playlists.update') lists = lists.map(l => l.id === p.id ? numbered({ ...l, ...p } as Playlist) : l)
+        if (method === 'playlists.add') lists = lists.map(l => l.id === p.id ? { ...l, folders: [...l.folders, folder], slots: l.slots?.map(s => s.id === (params as { slot?: number }).slot ? { ...s, folders: [...s.folders, folder] } : s) } : l)
         if (method === 'playlists.delete') lists = lists.filter(l => l.id !== p.id)
         if (method === 'playlists.stop') stop(p.output ?? undefined)
         if (method === 'playlists.play' && list) {
           stop(p.output ?? null)
-          lists = lists.map(l => l.id === p.id ? { ...l, uses: [...l.uses, { output: p.output ?? null, next_at: soon(l.every_secs / 60), waiting: false }] } : l)
+          lists = lists.map(l => l.id === p.id ? { ...l, uses: [...l.uses, { output: p.output ?? null, next_at: soon(l.every_secs / 60), waiting: false, can_next: l.folders.length > 1 }] } : l)
           screens = screens.map(o => !p.output || o.name === p.output ? { ...o, wallpaper: list.folders[0], paused: null, released: null } : o)
         }
         const everywhere = lists.find(l => l.uses.some(u => u.output === null))
@@ -155,7 +169,7 @@ export function demo(): Backend {
         data['playlists.list'] = { items: lists }
         data['outputs.list'] = { items: screens, surface, surface_available: scene !== 'nosurface', all, all_playlist: everywhere?.id ?? null }
         send('playlists_changed', {})
-        return made as T
+        return (made ?? {}) as T
       }
       if (method === 'library.thumbnail') {
         await wait(60)

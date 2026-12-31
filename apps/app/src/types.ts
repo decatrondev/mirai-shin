@@ -181,6 +181,23 @@ export type Playlist = {
   /** Carpetas, en orden. Alguna puede no estar ya en la biblioteca. */
   folders: string[]
   uses: PlaylistUse[]
+  /** Cambia por hora del día; `folders` trae entonces los de todas las franjas. Lo que sigue falta con un servicio anterior. */
+  by_hour?: boolean
+  /** También las recordadas, si ahora cambia cada cierto tiempo. */
+  slots?: Slot[]
+  slot_now?: number | null
+  /** Cuándo empieza otra franja; `null` si hay una sola. */
+  slot_ends_at?: string | null
+}
+
+/** Una franja del día. Termina donde empieza la siguiente. */
+export type Slot = {
+  /** 0 = todavía sin guardar. */
+  id: number
+  /** Minuto del día en que empieza. */
+  start: number
+  name: string
+  folders: string[]
 }
 
 export type PlaylistUse = {
@@ -190,6 +207,8 @@ export type PlaylistUse = {
   next_at: string | null
   /** Espera porque nadie ve la pantalla. */
   waiting: boolean
+  /** Hay otro fondo al que pasar; por hora, en la franja de ahora. */
+  can_next?: boolean
 }
 
 export type Section = 'explore' | 'library' | 'lists' | 'monitors' | 'settings'

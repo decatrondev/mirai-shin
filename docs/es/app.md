@@ -51,15 +51,26 @@ Una app minimizada o en otro escritorio virtual sigue abierta, pero no cuenta pa
 1. En «Listas», elige «Nueva lista» y ponle un nombre.
 2. Con «Añadir fondos», marca los que quieres de tu biblioteca. También puedes hacerlo desde «Mi biblioteca», con «Añadir a una lista» en el panel derecho.
 3. Ordénalos arrastrando las miniaturas o con las flechas que aparecen sobre cada una.
-4. En el panel derecho elige cada cuánto cambia (de 1 minuto a 30 días) y si va en orden o al azar.
+4. En el panel derecho elige cuándo cambia: cada cierto tiempo (de 1 minuto a 30 días) o [por hora del día](#por-hora-del-día). También si va en orden o al azar.
 5. Al pie del panel elige un monitor o «Todos», y «Usar».
 
 Lo que cambias en una lista en uso vale en el momento. El panel dice la hora del próximo cambio. Los cambios siguen con la ventana cerrada; con la pantalla bloqueada o apagada esperan ([detalles](daemon.md#listas)).
 
 - Con «Todos», los monitores muestran el mismo fondo y cambian juntos.
 - Si aplicas un fondo a mano en un monitor, ese monitor deja de seguir la lista.
+- «Siguiente fondo» pasa al próximo sin esperar. Está en el panel de la lista y en el de cada monitor. Si el monitor sigue la lista de «Todos», avanzan juntos.
 - Dejar de usar una lista, o borrarla, no quita el fondo que se ve ni borra fondos de tu biblioteca.
 - Los fondos que ya no están o tienen problemas quedan marcados y se saltan.
+
+### Por hora del día
+
+Con «Por hora del día», la lista se divide en franjas: empieza con Mañana (6:00), Tarde (12:00) y Noche (19:00). Puedes cambiarles la hora y el nombre, borrarlas o añadir otras, hasta 24. Se escribe solo a qué hora empieza cada una; termina donde empieza la siguiente. Son iguales todos los días.
+
+- Cada franja tiene sus fondos. Con uno, se queda hasta la siguiente. Con varios, cambian con el tiempo y el orden de la lista, y al día siguiente siguen donde quedaron.
+- El mismo fondo puede estar en varias franjas. Si sigue en la próxima, el video no vuelve a empezar.
+- Una franja vacía no cambia nada: sigue el fondo que ya estaba.
+- «Siguiente fondo» no sale de la franja de ahora.
+- Al pasar una lista a «Por hora del día», todos sus fondos quedan en la primera franja. Si la vuelves a «Cada cierto tiempo», se juntan todos y las franjas se recuerdan.
 
 ## Monitores
 

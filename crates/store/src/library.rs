@@ -20,6 +20,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_assignments.sql"),
     include_str!("../migrations/0003_playlists.sql"),
     include_str!("../migrations/0004_released.sql"),
+    include_str!("../migrations/0005_playlist_slots.sql"),
 ];
 
 /// Nombre de monitor que significa «todos los monitores» en `assignments`.
@@ -96,13 +97,28 @@ pub struct Assignment {
 }
 
 /// Una lista de fondos que cambian solos (fase 4.4).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Playlist {
     pub id: i64,
     pub name: String,
     pub every_secs: u64,
     pub shuffle: bool,
-    /// Carpetas, en orden.
+    /// Carpetas, en orden. Por hora del día: las de todas las franjas, sin repetir.
+    pub folders: Vec<String>,
+    /// Cambia por hora del día (fase 4.12) y no cada cierto tiempo.
+    pub by_hour: bool,
+    /// Las franjas, por hora de inicio. Se conservan aunque ahora cambie cada cierto tiempo.
+    pub slots: Vec<Slot>,
+}
+
+/// Una franja del día de una lista. Termina donde empieza la siguiente.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Slot {
+    /// 0 = todavía sin guardar.
+    pub id: i64,
+    /// Minuto del día en que empieza.
+    pub start: u16,
+    pub name: String,
     pub folders: Vec<String>,
 }
 
@@ -113,6 +129,18 @@ pub struct PlaylistUse {
     pub playlist: i64,
     pub changed_at: DateTime<Utc>,
     pub seen: Vec<String>,
+    /// Dónde quedó cada franja de la lista.
+    pub slots: Vec<SlotTurn>,
+}
+
+/// Lo último que mostró una franja en un monitor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlotTurn {
+    pub slot: i64,
+    pub folder: String,
+    pub seen: Vec<String>,
+    /// La última que cambió el fondo.
+    pub running: bool,
 }
 
 /// Un monitor donde pusieron otro fondo desde el escritorio, y a qué volvería.
@@ -540,9 +568,11 @@ impl Library {
     // ---- Listas (fase 4.4)
 
     pub fn playlists(&self) -> Result<Vec<Playlist>, StoreError> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, name, every_secs, shuffle FROM playlists ORDER BY id")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT id, name, every_secs, shuffle,
+                    EXISTS (SELECT 1 FROM playlist_by_hour WHERE playlist_id = playlists.id)
+             FROM playlists ORDER BY id",
+        )?;
         let rows = stmt.query_map([], |r| {
             Ok(Playlist {
                 id: r.get(0)?,
@@ -550,6 +580,8 @@ impl Library {
                 every_secs: r.get::<_, i64>(2)?.max(0) as u64,
                 shuffle: r.get(3)?,
                 folders: Vec::new(),
+                by_hour: r.get(4)?,
+                slots: Vec::new(),
             })
         })?;
         let mut lists: Vec<Playlist> = rows.collect::<Result<_, _>>()?;
@@ -559,6 +591,28 @@ impl Library {
         for list in &mut lists {
             let rows = stmt.query_map([list.id], |r| r.get(0))?;
             list.folders = rows.collect::<Result<_, _>>()?;
+        }
+        let mut slots = self.conn.prepare(
+            "SELECT id, start_min, name FROM playlist_slots WHERE playlist_id = ?1
+             ORDER BY start_min, id",
+        )?;
+        let mut folders = self.conn.prepare(
+            "SELECT folder FROM playlist_slot_items WHERE slot_id = ?1 ORDER BY position",
+        )?;
+        for list in &mut lists {
+            let rows = slots.query_map([list.id], |r| {
+                Ok(Slot {
+                    id: r.get(0)?,
+                    start: r.get(1)?,
+                    name: r.get(2)?,
+                    folders: Vec::new(),
+                })
+            })?;
+            list.slots = rows.collect::<Result<_, _>>()?;
+            for slot in &mut list.slots {
+                let rows = folders.query_map([slot.id], |r| r.get(0))?;
+                slot.folders = rows.collect::<Result<_, _>>()?;
+            }
         }
         Ok(lists)
     }
@@ -607,6 +661,7 @@ impl Library {
                 params![list.id, folder, i as i64],
             )?;
         }
+        save_slots(&tx, list)?;
         tx.commit()?;
         Ok(())
     }
@@ -616,6 +671,9 @@ impl Library {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM playlist_outputs WHERE playlist_id = ?1", [id])?;
         tx.execute("DELETE FROM playlist_items WHERE playlist_id = ?1", [id])?;
+        tx.execute("DELETE FROM playlist_by_hour WHERE playlist_id = ?1", [id])?;
+        tx.execute("DELETE FROM playlist_slots WHERE playlist_id = ?1", [id])?;
+        forget_lost_slots(&tx)?;
         let gone = tx.execute("DELETE FROM playlists WHERE id = ?1", [id])?;
         tx.commit()?;
         Ok(gone > 0)
@@ -623,16 +681,26 @@ impl Library {
 
     /// Deja de usar una lista en todos lados; queda el fondo que se ve.
     pub fn stop_using(&mut self, id: i64) -> Result<(), StoreError> {
-        self.conn
-            .execute("DELETE FROM playlist_outputs WHERE playlist_id = ?1", [id])?;
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM playlist_outputs WHERE playlist_id = ?1", [id])?;
+        tx.execute(
+            "DELETE FROM playlist_slot_turns
+             WHERE slot_id IN (SELECT id FROM playlist_slots WHERE playlist_id = ?1)",
+            [id],
+        )?;
+        tx.commit()?;
         Ok(())
     }
 
     /// Saca un fondo de todas las listas (se quitó de la biblioteca).
     pub fn forget_in_playlists(&mut self, folder: &str) -> Result<bool, StoreError> {
-        let gone = self
-            .conn
-            .execute("DELETE FROM playlist_items WHERE folder = ?1", [folder])?;
+        let tx = self.conn.transaction()?;
+        let gone = tx.execute("DELETE FROM playlist_items WHERE folder = ?1", [folder])?
+            + tx.execute(
+                "DELETE FROM playlist_slot_items WHERE folder = ?1",
+                [folder],
+            )?;
+        tx.commit()?;
         Ok(gone > 0)
     }
 
@@ -649,9 +717,28 @@ impl Library {
                 changed_at: DateTime::parse_from_rfc3339(&at)
                     .map_or(DateTime::UNIX_EPOCH, |d| d.with_timezone(&Utc)),
                 seen: serde_json::from_str(&seen).unwrap_or_default(),
+                slots: Vec::new(),
             })
         })?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        let mut uses: Vec<PlaylistUse> = rows.collect::<Result<_, _>>()?;
+        let mut stmt = self.conn.prepare(
+            "SELECT t.slot_id, t.folder, t.seen, t.running
+             FROM playlist_slot_turns t JOIN playlist_slots s ON s.id = t.slot_id
+             WHERE t.output = ?1 AND s.playlist_id = ?2 ORDER BY t.slot_id",
+        )?;
+        for u in &mut uses {
+            let rows = stmt.query_map(params![u.output, u.playlist], |r| {
+                let seen: String = r.get(2)?;
+                Ok(SlotTurn {
+                    slot: r.get(0)?,
+                    folder: r.get(1)?,
+                    seen: serde_json::from_str(&seen).unwrap_or_default(),
+                    running: r.get(3)?,
+                })
+            })?;
+            u.slots = rows.collect::<Result<_, _>>()?;
+        }
+        Ok(uses)
     }
 
     /// Pone una lista en un monitor (o en todos, y entonces borra lo de cada uno), empezando
@@ -671,6 +758,29 @@ impl Library {
             "INSERT INTO playlist_outputs (output, playlist_id, changed_at, seen)
              VALUES (?1, ?2, ?3, ?4)",
             params![output, playlist, now.to_rfc3339(), json_list(seen)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Anota lo que mostró una franja en `output`: es la que manda ahora ahí.
+    pub fn slot_turn(
+        &mut self,
+        output: &str,
+        slot: i64,
+        folder: &str,
+        seen: &[String],
+    ) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "UPDATE playlist_slot_turns SET running = 0 WHERE output = ?1",
+            [output],
+        )?;
+        tx.execute(
+            "INSERT INTO playlist_slot_turns (output, slot_id, folder, seen, running)
+             VALUES (?1, ?2, ?3, ?4, 1)
+             ON CONFLICT(output, slot_id) DO UPDATE SET folder = ?3, seen = ?4, running = 1",
+            params![output, slot, folder, json_list(seen)],
         )?;
         tx.commit()?;
         Ok(())
@@ -748,8 +858,64 @@ fn put(
     Ok(())
 }
 
+/// Deja las franjas de la lista como en `list`. Las que ya estaban conservan su número, y con él
+/// dónde quedaron.
+fn save_slots(conn: &Connection, list: &Playlist) -> rusqlite::Result<()> {
+    if list.by_hour {
+        conn.execute(
+            "INSERT OR IGNORE INTO playlist_by_hour (playlist_id) VALUES (?1)",
+            [list.id],
+        )?;
+    } else {
+        conn.execute(
+            "DELETE FROM playlist_by_hour WHERE playlist_id = ?1",
+            [list.id],
+        )?;
+    }
+    let mut stmt = conn.prepare("SELECT id FROM playlist_slots WHERE playlist_id = ?1")?;
+    let before: Vec<i64> = stmt
+        .query_map([list.id], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    conn.execute(
+        "DELETE FROM playlist_slots WHERE playlist_id = ?1",
+        [list.id],
+    )?;
+    for slot in &list.slots {
+        let known = before.contains(&slot.id).then_some(slot.id);
+        conn.execute(
+            "INSERT INTO playlist_slots (id, playlist_id, start_min, name) VALUES (?1, ?2, ?3, ?4)",
+            params![known, list.id, slot.start, slot.name],
+        )?;
+        let id = conn.last_insert_rowid();
+        conn.execute("DELETE FROM playlist_slot_items WHERE slot_id = ?1", [id])?;
+        for (i, folder) in slot.folders.iter().enumerate() {
+            conn.execute(
+                "INSERT OR IGNORE INTO playlist_slot_items (slot_id, folder, position)
+                 VALUES (?1, ?2, ?3)",
+                params![id, folder, i as i64],
+            )?;
+        }
+    }
+    forget_lost_slots(conn)
+}
+
+/// Lo que quedó de franjas que ya no existen.
+fn forget_lost_slots(conn: &Connection) -> rusqlite::Result<()> {
+    for table in ["playlist_slot_items", "playlist_slot_turns"] {
+        conn.execute(
+            &format!("DELETE FROM {table} WHERE slot_id NOT IN (SELECT id FROM playlist_slots)"),
+            [],
+        )?;
+    }
+    Ok(())
+}
+
 /// Un monitor deja su lista; «todos» las suelta todas. Devuelve cuántas.
 fn leave_playlists(conn: &Connection, output: &str) -> rusqlite::Result<usize> {
+    conn.execute(
+        "DELETE FROM playlist_slot_turns WHERE output = ?1 OR ?1 = ?2",
+        [output, ALL_OUTPUTS],
+    )?;
     conn.execute(
         "DELETE FROM playlist_outputs WHERE output = ?1 OR ?1 = ?2",
         [output, ALL_OUTPUTS],
@@ -1207,6 +1373,7 @@ mod tests {
             every_secs: 300,
             shuffle: true,
             folders: vec!["mar".into(), "lluvia".into(), "bosque".into()],
+            ..Playlist::default()
         };
         lib.save_playlist(&list, at(2)).unwrap();
         assert_eq!(lib.playlist(id).unwrap(), Some(list.clone()));
@@ -1225,7 +1392,8 @@ mod tests {
                 output: ALL_OUTPUTS.into(),
                 playlist: id,
                 changed_at: at(3),
-                seen: vec!["mar".into()]
+                seen: vec!["mar".into()],
+                slots: vec![],
             }
         );
         let shown = |lib: &Library, o: &str| {
@@ -1263,13 +1431,62 @@ mod tests {
         assert_eq!((uses.len(), uses[0].playlist), (1, id));
 
         // Un fondo que ya no existe sale de las listas, y borrar una deja el fondo puesto.
+        // Por hora: las franjas guardan su número, y con él dónde quedaron.
+        let slot = |id, start, folders: &[&str]| Slot {
+            id,
+            start,
+            name: String::new(),
+            folders: folders.iter().map(|f| f.to_string()).collect(),
+        };
+        let mut hours = lib.playlist(id).unwrap().unwrap();
+        hours.by_hour = true;
+        hours.slots = vec![slot(0, 720, &["lluvia"]), slot(0, 360, &["mar", "lluvia"])];
+        lib.save_playlist(&hours, at(9)).unwrap();
+        let mut hours = lib.playlist(id).unwrap().unwrap();
+        assert!(hours.by_hour);
+        assert_eq!(
+            hours.slots[0].folders,
+            ["mar", "lluvia"],
+            "por hora de inicio"
+        );
+        let (morning, noon) = (hours.slots[0].id, hours.slots[1].id);
+        let on = uses[0].output.clone();
+        for (s, f) in [(noon, "lluvia"), (morning, "mar")] {
+            lib.slot_turn(&on, s, f, &[]).unwrap();
+        }
+        hours.slots[0].start = 800;
+        lib.save_playlist(&hours, at(9)).unwrap();
+        let turns = lib.playlist_uses().unwrap()[0].slots.clone();
+        let got: Vec<_> = turns.iter().map(|t| (t.slot, t.running)).collect();
+        assert!(
+            got.contains(&(noon, false)) && got.contains(&(morning, true)),
+            "{got:?}"
+        );
+        hours.slots.retain(|s| s.id == noon);
+        lib.save_playlist(&hours, at(9)).unwrap();
+        assert_eq!(lib.playlist_uses().unwrap()[0].slots.len(), 1);
+        hours.slots[0].folders.push("mar".into());
+        lib.save_playlist(&hours, at(9)).unwrap();
+
         assert!(lib.forget_in_playlists("mar").unwrap());
         assert!(!lib.forget_in_playlists("mar").unwrap());
+        let slots = lib.playlist(id).unwrap().unwrap().slots;
+        assert_eq!(slots[0].folders, ["lluvia"]);
         let left = lib.playlist(id).unwrap().unwrap().folders;
         assert_eq!(left, ["lluvia", "bosque"]);
         assert!(lib.delete_playlist(id).unwrap());
         assert!(!lib.delete_playlist(id).unwrap());
         assert!(lib.playlist_uses().unwrap().is_empty());
+        let left: i64 = lib
+            .conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM playlist_slots) + (SELECT count(*) FROM playlist_slot_items)
+                     + (SELECT count(*) FROM playlist_slot_turns)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
         assert_eq!(shown(&lib, "*"), Some(("lluvia".into(), "fit".into())));
     }
 
