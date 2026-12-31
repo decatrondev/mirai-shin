@@ -176,6 +176,10 @@ pub mod codes {
     pub const PLAYLIST_BAD_NAME: &str = "playlist_bad_name";
     /// Demasiadas listas, o demasiados fondos en una.
     pub const PLAYLIST_LIMIT: &str = "playlist_limit";
+    /// Dos franjas de la lista empiezan a la misma hora.
+    pub const PLAYLIST_SAME_HOUR: &str = "playlist_same_hour";
+    /// Tiene que haber de 1 a 24 franjas.
+    pub const PLAYLIST_SLOTS: &str = "playlist_slots";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -806,6 +810,32 @@ pub struct PlaylistInfo {
     pub folders: Vec<String>,
     #[serde(default)]
     pub uses: Vec<PlaylistUseInfo>,
+    /// Cambia por hora del día (fase 4.12). `folders` trae entonces los de todas las franjas.
+    #[serde(default)]
+    pub by_hour: bool,
+    /// Las franjas, por hora de inicio. También las recordadas, si ahora cambia cada cierto tiempo.
+    #[serde(default)]
+    pub slots: Vec<PlaylistSlot>,
+    /// La franja de ahora y cuándo termina (RFC 3339; vacío si es una sola). Solo por hora.
+    #[serde(default)]
+    pub slot_now: Option<i64>,
+    #[serde(default)]
+    pub slot_ends_at: Option<String>,
+}
+
+/// Una franja del día de una lista. Termina donde empieza la siguiente.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlaylistSlot {
+    /// Sin número (o 0) al guardar: es nueva.
+    #[serde(default)]
+    pub id: i64,
+    /// Minuto del día en que empieza, de 0 a 1439.
+    pub start: i64,
+    /// Puede ir vacío.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub folders: Vec<String>,
 }
 
 /// Dónde se usa una lista.
@@ -820,6 +850,9 @@ pub struct PlaylistUseInfo {
     /// El cambio espera porque nadie ve la pantalla (bloqueada, apagada, desconectada).
     #[serde(default)]
     pub waiting: bool,
+    /// Hay otro fondo al que pasar con `playlists.next` (por hora: en la franja de ahora).
+    #[serde(default)]
+    pub can_next: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -848,12 +881,33 @@ pub struct PlaylistUpdateParams {
     /// Todos los fondos de la lista, en su orden nuevo.
     #[serde(default)]
     pub folders: Option<Vec<String>>,
+    /// Por hora del día o cada cierto tiempo. Al pasar a horas, los fondos que no estén en
+    /// ninguna franja van a la primera.
+    #[serde(default)]
+    pub by_hour: Option<bool>,
+    /// Todas las franjas, con sus fondos.
+    #[serde(default)]
+    pub slots: Option<Vec<PlaylistSlot>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct PlaylistAddParams {
     pub id: i64,
     pub folder: String,
+    /// Por hora del día: en qué franja. Sin decirlo, en la primera.
+    #[serde(default)]
+    pub slot: Option<i64>,
+}
+
+/// Para `playlists.next`. Sin nada: todas las listas en uso.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlaylistNextParams {
+    /// Solo la lista de ese monitor. Si sigue la de todos, avanzan todos: es una sola.
+    #[serde(default)]
+    pub output: Option<String>,
+    /// Solo donde se use esa lista.
+    #[serde(default)]
+    pub id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]

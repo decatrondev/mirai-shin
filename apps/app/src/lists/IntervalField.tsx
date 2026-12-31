@@ -14,8 +14,8 @@ const split = (secs: number): [number, Unit] => {
   return [Math.max(1, Math.round(secs / UNITS[unit])), unit]
 }
 
-/** Cada cuánto cambia el fondo: libre, con atajos para lo más común. */
-export function IntervalField({ value, onChange }: { value: number; onChange: (secs: number) => void }) {
+/** Cada cuánto cambia el fondo: libre, con atajos para lo más común. `inSlot`: dentro de cada franja del día. */
+export function IntervalField({ value, inSlot, onChange }: { value: number; inSlot?: boolean; onChange: (secs: number) => void }) {
   const { t } = useTranslation()
   const [text, setText] = useState(() => String(split(value)[0]))
   const [unit, setUnit] = useState<Unit>(() => split(value)[1])
@@ -38,6 +38,7 @@ export function IntervalField({ value, onChange }: { value: number; onChange: (s
   return (
     <section className="panel-group" aria-labelledby="list-every">
       <h3 id="list-every">{t('lists.every')}</h3>
+      {inSlot && <p className="muted list-order">{t('lists.everyInSlot')}</p>}
       <div className="interval">
         <input type="number" min={1} step={1} aria-labelledby="list-every" aria-invalid={!good} value={text} onChange={e => change(e.target.value, unit)} />
         <Segmented

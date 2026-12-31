@@ -51,15 +51,26 @@ An app that is minimized or on another virtual desktop is still open, but does n
 1. In "Playlists", choose "New playlist" and give it a name.
 2. With "Add wallpapers", tick the ones you want from your library. You can also do it from "My library", with "Add to a playlist" in the right panel.
 3. Order them by dragging the thumbnails or with the arrows that appear over each one.
-4. In the right panel choose how often it changes (from 1 minute to 30 days) and whether it goes in order or shuffled.
+4. In the right panel choose when it changes: every so often (from 1 minute to 30 days) or [by time of day](#by-time-of-day). Also whether it goes in order or shuffled.
 5. At the bottom of the panel choose a monitor or "All", and "Use".
 
 What you change in a playlist that is in use applies right away. The panel shows the time of the next change. Changes keep going with the window closed; while the screen is locked or off they wait ([details](daemon.md#playlists)).
 
 - With "All", the monitors show the same wallpaper and change together.
 - If you apply a wallpaper by hand on a monitor, that monitor stops following the playlist.
+- "Next wallpaper" goes to the next one without waiting. It is in the panel of the playlist and in the panel of each monitor. If the monitor follows the playlist of "All", they move together.
 - Stopping a playlist, or deleting it, does not remove the wallpaper you see nor delete wallpapers from your library.
 - Wallpapers that are gone or have problems are marked and skipped.
+
+### By time of day
+
+With "By time of day", the playlist is split into parts of the day: it starts with Morning (6:00 AM), Afternoon (12:00 PM) and Night (7:00 PM). You can change their time and name, delete them or add others, up to 24. You only type what time each one starts; it ends where the next one starts. They are the same every day.
+
+- Each part has its own wallpapers. With one, it stays until the next part. With several, they change with the time and order of the playlist, and the next day they go on from where they were.
+- The same wallpaper can be in several parts. If it is also in the next one, the video does not start again.
+- An empty part changes nothing: the wallpaper that was already there stays.
+- "Next wallpaper" stays within the current part.
+- When you switch a playlist to "By time of day", all its wallpapers go to the first part. If you switch it back to "Every so often", they are all joined and the parts are remembered.
 
 ## Monitors
 

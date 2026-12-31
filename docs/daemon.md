@@ -31,9 +31,9 @@ A console tool to talk to the daemon, shipped with the app for diagnostics and s
 | `speed <n>` | Video speed on every monitor, from 0.25 to 4 (`1` = normal; `1.5` or `1,5`). Saved in the settings |
 | `brightness <n>` | Video brightness on every monitor, from -100 (black) to 100 (white); `0` = normal. Saved in the settings |
 | `fps <n>` | At most that many frames per second on every monitor, from 1 to 240; `fps off` removes the limit. Saved in the settings |
-| `playlists` | Wallpaper playlists: number, name, how often they change, whether they go in order or shuffled, and which monitors use them. Create and edit them in the [app](app.md#playlists) |
+| `playlists` | Wallpaper playlists: number, name, how often they change, whether they go in order or shuffled, and which monitors use them. For the ones by time of day, also their parts and which one is running. Create and edit them in the [app](app.md#playlists) |
 | `play <number> [--monitor <name>] [--mode <mode>]` | Uses that playlist: the wallpaper changes on its own. Without `--monitor`, on every monitor at once, with the same wallpaper. `play off` stops changing and keeps the current wallpaper |
-| `next` | Goes to the next wallpaper in the playlist now, on every monitor that uses one. The time starts counting again |
+| `next [--monitor <name>]` | Goes to the next wallpaper in the playlist now, on every monitor that uses one, or only on the one you say. If that one follows the playlist of every monitor, they all move. The time starts counting again |
 | `ping` | Checks that the daemon answers |
 | `shutdown` | Stops the daemon. On Sway, Hyprland and Windows the wallpapers are removed; on KDE Plasma the last one stays |
 
@@ -69,7 +69,7 @@ Add `--json` to print the daemon's raw answer. Exit codes: `0` ok, `1` error, `2
 
 - **Click** opens the app, or brings it to the front if it is already open. **Right click** opens the menu.
 - **Pause** and **Resume** do the same as `pause` and `resume`, on every monitor. If the video is paused for another reason, such as battery, the menu says so.
-- **Next in playlist** does the same as `next`.
+- **Next in playlist** does the same as `next`. It is grayed out if no playlist in use has another wallpaper.
 - **Quit** closes the icon, stops the daemon and removes the wallpapers; on KDE Plasma, the wallpaper you had before comes back. What you chose is kept, and returns when the daemon starts. It does not change autostart.
 
 On Linux it uses `StatusNotifierItem`: KDE Plasma shows it, and so do Waybar with its `tray` module, swaybar if your distribution built it with a tray, and GNOME with the AppIndicator extension. If nothing can show it, that is not an error: the icon waits, and appears on its own once there is a tray. On Windows it may be kept under the "^" arrow in the taskbar; drag it out to see it always.
@@ -89,6 +89,8 @@ The daemon makes the changes, so they keep going with the app closed. It does no
 
 - The time between changes goes from 1 minute to 30 days. There can be up to 100 playlists, with up to 500 wallpapers each.
 - When shuffled, none repeats until all of them have been shown.
+- By time of day, it uses the time of the computer. With daylight saving time the clock rules: if an hour is skipped, the part of the day starts when the next one comes; if it is repeated, what goes with it repeats too. If you change the time or the zone by hand, it takes up to 10 minutes to notice.
+- When the computer starts, wakes up or is unlocked, it goes straight to the current part of the day, without going through the ones it missed.
 - If nobody can see the screen (locked session, monitor off or disconnected, computer asleep), it waits. When you are back, if a change was due, it changes only once. A fullscreen app does not hold changes back.
 - Wallpapers that are missing or have problems are skipped.
 - Setting a wallpaper by hand (`set`) or removing it (`clear`) makes that monitor stop following the playlist.

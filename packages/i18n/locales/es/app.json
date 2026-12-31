@@ -71,7 +71,7 @@
       ]
     },
     "lists": {
-      "lead": "Una lista junta varios fondos y los cambia sola cada cierto tiempo.",
+      "lead": "Una lista junta varios fondos y los cambia sola, cada cierto tiempo o según la hora del día.",
       "steps": [
         {
           "title": "Crea una lista",
@@ -86,8 +86,8 @@
           "text": "Arrastra las miniaturas, o usa las flechas que salen al apuntar a cada una. Si prefieres que salgan sin orden, en «$t(lists.order)» elige «$t(lists.shuffle)»."
         },
         {
-          "title": "Elige cada cuánto cambian",
-          "text": "En el panel de la lista, en «$t(lists.every)»: de 1 minuto a 30 días."
+          "title": "Elige cuándo cambian",
+          "text": "En el panel de la lista, en «$t(lists.mode)». Con «$t(lists.modeTime)», eliges cada cuánto: de 1 minuto a 30 días. Con «$t(lists.modeHours)», cada franja del día tiene sus fondos."
         },
         {
           "title": "Ponla en uso",
@@ -102,12 +102,19 @@
         {
           "title": "Una lista en cada monitor",
           "text": "Pon en uso una lista en el monitor 1 y otra en el monitor 2. Cada uno cambia por su cuenta."
+        },
+        {
+          "title": "Un fondo para la mañana y otro para la noche",
+          "text": "Elige «$t(lists.modeHours)». Escribe a qué hora empieza cada franja y ponle sus fondos con «$t(lists.pick)»."
         }
       ],
       "notes": [
         "Los fondos siguen cambiando aunque cierres esta ventana.",
         "Con la pantalla bloqueada o apagada, el cambio espera a que vuelvas.",
         "Con «$t(lists.all)», los monitores muestran el mismo fondo y cambian a la vez.",
+        "Una franja con un solo fondo lo deja puesto hasta la siguiente. Con varios, cambian con el tiempo y el orden de la lista.",
+        "Una franja vacía no cambia nada: sigue el fondo que ya estaba.",
+        "«$t(lists.nextNow)» pasa al próximo sin esperar. En una lista por hora, no sale de la franja de ahora.",
         "Si aplicas un fondo a mano en un monitor, ese monitor deja de seguir la lista.",
         "Con un solo fondo la lista no cambia: añade otro.",
         "Al borrar una lista, sus fondos siguen en tu biblioteca."
@@ -380,7 +387,7 @@
     "rename": "Cambiar nombre",
     "delete": "Borrar lista",
     "noneTitle": "Todavía no tienes listas",
-    "noneText": "Una lista junta varios fondos y los cambia sola cada cierto tiempo, en un monitor o en todos. Sigue aunque cierres esta ventana.",
+    "noneText": "Una lista junta varios fondos y los cambia sola, cada cierto tiempo o según la hora del día, en un monitor o en todos. Sigue aunque cierres esta ventana.",
     "noneLibrary": "Primero hace falta tener fondos: impórtalos en Mi biblioteca.",
     "emptyTitle": "Esta lista está vacía",
     "emptyText": "Elige de tu biblioteca los fondos que quieres ver.",
@@ -440,7 +447,38 @@
     "count_other": "{{count}} fondos",
     "inMonitor": "Lista «{{name}}»",
     "willStop": "Este monitor usa la lista «{{name}}». Si aplicas un fondo, queda fijo y deja de cambiar.",
-    "willStopAll": "Algún monitor usa una lista. Si aplicas este fondo en todos, dejan de cambiar."
+    "willStopAll": "Algún monitor usa una lista. Si aplicas este fondo en todos, dejan de cambiar.",
+    "mode": "Cuándo cambia",
+    "modeTime": "Cada cierto tiempo",
+    "modeHours": "Por hora del día",
+    "slots": "Franjas del día",
+    "slotsText": "Escribe a qué hora empieza cada una. Termina donde empieza la siguiente.",
+    "slotMorning": "Mañana",
+    "slotAfternoon": "Tarde",
+    "slotNight": "Noche",
+    "slotAdd": "Añadir franja",
+    "slotStart": "A qué hora empieza «{{name}}»",
+    "slotName": "Nombre de la franja de las {{hour}}",
+    "slotNoName": "Sin nombre",
+    "slotRemove": "Borrar la franja «{{name}}»",
+    "slotOnly": "Tiene que quedar una franja",
+    "slotBad": "Escribe una hora, por ejemplo 18:30.",
+    "slotTaken": "Otra franja ya empieza a esa hora.",
+    "slotRemoveTitle": "¿Borrar la franja «{{name}}»?",
+    "slotRemoveText_one": "Tiene {{count}} fondo. Si no está en otra franja, sale de la lista. Sigue en tu biblioteca.",
+    "slotRemoveText_other": "Tiene {{count}} fondos. Los que no estén en otra franja salen de la lista. Siguen en tu biblioteca.",
+    "slotRemoveYes": "Borrar franja",
+    "slotsOrdered": "Al empezar cada franja se pone el suyo. Si tiene varios, van cambiando en este orden.",
+    "slotsShuffle": "Al empezar cada franja se pone uno de los suyos. Si tiene varios, van cambiando al azar.",
+    "slotNow": "Ahora",
+    "slotPick": "Añadir fondos en «{{name}}»",
+    "slotEmpty": "Está vacía: a esta hora sigue el fondo que ya estaba.",
+    "slotBroken": "Ninguno se puede mostrar: a esta hora sigue el fondo que ya estaba.",
+    "everyInSlot": "Dentro de cada franja, si tiene varios fondos.",
+    "nextNow": "Siguiente fondo",
+    "nextNowAll": "Siguiente fondo en todos los monitores",
+    "noNext": "No hay otro fondo al que pasar.",
+    "noNextSlot": "En la franja de ahora no hay otro fondo al que pasar."
   },
   "monitors": {
     "title": "Monitores",
@@ -639,7 +677,7 @@
     "tray_failed": "El icono no se pudo abrir o se cerró solo. Apágalo y enciéndelo aquí para intentarlo otra vez.",
     "tray_no_host": "Este escritorio no tiene ahora dónde mostrar el icono. No es un error: todo lo del icono se puede hacer también desde esta ventana o con miraishin-ctl. En Waybar, agrega el módulo «tray» a su configuración; en GNOME hace falta la extensión AppIndicator. Si la bandeja aparece después, el icono sale solo.",
     "playlist_not_in_use": "No hay ninguna lista en uso.",
-    "playlist_no_other": "La lista en uso no tiene otro fondo que se pueda mostrar.",
+    "playlist_no_other": "No hay otro fondo al que pasar.",
     "autostart_by_hand": "Quedó anotado, pero Sway, Hyprland y otros parecidos no siempre abren solos los programas de inicio. Si al volver a entrar no ves tus fondos, agrega esta orden a la configuración de tu escritorio:",
     "open_failed": "No se pudo abrir la carpeta. Búscala con tu administrador de archivos: la ruta está arriba.",
     "playlist_not_found": "Esa lista ya no existe.",
@@ -669,6 +707,8 @@
     "wallpaper_not_found": "Ese fondo ya no está en tu biblioteca.",
     "remove_not_a_wallpaper": "Esa carpeta no tiene manifest.json, así que puede no ser un fondo. Para no borrar algo tuyo, quítala tú desde el administrador de archivos.",
     "remove_failed": "El sistema no dejó borrar el fondo: puede que otro programa lo esté usando. No se borró nada. Inténtalo otra vez en un momento.",
-    "other": "Algo salió mal en el servicio de fondos (código: {{code}}). Inténtalo otra vez."
+    "other": "Algo salió mal en el servicio de fondos (código: {{code}}). Inténtalo otra vez.",
+    "playlist_same_hour": "Dos franjas no pueden empezar a la misma hora.",
+    "playlist_slots": "Tiene que haber de 1 a 24 franjas."
   }
 }

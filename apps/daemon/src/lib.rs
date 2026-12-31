@@ -3,6 +3,7 @@
 pub mod autostart;
 pub mod copies;
 pub mod display;
+pub mod hours;
 pub mod import;
 pub mod open;
 pub mod playlists;
@@ -25,10 +26,11 @@ use miraishin_ipc::{
     codes, events, methods, serve, AppItem, AppRuleItem, AppsList, AutostartSetParams, BindError,
     Endpoint, Event, FolderParams, FolderSetParams, Handler, HandlerFuture, HelloParams,
     HelloResult, ImportParams, LibraryItem, LibraryList, Listener, PauseInfo, PauseSetParams,
-    PlaybackInfo, PlaybackParams, PlaybackSetParams, PlaylistIdParams, PlaylistPlayParams,
-    PlaylistStopParams, RescanResult, RpcError, SettingsInfo, SettingsSetParams, ShutdownParams,
-    StatusResult, ThumbnailResult, TrayReportResult, WallpaperClearParams, WallpaperModeParams,
-    WallpaperSetParams, Watching, WindowsInfo, PROTOCOL_VERSION,
+    PlaybackInfo, PlaybackParams, PlaybackSetParams, PlaylistIdParams, PlaylistNextParams,
+    PlaylistPlayParams, PlaylistStopParams, RescanResult, RpcError, SettingsInfo,
+    SettingsSetParams, ShutdownParams, StatusResult, ThumbnailResult, TrayReportResult,
+    WallpaperClearParams, WallpaperModeParams, WallpaperSetParams, Watching, WindowsInfo,
+    PROTOCOL_VERSION,
 };
 use miraishin_license::LicenseProvider;
 use miraishin_store::library::{StoreError, MISSING_MANIFEST};
@@ -225,6 +227,8 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
 
     let (events_tx, _) = broadcast::channel(64);
     let shutdown = Arc::new(Notify::new());
+    let mut library = library;
+    playlists::catch_up(&mut library);
     let library = Arc::new(Mutex::new(library));
     let surface = config
         .surface
@@ -268,10 +272,12 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         });
         config.power.unwrap_or_else(power::system)(sink);
     }
+    let playlists = Playlists::new(library.clone(), screen.clone(), events_tx.clone());
     let lock = Arc::new(Mutex::new(LockState::Unavailable));
     {
         let state = lock.clone();
         let display = screen.clone();
+        let playlists = playlists.clone();
         let sink: session::SessionSink = Arc::new(move |event| match event {
             SessionEvent::Lock(new) => {
                 let mut now = state.lock().unwrap_or_else(|p| p.into_inner());
@@ -285,6 +291,9 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
             SessionEvent::Sleep(asleep) => {
                 tracing::info!(asleep, "system sleep");
                 display.set_asleep(asleep);
+                if !asleep {
+                    playlists.awake();
+                }
             }
         });
         config.session.unwrap_or_else(session::system)(sink);
@@ -294,7 +303,6 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         config.program.clone(),
         events_tx.clone(),
     ));
-    let playlists = Playlists::new(library.clone(), screen.clone(), events_tx.clone());
     let wallpapers_dir = Folder::new(wallpapers_dir);
     let scanner = Scanner {
         library: library.clone(),
@@ -934,9 +942,12 @@ impl Daemon {
     }
 
     /// El fondo siguiente donde haya una lista en uso.
-    async fn next_in_playlists(&self) -> Result<Value, RpcError> {
+    async fn next_in_playlists(&self, mut p: PlaylistNextParams) -> Result<Value, RpcError> {
+        if p.output.is_some() {
+            p.output = Some(self.checked_output(p.output).await?);
+        }
         self.display.look().await;
-        self.playlists.next().await?;
+        self.playlists.next(p).await?;
         to_value(self.display.outputs().await)
     }
 
@@ -1179,7 +1190,14 @@ impl Handler for Daemon {
                     };
                     self.stop_playlist(p).await
                 }
-                methods::PLAYLISTS_NEXT => self.next_in_playlists().await,
+                methods::PLAYLISTS_NEXT => {
+                    let p = if params.is_null() {
+                        PlaylistNextParams::default()
+                    } else {
+                        parse(params)?
+                    };
+                    self.next_in_playlists(p).await
+                }
                 methods::TRAY_REPORT => to_value(TrayReportResult {
                     stay: self.tray.report(&parse(params)?),
                 }),

@@ -96,7 +96,7 @@ fn parse(args: &[String]) -> Parsed {
             }
         }
         ["playlists"] => run(methods::PLAYLISTS_LIST, Value::Null),
-        ["next"] => run(methods::PLAYLISTS_NEXT, Value::Null),
+        ["next"] => run(methods::PLAYLISTS_NEXT, json!({ "output": monitor })),
         ["play", "off"] => run(methods::PLAYLISTS_STOP, json!({ "output": monitor })),
         ["play", v] => match integer(v) {
             Some(id) => run(
@@ -324,6 +324,9 @@ fn print_human(lang: Language, method: &str, value: Value) {
             }
             for p in &list.items {
                 println!("{}", playlist_line(lang, p));
+                for line in slot_lines(lang, p) {
+                    println!("{line}");
+                }
             }
         }
         methods::PLAYLISTS_STOP => {
@@ -493,6 +496,29 @@ fn playlist_line(lang: Language, p: &PlaylistInfo) -> String {
         line.push_str(&fill(t(lang, "playlist_used"), &[&uses.join(", ")]));
     }
     line
+}
+
+/// «       06:00–12:00  Mañana — 2 fondos (ahora)», por cada franja de una lista por hora.
+fn slot_lines(lang: Language, p: &PlaylistInfo) -> Vec<String> {
+    let clock = |m: i64| format!("{:02}:{:02}", m / 60, m % 60);
+    let slots = if p.by_hour { &p.slots[..] } else { &[] };
+    let ends = slots.iter().cycle().skip(1);
+    slots
+        .iter()
+        .zip(ends)
+        .map(|(s, end)| {
+            let mut hours = format!("{}–{}", clock(s.start), clock(end.start));
+            if !s.name.is_empty() {
+                hours = format!("{hours}  {}", s.name);
+            }
+            let count = s.folders.len().to_string();
+            let mut line = fill(t(lang, "playlist_slot"), &[&hours, &count]);
+            if p.slot_now == Some(s.id) {
+                line.push_str(t(lang, "playlist_slot_now"));
+            }
+            line
+        })
+        .collect()
 }
 
 /// `1`, `1.5`, `0.25` (sin ceros de más).
@@ -678,7 +704,14 @@ mod tests {
             run(&["play", "off"]),
             (methods::PLAYLISTS_STOP, json!({"output": null}))
         );
-        assert_eq!(run(&["next"]), (methods::PLAYLISTS_NEXT, Value::Null));
+        assert_eq!(
+            run(&["next"]),
+            (methods::PLAYLISTS_NEXT, json!({"output": null}))
+        );
+        assert_eq!(
+            run(&["next", "--monitor", "DP-1"]),
+            (methods::PLAYLISTS_NEXT, json!({"output": "DP-1"}))
+        );
         assert_eq!(p(&["next", "2"]), Parsed::Bad("extra_argument", "2".into()));
         assert_eq!(p(&["play"]), Parsed::Bad("needs_value", "play".into()));
         assert_eq!(
@@ -700,6 +733,27 @@ mod tests {
             line,
             "  3  Noche — 2 fondos, cambia cada 30 min 0 s, en orden — en uso: todos los monitores"
         );
+        let slot = |id, start, name: &str| miraishin_ipc::PlaylistSlot {
+            id,
+            start,
+            name: name.into(),
+            folders: vec!["a".into()],
+        };
+        let mut hours = PlaylistInfo {
+            by_hour: true,
+            slots: vec![slot(1, 360, "Mañana"), slot(2, 1150, "")],
+            slot_now: Some(2),
+            ..Default::default()
+        };
+        assert_eq!(
+            slot_lines(Language::Es, &hours),
+            [
+                "       06:00–19:10  Mañana — fondos: 1",
+                "       19:10–06:00 — fondos: 1 (ahora)"
+            ]
+        );
+        hours.by_hour = false;
+        assert!(slot_lines(Language::Es, &hours).is_empty());
     }
 
     #[test]

@@ -31,9 +31,9 @@ Herramienta de consola para hablar con el daemon. Se entrega con la app, para di
 | `speed <n>` | Velocidad del video en todos los monitores, de 0,25 a 4 (`1` = normal; vale `1.5` o `1,5`). Se guarda en los ajustes |
 | `brightness <n>` | Brillo del video en todos los monitores, de -100 (negro) a 100 (blanco); `0` = normal. Se guarda en los ajustes |
 | `fps <n>` | Como mucho esa cantidad de cuadros por segundo en todos los monitores, de 1 a 240; `fps off` quita el límite. Se guarda en los ajustes |
-| `playlists` | Listas de fondos: número, nombre, cada cuánto cambian, si van en orden o al azar y en qué monitores se usan. Se crean y se editan desde la [app](app.md#listas) |
+| `playlists` | Listas de fondos: número, nombre, cada cuánto cambian, si van en orden o al azar y en qué monitores se usan. De las que van por hora del día, también sus franjas y cuál es la de ahora. Se crean y se editan desde la [app](app.md#listas) |
 | `play <número> [--monitor <nombre>] [--mode <modo>]` | Usa esa lista: el fondo cambia solo. Sin `--monitor`, en todos los monitores a la vez, con el mismo fondo. `play off` deja de cambiar y queda el fondo que se ve |
-| `next` | Pasa ya al siguiente fondo de la lista, en cada monitor que usa una. El tiempo empieza a contar de nuevo |
+| `next [--monitor <nombre>]` | Pasa ya al siguiente fondo de la lista, en cada monitor que usa una, o solo en el que digas. Si ese sigue la lista de todos, avanzan todos. El tiempo empieza a contar de nuevo |
 | `ping` | Comprueba que el daemon responde |
 | `shutdown` | Apaga el daemon. En Sway, Hyprland y Windows los fondos se quitan; en KDE Plasma queda puesto el último |
 
@@ -69,7 +69,7 @@ Con `--json` muestra la respuesta del daemon tal cual. Códigos de salida: `0` b
 
 - **Clic** abre la app, o la trae al frente si ya está abierta. **Clic derecho** abre el menú.
 - **Pausar** y **Reanudar** hacen lo mismo que `pause` y `resume`, en todos los monitores. Si el video está en pausa por otra razón, como la batería, el menú lo dice.
-- **Siguiente de la lista** hace lo mismo que `next`.
+- **Siguiente de la lista** hace lo mismo que `next`. Sale gris si ninguna lista en uso tiene otro fondo.
 - **Salir** cierra el icono, apaga el daemon y quita los fondos; en KDE Plasma vuelve el fondo que tenías antes. Lo que elegiste se guarda y vuelve al encender el daemon. No cambia el autoarranque.
 
 En Linux usa `StatusNotifierItem`: lo muestran KDE Plasma, Waybar con su módulo `tray`, swaybar si tu distribución la compiló con bandeja, y GNOME con la extensión AppIndicator. Si no hay quién lo muestre no es un error: el icono espera, y aparece solo cuando hay una bandeja. En Windows puede quedar guardado en la flecha «^» de la barra de tareas; arrástralo para verlo siempre.
@@ -89,6 +89,8 @@ Los cambios los hace el daemon, así que siguen con la app cerrada. No mira el r
 
 - El tiempo entre cambios va de 1 minuto a 30 días. Hay hasta 100 listas, con hasta 500 fondos cada una.
 - Al azar, ninguno se repite hasta que salen todos.
+- Por hora del día, usa la hora del equipo. Con el horario de verano manda el reloj: si una hora se salta, la franja empieza al llegar a la siguiente; si se repite, se repite lo que toca. Si cambias la hora o la zona a mano, se nota en 10 minutos como mucho.
+- Al encender, despertar o desbloquear el equipo, va directo a la franja de ahora, sin pasar por las que se perdieron.
 - Si nadie puede ver la pantalla (sesión bloqueada, monitor apagado o desconectado, equipo suspendido), espera. Al volver, si ya tocaba, cambia una sola vez. Una app en pantalla completa no frena los cambios.
 - Los fondos que faltan o tienen problemas se saltan.
 - Poner un fondo a mano (`set`) o quitarlo (`clear`) hace que ese monitor deje de seguir la lista.

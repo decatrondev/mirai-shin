@@ -71,7 +71,7 @@
       ]
     },
     "lists": {
-      "lead": "A playlist groups several wallpapers and changes them on its own every so often.",
+      "lead": "A playlist groups several wallpapers and changes them on its own, every so often or by time of day.",
       "steps": [
         {
           "title": "Create a playlist",
@@ -86,8 +86,8 @@
           "text": "Drag the thumbnails, or use the arrows that appear when you point at each one. If you would rather have no order, under “$t(lists.order)” choose “$t(lists.shuffle)”."
         },
         {
-          "title": "Choose how often they change",
-          "text": "In the panel of the playlist, under “$t(lists.every)”: from 1 minute to 30 days."
+          "title": "Choose when they change",
+          "text": "In the panel of the playlist, under “$t(lists.mode)”. With “$t(lists.modeTime)”, you choose how often: from 1 minute to 30 days. With “$t(lists.modeHours)”, each part of the day has its own wallpapers."
         },
         {
           "title": "Use it",
@@ -102,12 +102,19 @@
         {
           "title": "A playlist on each monitor",
           "text": "Use one playlist on monitor 1 and another on monitor 2. Each one changes on its own."
+        },
+        {
+          "title": "One wallpaper for the morning and another for the night",
+          "text": "Choose “$t(lists.modeHours)”. Type what time each part of the day starts and give it wallpapers with “$t(lists.pick)”."
         }
       ],
       "notes": [
         "The wallpapers keep changing after you close this window.",
         "While the screen is locked or off, the change waits until you are back.",
         "With “$t(lists.all)”, the monitors show the same wallpaper and change together.",
+        "A part of the day with a single wallpaper keeps it until the next one. With several, they change with the time and order of the playlist.",
+        "An empty part of the day changes nothing: the wallpaper that was already there stays.",
+        "“$t(lists.nextNow)” goes to the next one without waiting. In a playlist by time of day, it stays within the current part.",
         "If you apply a wallpaper by hand on a monitor, that monitor stops following the playlist.",
         "With a single wallpaper the playlist does not change: add another one.",
         "Deleting a playlist keeps its wallpapers in your library."
@@ -380,7 +387,7 @@
     "rename": "Rename",
     "delete": "Delete playlist",
     "noneTitle": "You have no playlists yet",
-    "noneText": "A playlist groups several wallpapers and changes them on its own every so often, on one monitor or on all of them. It keeps going even if you close this window.",
+    "noneText": "A playlist groups several wallpapers and changes them on its own, every so often or by time of day, on one monitor or on all of them. It keeps going even if you close this window.",
     "noneLibrary": "You need some wallpapers first: import them in My library.",
     "emptyTitle": "This playlist is empty",
     "emptyText": "Choose the wallpapers you want to see from your library.",
@@ -440,7 +447,38 @@
     "count_other": "{{count}} wallpapers",
     "inMonitor": "Playlist “{{name}}”",
     "willStop": "This monitor uses the playlist “{{name}}”. If you apply a wallpaper, it stays put and stops changing.",
-    "willStopAll": "Some monitor uses a playlist. If you apply this wallpaper to all, they stop changing."
+    "willStopAll": "Some monitor uses a playlist. If you apply this wallpaper to all, they stop changing.",
+    "mode": "When it changes",
+    "modeTime": "Every so often",
+    "modeHours": "By time of day",
+    "slots": "Parts of the day",
+    "slotsText": "Type what time each one starts. It ends where the next one starts.",
+    "slotMorning": "Morning",
+    "slotAfternoon": "Afternoon",
+    "slotNight": "Night",
+    "slotAdd": "Add a part of the day",
+    "slotStart": "What time “{{name}}” starts",
+    "slotName": "Name of the part that starts at {{hour}}",
+    "slotNoName": "No name",
+    "slotRemove": "Delete “{{name}}”",
+    "slotOnly": "There has to be at least one",
+    "slotBad": "Type a time, for example 6:30 PM.",
+    "slotTaken": "Another one already starts at that time.",
+    "slotRemoveTitle": "Delete “{{name}}”?",
+    "slotRemoveText_one": "It has {{count}} wallpaper. If it is not in another part of the day, it leaves the playlist. It stays in your library.",
+    "slotRemoveText_other": "It has {{count}} wallpapers. The ones that are not in another part of the day leave the playlist. They stay in your library.",
+    "slotRemoveYes": "Delete",
+    "slotsOrdered": "When each part of the day starts, its wallpaper is set. If it has several, they change in this order.",
+    "slotsShuffle": "When each part of the day starts, one of its wallpapers is set. If it has several, they change at random.",
+    "slotNow": "Now",
+    "slotPick": "Add wallpapers to “{{name}}”",
+    "slotEmpty": "It is empty: at this time the wallpaper that was already there stays.",
+    "slotBroken": "None of them can be shown: at this time the wallpaper that was already there stays.",
+    "everyInSlot": "Within each part of the day, if it has several wallpapers.",
+    "nextNow": "Next wallpaper",
+    "nextNowAll": "Next wallpaper on every monitor",
+    "noNext": "There is no other wallpaper to go to.",
+    "noNextSlot": "There is no other wallpaper to go to in this part of the day."
   },
   "monitors": {
     "title": "Monitors",
@@ -639,7 +677,7 @@
     "tray_failed": "The icon could not open or closed on its own. Turn it off and on here to try again.",
     "tray_no_host": "This desktop has nowhere to show the icon right now. This is not an error: everything the icon does can also be done from this window or with miraishin-ctl. In Waybar, add the “tray” module to its configuration; GNOME needs the AppIndicator extension. If a tray shows up later, the icon appears on its own.",
     "playlist_not_in_use": "No playlist is in use.",
-    "playlist_no_other": "The playlist in use has no other wallpaper that can be shown.",
+    "playlist_no_other": "There is no other wallpaper to go to.",
     "autostart_by_hand": "It is saved, but Sway, Hyprland and similar desktops do not always open startup programs on their own. If you do not see your wallpapers next time you log in, add this command to your desktop’s configuration:",
     "open_failed": "The folder could not be opened. Find it with your file manager: the path is above.",
     "playlist_not_found": "That playlist no longer exists.",
@@ -669,6 +707,8 @@
     "wallpaper_not_found": "That wallpaper is no longer in your library.",
     "remove_not_a_wallpaper": "That folder has no manifest.json, so it may not be a wallpaper. To avoid deleting something of yours, remove it yourself from the file manager.",
     "remove_failed": "The system did not allow the wallpaper to be deleted: another program may be using it. Nothing was deleted. Try again in a moment.",
-    "other": "Something went wrong in the wallpaper service (code: {{code}}). Try again."
+    "other": "Something went wrong in the wallpaper service (code: {{code}}). Try again.",
+    "playlist_same_hour": "Two parts of the day cannot start at the same time.",
+    "playlist_slots": "There have to be between 1 and 24 parts of the day."
   }
 }

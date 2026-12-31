@@ -29,6 +29,8 @@ pub struct Item {
 pub struct Known {
     pub spanish: bool,
     pub outputs: OutputsList,
+    /// Alguna lista en uso tiene otro fondo al que pasar.
+    pub next: bool,
     /// El programa de la app está junto a este.
     pub app: bool,
 }
@@ -39,6 +41,7 @@ impl Default for Known {
             spanish: Language::System.resolve(miraishin_locale::system().as_deref())
                 == Language::Es,
             outputs: OutputsList::default(),
+            next: false,
             app: false,
         }
     }
@@ -89,8 +92,7 @@ impl Known {
         } else {
             item(t("pause"), (!videos.is_empty()).then_some(Ask::Pause))
         });
-        let lists = self.outputs.items.iter().any(|o| o.playlist.is_some());
-        menu.push(item(t("next"), lists.then_some(Ask::Next)));
+        menu.push(item(t("next"), self.next.then_some(Ask::Next)));
         menu.push(Item {
             apart: true,
             ..item(t("quit"), Some(Ask::Quit))
@@ -135,6 +137,7 @@ mod tests {
                 ..Default::default()
             },
             app: true,
+            next: false,
         }
     }
 
@@ -189,11 +192,13 @@ mod tests {
     }
 
     #[test]
-    fn siguiente_solo_con_una_lista_en_uso() {
-        let k = known(vec![OutputItem {
+    fn siguiente_solo_si_hay_otro_fondo() {
+        let mut k = known(vec![OutputItem {
             playlist: Some(3),
             ..Default::default()
         }]);
+        assert_eq!(k.menu()[2].ask, None);
+        k.next = true;
         assert_eq!(k.menu()[2].ask, Some(Ask::Next));
     }
 

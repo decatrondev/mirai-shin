@@ -2120,8 +2120,8 @@ fn save_list(lib: &mut miraishin_store::Library, every_secs: u64, folders: &[&st
         id,
         name: "Lista".into(),
         every_secs,
-        shuffle: false,
         folders: folders.iter().map(|f| f.to_string()).collect(),
+        ..Default::default()
     };
     lib.save_playlist(&list, now).unwrap();
     id
@@ -2405,6 +2405,220 @@ async fn listas_esperan_si_nadie_mira() {
     assert_eq!(color(&screen, "DP-1"), Some(RED));
     power(false);
     wait_for(|| color(&screen, "DP-1") == Some(GREEN)).await;
+    stop(c, task).await;
+}
+
+/// El minuto del día que marca el reloj del equipo, corrido `by` minutos.
+fn clock(by: i64) -> i64 {
+    use chrono::Timelike;
+    let now = chrono::Local::now();
+    (i64::from(now.hour() * 60 + now.minute()) + by).rem_euclid(24 * 60)
+}
+
+#[tokio::test]
+async fn listas_por_hora_y_siguiente_por_monitor() {
+    let t = tempfile::tempdir().unwrap();
+    let (paths, ep, screen) = lists_setup(t.path(), |lib| {
+        save_list(lib, 3600, &["rojo", "azul"]);
+        save_list(lib, 3600, &["verde", "rojo"]);
+    });
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    let both = |screen: &Shared| (color(screen, "DP-1"), color(screen, "DP-2"));
+
+    // Al pasar a horas, todo va a la primera de las tres franjas.
+    let update = json!({"id": 1, "by_hour": true});
+    let r = c.call(methods::PLAYLISTS_UPDATE, update).await.unwrap();
+    let starts: Vec<_> = r["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["start"])
+        .collect();
+    assert_eq!(starts, [360, 720, 1140]);
+    assert_eq!(r["slots"][0]["folders"], json!(["rojo", "azul"]));
+    assert!(r["slot_now"].is_number() && r["slot_ends_at"].is_string());
+
+    // Lo que no sirve no cambia nada.
+    let slot = |start: i64, folders: &[&str]| json!({"start": start, "folders": folders});
+    for (slots, want) in [
+        (json!([]), codes::PLAYLIST_SLOTS),
+        (
+            json!([slot(5, &[]), slot(5, &[])]),
+            codes::PLAYLIST_SAME_HOUR,
+        ),
+        (json!([slot(1440, &[])]), codes::OUT_OF_RANGE),
+        (json!([slot(5, &["no-esta"])]), codes::WALLPAPER_NOT_FOUND),
+    ] {
+        let r = c.call(methods::PLAYLISTS_UPDATE, json!({"id": 1, "slots": slots}));
+        assert_eq!(code(r.await), want);
+    }
+
+    // Ahora corre la primera; la otra empieza en una hora.
+    let slots = json!([
+        slot(clock(-60), &["rojo", "azul"]),
+        slot(clock(60), &["verde"])
+    ]);
+    let r = c
+        .call(methods::PLAYLISTS_UPDATE, json!({"id": 1, "slots": slots}))
+        .await
+        .unwrap();
+    let mut slots = r["slots"].clone();
+    let at = |slots: &Value, first: &str| {
+        let slots = slots.as_array().unwrap();
+        slots
+            .iter()
+            .position(|s| s["folders"][0] == *first)
+            .unwrap()
+    };
+    assert_eq!(r["slot_now"], slots[at(&slots, "rojo")]["id"]);
+    c.call(methods::PLAYLISTS_PLAY, json!({"id": 1}))
+        .await
+        .unwrap();
+    assert_eq!(both(&screen), (Some(RED), Some(RED)));
+
+    // Uno que sigue la de todos: avanzan los dos, dentro de la franja.
+    let on = |output: &str| json!({ "output": output });
+    c.call(methods::PLAYLISTS_NEXT, on("DP-2")).await.unwrap();
+    assert_eq!(both(&screen), (Some(BLUE), Some(BLUE)));
+    // Con su propia lista, solo ese; y por lista, donde se use.
+    c.call(methods::PLAYLISTS_PLAY, json!({"id": 2, "output": "DP-2"}))
+        .await
+        .unwrap();
+    c.call(methods::PLAYLISTS_NEXT, on("DP-2")).await.unwrap();
+    assert_eq!(both(&screen), (Some(BLUE), Some(RED)));
+    c.call(methods::PLAYLISTS_NEXT, json!({"id": 1}))
+        .await
+        .unwrap();
+    assert_eq!(both(&screen), (Some(RED), Some(RED)));
+    assert_eq!(
+        code(c.call(methods::PLAYLISTS_NEXT, on("DP-9")).await),
+        codes::UNKNOWN_OUTPUT
+    );
+    let r = c.call(methods::PLAYLISTS_NEXT, json!({"id": 9})).await;
+    assert_eq!(code(r), codes::PLAYLIST_NOT_IN_USE);
+
+    // Se adelanta la otra franja: ya es su hora.
+    let green = at(&slots, "verde");
+    slots[green]["start"] = json!(clock(-1));
+    c.call(methods::PLAYLISTS_UPDATE, json!({"id": 1, "slots": slots}))
+        .await
+        .unwrap();
+    wait_for(|| both(&screen) == (Some(GREEN), Some(RED))).await;
+    let r = c.call(methods::PLAYLISTS_NEXT, on("DP-1")).await;
+    assert_eq!(code(r), codes::PLAYLIST_NO_OTHER);
+    let r = c.call(methods::PLAYLISTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(r["items"][0]["uses"][0]["can_next"], json!(false));
+    assert_eq!(r["items"][1]["uses"][0]["can_next"], json!(true));
+
+    // Añadir en una franja, y volver a cambiar cada cierto tiempo.
+    let add = json!({"id": 1, "folder": "azul", "slot": r["items"][0]["slot_now"]});
+    let r = c.call(methods::PLAYLISTS_ADD, add).await.unwrap();
+    assert_eq!(
+        r["slots"][at(&r["slots"], "verde")]["folders"],
+        json!(["verde", "azul"])
+    );
+    let back = json!({"id": 1, "by_hour": false});
+    let r = c.call(methods::PLAYLISTS_UPDATE, back).await.unwrap();
+    assert_eq!(r["folders"].as_array().unwrap().len(), 3);
+    assert_eq!(r["slots"].as_array().unwrap().len(), 2, "se recuerdan");
+    // A horas con las franjas ya armadas: valen sus fondos, y lo que falta va a la primera.
+    let slots = json!([slot(60, &["verde"]), slot(120, &["azul"])]);
+    let hours = json!({"id": 2, "by_hour": true, "slots": slots});
+    let r = c.call(methods::PLAYLISTS_UPDATE, hours).await.unwrap();
+    assert_eq!(r["slots"][0]["folders"], json!(["verde", "rojo"]));
+    assert_eq!(r["folders"], json!(["verde", "rojo", "azul"]));
+    stop(c, task).await;
+}
+
+/// Una lista por hora puesta ayer: la franja de ahora es la de «hoy» y quedó en la de «ayer».
+fn left_yesterday(lib: &mut miraishin_store::Library, today: &str, yesterday: &str) {
+    let now = chrono::Utc::now();
+    let id = save_list(lib, 3600, &[today, yesterday]);
+    let mut list = lib.playlist(id).unwrap().unwrap();
+    list.by_hour = true;
+    list.slots = [(clock(-60), today), (clock(60), yesterday)]
+        .map(|(start, folder)| miraishin_store::Slot {
+            start: start as u16,
+            folders: vec![folder.into()],
+            ..Default::default()
+        })
+        .to_vec();
+    lib.save_playlist(&list, now).unwrap();
+    let slots = lib.playlist(id).unwrap().unwrap().slots;
+    let last = slots.iter().find(|s| s.folders[0] == yesterday).unwrap().id;
+    lib.play("*", id, yesterday, "fill", &[], now).unwrap();
+    lib.slot_turn("*", last, yesterday, &[]).unwrap();
+}
+
+/// Al encender no aparece primero el fondo de otra hora.
+#[tokio::test]
+async fn al_arrancar_va_directo_al_de_la_hora() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    let wall = paths.default_wallpapers_dir();
+    for folder in ["hoy", "ayer"] {
+        video_wallpaper(&wall, folder);
+    }
+    let now = chrono::Utc::now();
+    let (mut lib, _) =
+        miraishin_store::Library::open(&paths.library_db(), &paths.backups_dir(), now).unwrap();
+    lib.rescan(&wall, now).unwrap();
+    left_yesterday(&mut lib, "hoy", "ayer");
+    drop(lib);
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120)],
+        plays_video: true,
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let c = connect(&ep).await;
+    wait_for(|| !screen.lock().unwrap().history.is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let shown = screen.lock().unwrap().history.clone();
+    assert!(!shown.iter().any(|h| h.contains("ayer")), "{shown:?}");
+    stop(c, task).await;
+}
+
+/// Al despertar se mira la hora ya, también sin pantalla bloqueada ni aviso de que se dormía.
+#[tokio::test]
+async fn al_despertar_va_directo_al_de_la_hora() {
+    use miraishin_daemon::session::{SessionEvent, SessionSink};
+    let t = tempfile::tempdir().unwrap();
+    let (paths, ep, screen) = lists_setup(t.path(), |lib| left_yesterday(lib, "rojo", "azul"));
+    let session: Arc<Mutex<Option<SessionSink>>> = Arc::default();
+    let keep = session.clone();
+    let task = start_full(
+        &paths,
+        &ep,
+        &screen,
+        test_video_env(),
+        miraishin_daemon::power::none(),
+        Box::new(move |sink| *keep.lock().unwrap() = Some(sink)),
+    );
+    let c = connect(&ep).await;
+    wait_for(|| color(&screen, "DP-1") == Some(RED)).await;
+    // Al arrancar da más de una vuelta; la hora se cambia cuando ya está quieto.
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    // Lo que pasa mientras duerme: llega la otra franja y la espera del servicio no corre.
+    let now = chrono::Utc::now();
+    let (mut lib, _) =
+        miraishin_store::Library::open(&paths.library_db(), &paths.backups_dir(), now).unwrap();
+    let mut list = lib.playlists().unwrap().remove(0);
+    for s in &mut list.slots {
+        s.start = (s.start + 12 * 60) % (24 * 60);
+        if s.folders[0] == "azul" {
+            s.start = clock(-1) as u16;
+        }
+    }
+    list.slots.sort_by_key(|s| s.start);
+    lib.save_playlist(&list, now).unwrap();
+    drop(lib);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(color(&screen, "DP-1"), Some(RED));
+    (session.lock().unwrap().as_ref().unwrap())(SessionEvent::Sleep(false));
+    wait_for(|| color(&screen, "DP-1") == Some(BLUE)).await;
     stop(c, task).await;
 }
 

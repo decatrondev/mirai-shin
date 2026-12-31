@@ -4,6 +4,7 @@ import { Segmented } from '@mirai-shin/ui'
 import { useStore } from '../store'
 import { codeText, nameOf, shownText, stateText, titleOf } from '../text'
 import type { Mode, Output } from '../types'
+import { NextButton } from '../lists/ListPanel'
 
 const MODES: Mode[] = ['fill', 'fit', 'stretch', 'center']
 
@@ -27,6 +28,10 @@ export function MonitorPanel({ aimed, onChange }: { aimed: Output | null; onChan
   // La lista de todos lleva un solo encuadre: en uno no se puede cambiar aparte.
   const shared = aimed != null && aimed.playlist != null && aimed.playlist === outputs.data?.all_playlist
     && !list?.uses.some(u => u.output === aimed.name)
+
+  // La lista que cambia este monitor: la suya, o la de todos, que avanza en todos los que la siguen.
+  const use = aimed && list?.uses.find(u => u.output === (shared ? null : aimed.name))
+  const together = shared && screens.filter(o => o.playlist === aimed.playlist && !list?.uses.some(u => u.output === o.name)).length > 1
 
   const run = async (what: string, method: string, params: unknown) => {
     if (busy) return
@@ -94,6 +99,9 @@ export function MonitorPanel({ aimed, onChange }: { aimed: Output | null; onChan
           </button>
         )}
         <button type="button" className={backTo ? 'ms-ghost' : 'ms-action'} onClick={onChange}>{t(!any ? 'monitors.choose' : aimed ? 'monitors.change' : 'monitors.changeAll')}</button>
+        {aimed && list && use && (
+          <NextButton list={list} can={use.can_next ?? false} busy={busy !== undefined} all={together} onNext={() => void run('next', 'playlists.next', { output: aimed.name })} />
+        )}
         {aimed && any && screens.length > 1 && !everywhere && (
           <button type="button" className="ms-ghost" aria-disabled={busy !== undefined} onClick={() => void toAll()}>
             {busy === 'all' ? t('panel.applying') : t(list ? 'monitors.listToAll' : 'monitors.toAll')}
