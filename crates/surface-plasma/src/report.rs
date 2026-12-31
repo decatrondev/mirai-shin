@@ -1,6 +1,6 @@
 //! Lo que manda el complemento (`Rules.qml`) sobre las apps abiertas. Puro: se prueba sin Plasma.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use miraishin_core::rules::AppWindow;
 
@@ -15,6 +15,8 @@ pub const RULES_SINCE: (u32, u32) = (6, 2);
 pub struct Reports {
     open: Vec<AppWindow>,
     here: HashMap<String, Vec<AppWindow>>,
+    /// Monitores sin nuestro fondo o que ya no están: un aviso suyo que llegue tarde no cuenta.
+    gone: HashSet<String>,
     /// Lo último que se avisó.
     told: Option<Vec<AppWindow>>,
 }
@@ -33,6 +35,12 @@ impl Reports {
             return None;
         }
         let screen = v["screen"].as_str()?.to_string();
+        if self.gone.contains(&screen) {
+            return None;
+        }
+        if v["bye"] == true {
+            return self.remove(&screen);
+        }
         let entries = |key: &str| -> Option<Vec<Entry>> {
             v[key]
                 .as_array()?
@@ -58,7 +66,34 @@ impl Reports {
         let here = entries("here")?;
         let here = here.into_iter().map(window(vec![screen.clone()])).collect();
         self.here.insert(screen, here);
+        self.news()
+    }
 
+    /// Ese monitor va a tener nuestro fondo, o volvió: sus avisos cuentan.
+    pub fn expect(&mut self, screen: &str) {
+        self.gone.remove(screen);
+    }
+
+    /// Ese monitor ya no tiene nuestro fondo o no está: nadie va a corregir lo que dijo. Devuelve
+    /// la lista nueva si cambió.
+    pub fn forget(&mut self, screen: &str) -> Option<Vec<AppWindow>> {
+        self.gone.insert(screen.to_string());
+        self.remove(screen)
+    }
+
+    fn remove(&mut self, screen: &str) -> Option<Vec<AppWindow>> {
+        self.here.remove(screen)?;
+        if self.here.is_empty() {
+            // No queda quien avise: lo que diga el próximo es nuevo, aunque sea lo mismo.
+            self.open.clear();
+            self.told = None;
+            return None;
+        }
+        self.news()
+    }
+
+    /// Todo junto, si no es lo último que se avisó.
+    fn news(&mut self) -> Option<Vec<AppWindow>> {
         let mut all = self.open.clone();
         all.extend(self.here.values().flatten().cloned());
         all.sort_by(|a, b| {
@@ -107,6 +142,46 @@ mod tests {
         // Sin ventanas también es una respuesta.
         let mut r = Reports::default();
         assert_eq!(r.take(&text("1", "DP-1", "[]", "[]"), "1"), Some(vec![]));
+    }
+
+    /// F1 de la revisión del PR 13: la app se veía en un monitor que se quedó sin nuestro fondo.
+    #[test]
+    fn un_monitor_que_se_va_no_deja_su_lista() {
+        let calc = r#"[["org.kde.kcalc","KCalc",true]]"#;
+        let here = r#"[["org.kde.kcalc",true]]"#;
+        let mut r = Reports::default();
+        r.take(&text("1", "DP-1", calc, "[]"), "1").unwrap();
+        r.take(&text("1", "DP-2", calc, here), "1").unwrap();
+        // Se avisa en el momento, sin esperar a otro cambio.
+        let list = r.forget("DP-2").unwrap();
+        assert_eq!(list.len(), 1);
+        assert!(list[0].outputs.is_empty());
+        assert!(r.forget("DP-2").is_none());
+        // Un aviso suyo que llega tarde no lo revive.
+        assert!(r.take(&text("1", "DP-2", calc, here), "1").is_none());
+        // Al cerrar la app no queda nada.
+        assert_eq!(r.take(&text("1", "DP-1", "[]", "[]"), "1"), Some(vec![]));
+        // Cuando vuelve, cuenta otra vez.
+        r.expect("DP-2");
+        let list = r.take(&text("1", "DP-2", calc, here), "1").unwrap();
+        assert_eq!(list[1].outputs, ["DP-2"]);
+        // Cambiar el fondo a mano en Plasma: se despide el complemento.
+        let bye = r#"{"token":"1","screen":"DP-2","bye":true}"#;
+        assert_eq!(r.take(bye, "1").unwrap().len(), 1);
+        assert!(r.take(&text("1", "DP-2", calc, here), "1").is_some());
+    }
+
+    /// F2 de la revisión del PR 13: quitar el fondo y ponerlo otra vez con la misma app abierta.
+    #[test]
+    fn sin_ningun_monitor_lo_mismo_vuelve_a_avisar() {
+        let calc = r#"[["org.kde.kcalc","KCalc",true]]"#;
+        let same = text("1", "DP-1", calc, r#"[["org.kde.kcalc",true]]"#);
+        let mut r = Reports::default();
+        let list = r.take(&same, "1").unwrap();
+        assert!(r.take(&same, "1").is_none());
+        assert!(r.forget("DP-1").is_none());
+        r.expect("DP-1");
+        assert_eq!(r.take(&same, "1"), Some(list));
     }
 
     #[test]

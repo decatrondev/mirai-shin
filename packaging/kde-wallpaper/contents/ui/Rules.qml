@@ -18,6 +18,8 @@ Item {
     onTokenChanged: { last = ""; soon.start(); }
     onHereChanged: soon.start()
     onScreenNameChanged: soon.start()
+    // Pusieron otro fondo en esta pantalla: lo que se dijo de ella ya no vale.
+    Component.onDestruction: report(JSON.stringify({ token: token, screen: screenName, bye: true }))
 
     // Junta los cambios seguidos.
     Timer { id: soon; interval: 200; onTriggered: rules.send() }
@@ -58,6 +60,10 @@ Item {
         if (text === last)
             return;
         last = text;
+        report(text);
+    }
+
+    function report(text) {
         DBus.SessionBus.asyncCall({
             service: "net.decatron.MiraiShin",
             path: "/Windows",
