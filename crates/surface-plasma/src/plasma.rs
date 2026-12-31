@@ -19,7 +19,7 @@ use zbus::blocking::fdo::DBusProxy;
 use zbus::blocking::Connection;
 use zbus::fdo::RequestNameFlags;
 
-use crate::previous::Previous;
+use crate::desks::{Desks, View};
 use crate::report::{self, Reports};
 use crate::{package, script};
 
@@ -100,8 +100,10 @@ pub struct PlasmaSurface {
     watcher: OutputWatcher,
     dbus: Connection,
     frames_dir: PathBuf,
-    /// Tipo de fondo que tenía cada monitor antes del nuestro.
-    previous: Previous,
+    /// En qué escritorios de Plasma está el nuestro, y qué tenían antes.
+    desks: Desks,
+    /// Monitores donde se eligió un fondo y se ve otra actividad: ahí también se pone.
+    claimed: HashSet<String>,
     /// Archivo del cuadro que muestra cada monitor (se borra al cambiar o quitar).
     current: HashMap<String, PathBuf>,
     /// Monitores donde se pidió un video (solo a esos se les pregunta su estado).
@@ -139,7 +141,7 @@ impl PlasmaSurface {
             return Err("kde_plugin_needs_restart".into());
         }
         std::fs::create_dir_all(&frames_dir).map_err(|_| "kde_frames_dir_failed".to_string())?;
-        let previous = Previous::load(frames_dir.join(STATE_FILE));
+        let desks = Desks::load(frames_dir.join(STATE_FILE), package::plugin_id());
         let rules = Arc::new(Rules {
             events: Mutex::new(events),
             watch: Mutex::new(None),
@@ -158,7 +160,8 @@ impl PlasmaSurface {
             watcher,
             dbus,
             frames_dir,
-            previous,
+            desks,
+            claimed: HashSet::new(),
             current: HashMap::new(),
             videos: HashSet::new(),
             paused: HashSet::new(),
@@ -339,7 +342,12 @@ impl Surface for PlasmaSurface {
         let value = script::paused_value(paused);
         let reply = eval(
             &self.dbus,
-            &script::write(output, &[("Paused", &value)], package::plugin_id()),
+            &script::write(
+                &self.desks.of([&output.to_string()]),
+                None,
+                &[("Paused", &value)],
+                package::plugin_id(),
+            ),
         );
         match reply.as_deref().map(str::trim) {
             Ok("ok:") => {
@@ -428,27 +436,31 @@ impl Surface for PlasmaSurface {
         script::parse_covered(&reply)
     }
 
-    /// El complemento avisa al irse, pero también se va al cerrar la sesión: decide lo que diga
-    /// Plasma, y si no contesta no se sabe.
+    /// El complemento avisa al irse, pero también se va al cerrar la sesión o pasar a otra actividad:
+    /// decide lo que diga Plasma, y si no contesta no se sabe.
     fn still_ours(&mut self, output: &str) -> Option<bool> {
         if !self.plasma_is_open() {
             return None;
         }
-        let reply = eval(&self.dbus, &script::whose(output, package::plugin_id())).ok()?;
-        match script::parse_whose(&reply)? {
-            Ok(()) => Some(true),
-            Err(other) => {
-                // Es el que hay que devolver al salir, también si vuelven al nuestro desde Plasma.
-                self.previous.saw(output, &other, package::plugin_id());
-                Some(false)
-            }
+        let view = self.view(output)?;
+        Some(!self.desks.see(output, &view)?.is_empty())
+    }
+
+    fn claim(&mut self, output: &str) -> bool {
+        let hidden = self
+            .view(output)
+            .is_some_and(|v| !v.shows(package::plugin_id()));
+        if hidden {
+            self.claimed.insert(output.to_string());
         }
+        hidden
     }
 
     fn let_go(&mut self, output: &str) {
         self.videos.remove(output);
         self.paused.remove(output);
         self.ours.remove(output);
+        self.desks.forget(output);
         self.rules.forget(output);
         if let Some(old) = self.current.remove(output) {
             let _ = std::fs::remove_file(old);
@@ -459,13 +471,12 @@ impl Surface for PlasmaSurface {
         self.videos.remove(output);
         self.paused.remove(output);
         self.ours.remove(output);
-        let restore = self.previous.of(output);
-        let reply = eval(
-            &self.dbus,
-            &script::clear(output, &restore, package::plugin_id()),
-        );
-        if let Ok(Ok(_)) = reply.as_deref().map(script::parse) {
-            self.previous.done(output);
+        if let Some(view) = self.view(output) {
+            let kinds = self.desks.restore(output, &view);
+            let reply = eval(&self.dbus, &script::restore(&kinds, package::plugin_id()));
+            if reply.as_deref().map(str::trim) == Ok("ok:") {
+                self.desks.forget(output);
+            }
         }
         self.rules.forget(output);
         if let Some(old) = self.current.remove(output) {
@@ -483,6 +494,10 @@ impl PlasmaSurface {
             .unwrap_or(false)
     }
 
+    fn view(&self, output: &str) -> Option<View> {
+        View::parse(&eval(&self.dbus, &script::view(output)).ok()?)
+    }
+
     /// ¿Algún monitor conectado tiene nuestro fondo? Si no, nadie avisa las ventanas.
     fn on_screen(&self) -> bool {
         let outputs = self.watcher.outputs();
@@ -496,41 +511,47 @@ impl PlasmaSurface {
 
     fn write_to(&self, outputs: &HashSet<String>, entries: &[(&str, String)]) {
         let entries: Vec<(&str, &str)> = entries.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        let mut outputs: Vec<&String> = outputs.iter().collect();
-        outputs.sort();
-        for output in outputs {
-            let reply = eval(
-                &self.dbus,
-                &script::write(output, &entries, package::plugin_id()),
-            );
-            if reply.as_deref().map(str::trim) != Ok("ok:") {
-                tracing::warn!(output = %output, reply = ?reply, "plasma did not take the settings");
-            }
+        let ids = self.desks.of(outputs);
+        if ids.is_empty() {
+            return;
+        }
+        let reply = eval(
+            &self.dbus,
+            &script::write(&ids, None, &entries, package::plugin_id()),
+        );
+        if reply.as_deref().map(str::trim) != Ok("ok:") {
+            tracing::warn!(reply = ?reply, "plasma did not take the settings");
         }
     }
 
-    /// Pone nuestro complemento en la pantalla de `output` con esa configuración, y recuerda
-    /// el tipo de fondo que había antes.
+    /// Pone esa configuración donde ya está nuestro complemento en `output`, aunque sea en otra
+    /// actividad. Si no está, lo pone en el escritorio que se ve.
     fn put(&mut self, output: &str, entries: &[(&str, String)]) -> Result<(), SurfaceError> {
-        // Donde ya lo pusimos no se vuelve a tomar la pantalla: alguien pudo poner otro.
-        let take = !self.ours.contains(output);
         self.rules.expect(output);
+        let Some(view) = self.view(output) else {
+            tracing::warn!(output = %output, "plasma has no desktop there");
+            return Err(SurfaceError::UnknownOutput);
+        };
+        let mut ids = self
+            .desks
+            .see(output, &view)
+            .ok_or(SurfaceError::UnknownOutput)?;
+        // Donde ya lo pusimos no se vuelve a tomar la pantalla: alguien pudo poner otro.
+        let fresh = ids.is_empty() && !self.ours.contains(output);
+        let take = (self.claimed.remove(output) || fresh).then(|| view.now());
+        ids.extend(take);
         let entries: Vec<(&str, &str)> = entries.iter().map(|(k, v)| (*k, v.as_str())).collect();
         let reply = eval(
             &self.dbus,
-            &script::show(output, &entries, package::plugin_id(), take),
+            &script::write(&ids, take, &entries, package::plugin_id()),
         );
-        match reply.as_deref().map(script::parse) {
-            Ok(Ok(prev)) => {
-                self.ours.insert(output.to_string());
-                self.previous.saw(output, &prev, package::plugin_id());
-                Ok(())
-            }
-            other => {
-                tracing::warn!(output = %output, reply = ?other, "plasma did not take the wallpaper");
-                Err(SurfaceError::UnknownOutput)
-            }
+        if reply.as_deref().map(str::trim) != Ok("ok:") {
+            tracing::warn!(output = %output, reply = ?reply, "plasma did not take the wallpaper");
+            return Err(SurfaceError::UnknownOutput);
         }
+        self.ours.insert(output.to_string());
+        self.desks.placed(output, &ids);
+        Ok(())
     }
 }
 

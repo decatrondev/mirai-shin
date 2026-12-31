@@ -46,6 +46,8 @@ enum Msg {
     Outputs(oneshot::Sender<OutputsList>),
     /// Comprobar si pusieron otro fondo desde el escritorio.
     Look(oneshot::Sender<()>),
+    /// La persona eligió algo para ese monitor, o para todos.
+    Claim(String, oneshot::Sender<()>),
     /// Avance de una copia compatible (fase 2.9).
     CopyProgress(PathBuf, u8),
     /// Terminó una copia: `Err` con el código si falló.
@@ -276,6 +278,14 @@ impl Display {
     pub async fn look(&self) {
         let (tx, rx) = oneshot::channel();
         if self.tx.send(Msg::Look(tx)).is_ok() {
+            let _ = rx.await;
+        }
+    }
+
+    /// Lo recién elegido para `output` (o para todos) queda también en lo que se ve ahora.
+    pub async fn claim(&self, output: &str) {
+        let (tx, rx) = oneshot::channel();
+        if self.tx.send(Msg::Claim(output.to_string(), tx)).is_ok() {
             let _ = rx.await;
         }
     }
@@ -661,6 +671,12 @@ impl Worker {
                         self.apply();
                     }
                     let _ = reply.send(self.list());
+                }
+                Msg::Claim(output, reply) => {
+                    if self.claim(&output) {
+                        self.apply();
+                    }
+                    let _ = reply.send(());
                 }
                 Msg::Look(reply) => {
                     if self.look() {
@@ -1069,6 +1085,22 @@ impl Worker {
             Vec::new()
         });
         list.into_iter().map(|r| r.output).collect()
+    }
+
+    /// Dice si hay que volver a poner algo: falta `apply`.
+    fn claim(&mut self, output: &str) -> bool {
+        let Some(surface) = self.surface.as_mut() else {
+            return false;
+        };
+        let mut again = false;
+        for o in surface.outputs() {
+            let chosen = output == ALL_OUTPUTS || output == o.name;
+            if chosen && self.placed.contains(&o.name) && surface.claim(&o.name) {
+                self.shown.remove(&o.name);
+                again = true;
+            }
+        }
+        again
     }
 
     /// Suelta los monitores donde pusieron otro fondo desde el escritorio, y vuelve a tomar los

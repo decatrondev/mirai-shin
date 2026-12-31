@@ -318,6 +318,13 @@ pub trait Surface: Send {
         None
     }
 
+    /// La persona eligió un fondo para `output`: tiene que quedar en lo que se ve ahora, aunque
+    /// sea otra actividad de KDE. `true` si para eso hay que ponerlo otra vez.
+    fn claim(&mut self, output: &str) -> bool {
+        let _ = output;
+        false
+    }
+
     /// Alguien puso otro fondo en `output`: se olvida lo que había ahí, sin tocar la pantalla.
     fn let_go(&mut self, output: &str) {
         let _ = output;
