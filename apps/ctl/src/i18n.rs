@@ -132,6 +132,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
      "{}: este equipo no puede reproducir el video tal cual, y para crear una copia compatible hace falta ffmpeg (la versión Flatpak ya lo trae; en otro Linux, instala el paquete «ffmpeg»; en Windows va con la app, junto a miraishin-daemon.exe: si falta ffmpeg.exe o una de las DLL que lo acompañan, descomprime otra vez el zip completo). Se ve el color de respaldo",
      "{}: this computer cannot play the video as it is, and making a compatible copy needs ffmpeg (the Flatpak version already includes it; on any other Linux, install the \"ffmpeg\" package; on Windows it comes with the app, next to miraishin-daemon.exe: if ffmpeg.exe or one of the DLLs that go with it is missing, extract the whole zip again). The fallback color shows"),
     ("outputs_empty", "sin fondo", "no wallpaper"),
+    ("outputs_released", "usa un fondo puesto desde Plasma; «set» vuelve a poner uno de los tuyos", "uses a wallpaper set from Plasma; \"set\" shows one of yours again"),
     ("outputs_paused", "en pausa: {}", "paused: {}"),
     ("pause_manual", "a mano", "by you"),
     ("pause_sleep", "equipo suspendido", "computer asleep"),

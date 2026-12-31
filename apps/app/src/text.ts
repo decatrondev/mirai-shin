@@ -27,6 +27,10 @@ export const titleOf = (library: LibraryItem[] | undefined, folder: string | nul
   return (item ? item.title : folder && seen.get(folder)) || folder
 }
 
+/** Qué muestra un monitor: el título del fondo, que lo pusieron desde el escritorio, o que no hay. */
+export const shownText = (t: TFunction, library: LibraryItem[] | undefined, o: Output) =>
+  titleOf(library, o.wallpaper) ?? t(o.released ? 'monitors.released' : 'monitors.none')
+
 /** Las cifras de consumo como se leen. Lo que no se sabe se dice; algo muy chico no se redondea a cero. La unidad va con un espacio que no se parte. */
 export const usageText = (t: TFunction, language: string, u: Usage) => {
   const number = (n: number, digits: number) => n.toLocaleString(language, { maximumFractionDigits: digits })

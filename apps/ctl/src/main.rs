@@ -536,6 +536,7 @@ fn print_outputs(lang: Language, value: Value) {
                     (None, _) => fill(t(lang, "outputs_showing"), &[w, mode]),
                 }
             }
+            (None, _) if o.released.is_some() => t(lang, "outputs_released").to_string(),
             (None, _) => t(lang, "outputs_empty").to_string(),
         };
         let what = match &o.copy_problem {

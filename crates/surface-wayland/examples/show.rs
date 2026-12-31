@@ -99,6 +99,7 @@ fn main() {
             Ok(SurfaceEvent::Covered { output, cover }) => {
                 println!("evento: encima de {output}: {cover:?}")
             }
+            Ok(SurfaceEvent::Touched) => {}
             Ok(SurfaceEvent::Windows(list)) => println!("evento: {} ventanas", list.len()),
             Ok(SurfaceEvent::ScreenPower { output, off }) => {
                 println!("evento: pantalla {output} apagada={off}")

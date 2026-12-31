@@ -161,6 +161,9 @@ pub enum SurfaceEvent {
         output: String,
         cover: crate::pause::Cover,
     },
+    /// El fondo de un monitor apareció o se fue sin que se le pidiera a la superficie: hay que
+    /// preguntarle si sigue siendo el nuestro (KDE; ver `Surface::still_ours`).
+    Touched,
     /// Las ventanas abiertas, para las reglas por app (fase 4.11). Llega una vez al pedirlas con
     /// `Surface::watch_apps`, y después cada vez que cambian.
     #[serde(skip)]
@@ -306,6 +309,18 @@ pub trait Surface: Send {
         } else {
             Ok(())
         }
+    }
+
+    /// ¿El fondo de `output` sigue siendo el nuestro? `Some(false)` si alguien puso otro desde el
+    /// escritorio. `None` si no se sabe, o si aquí no puede pasar porque lo dibuja el daemon.
+    fn still_ours(&mut self, output: &str) -> Option<bool> {
+        let _ = output;
+        None
+    }
+
+    /// Alguien puso otro fondo en `output`: se olvida lo que había ahí, sin tocar la pantalla.
+    fn let_go(&mut self, output: &str) {
+        let _ = output;
     }
 
     /// El daemon se apaga y los fondos quedan. Donde los dibuja otro programa (KDE), quita las

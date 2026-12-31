@@ -5,7 +5,8 @@ pub mod paths;
 pub mod settings;
 
 pub use library::{
-    Assignment, Library, OpenReport, Playlist, PlaylistUse, ScanReport, WallpaperRow, ALL_OUTPUTS,
+    Assignment, Library, OpenReport, Playlist, PlaylistUse, Released, ScanReport, WallpaperRow,
+    ALL_OUTPUTS,
 };
 pub use paths::Paths;
 pub use settings::{Language, LogLevel, Settings, SettingsWarning};

@@ -19,6 +19,7 @@ The app says on screen what is wrong and how to fix it. This page puts it all to
 | KDE Plasma asks you to log out (`kde_plugin_needs_restart`) | Log out and back in, only the first time: that is how Plasma sees the wallpaper add-on. |
 | "Your desktop is still opening" (`desktop_waiting`) | Wait a moment: the wallpapers show up on their own. |
 | Could not talk to KDE Plasma (`kde_plasma_unavailable`) | Log out and back in. |
+| "This monitor uses a wallpaper set from Plasma" | This is not an error: you set another wallpaper in Plasma and Mirai Shin respects it. To go back, choose that monitor in Monitors and set the previous one again. |
 | The Plasma add-on could not be installed (`kde_plugin_install_failed`) | Check that `~/.local/share/plasma/wallpapers` is writable. |
 | Your session does not use Wayland (`no_wayland`) | If your login screen offers a "Wayland" session, choose it. X11 comes in an upcoming version. |
 | Your desktop does not allow it yet, for example GNOME (`no_layer_shell`) | It comes in an upcoming version. What you choose is saved. |

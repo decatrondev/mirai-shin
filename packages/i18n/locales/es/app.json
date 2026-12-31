@@ -147,6 +147,7 @@
         "Si un video está en pausa, la fila de su pantalla dice por qué.",
         "«$t(monitors.fit)» aparece cuando la pantalla tiene un fondo. Cambiarlo no detiene la lista en uso.",
         "«$t(monitors.clear)» y «$t(monitors.clearAll)» no borran nada de tu biblioteca. Si había una lista en uso ahí, deja de usarse.",
+        "En KDE, si pones otro fondo desde Plasma, ese monitor queda como lo dejaste: las listas y las pausas no lo tocan. Para volver, elígelo aquí y usa «Volver a poner».",
         "Cuando conectes otro monitor, aparece aquí solo."
       ]
     },
@@ -456,6 +457,10 @@
     "all": "Todos los monitores",
     "different": "Uno distinto en cada monitor",
     "same": "El mismo en todos: {{title}}",
+    "released": "Este monitor usa un fondo puesto desde Plasma",
+    "releasedText": "{{brand}} no lo cambia ni lo pausa. Puedes volver cuando quieras.",
+    "back": "Volver a poner «{{title}}»",
+    "backToList": "Volver a usar la lista «{{title}}»",
     "inRow": "No se sabe dónde está cada monitor, o están duplicados: aquí van en fila.",
     "wallpaper": "Fondo",
     "list": "Lista",

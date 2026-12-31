@@ -71,6 +71,7 @@ Al elegir una pantalla, o «Todos los monitores», el panel derecho permite:
 - **Cómo se acomoda:** «Rellenar» cubre la pantalla y recorta lo que sobra; «Ajustar» muestra el fondo entero y puede dejar bordes; «Estirar» la cubre sin recortar y puede deformarlo; «Centrar» lo deja a su tamaño real. No corta la lista que se esté usando. En un monitor que sigue la lista de todos, el cambio vale para todos los que la siguen.
 - **Poner este fondo en todos** (o **Usar esta lista en todos**): los demás monitores pasan a mostrar lo mismo.
 - **Quitar el fondo:** el monitor deja de mostrar un fondo de la app y deja su lista. No borra nada de tu biblioteca.
+- **Volver a poner «…»:** en KDE, cuando pusiste [otro fondo desde Plasma](daemon.md#otro-fondo-puesto-desde-plasma) en ese monitor. Vuelve a lo que mostraba antes, o a su lista.
 
 ## Ajustes
 

@@ -1,5 +1,5 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced|original|notray|windows|sandbox|novm|oldstats|idle */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced|original|notray|windows|sandbox|novm|oldstats|idle|released|releasedlist|releasedgone */
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
 import type { DaemonState, DraggedFiles, General, Import, LibraryItem, Output, Outputs, Pauses, Playback, Playlist, Stats, Status, Thumbnail } from './types'
@@ -36,6 +36,8 @@ export function demo(): Backend {
     : scene === 'bad' ? [{ ...outputs[0], problem: 'video_no_decoder' }, ...outputs.slice(1)]
     : scene === 'original' ? [{ ...outputs[0], copy_problem: 'copy_unavailable' }, ...outputs.slice(1)]
     : scene === 'rules' ? [{ ...outputs[0], paused: 'app', paused_app: 'Elden Ring' }, { ...outputs[1], paused: null, light_app: 'Visual Studio Code' }, outputs[2]]
+    : scene.startsWith('released') ? [outputs[0], { ...outputs[1], wallpaper: null, mode: null, paused: null,
+        released: scene === 'releasedgone' ? { wallpaper: null, playlist: null } : { wallpaper: 'lluvia', playlist: scene === 'releasedlist' ? 1 : null } }, outputs[2]]
     : scene === 'one' ? outputs.slice(0, 1)
     : scene === 'mirror' ? outputs.slice(0, 2).map(o => ({ ...o, place: { x: 0, y: 0, width: 1920, height: 1080 } }))
     : scene === 'stack' ? [outputs[0], { ...outputs[1], place: { x: 640, y: -1200, width: 3440, height: 1440 } }]
@@ -146,7 +148,7 @@ export function demo(): Backend {
         if (method === 'playlists.play' && list) {
           stop(p.output ?? null)
           lists = lists.map(l => l.id === p.id ? { ...l, uses: [...l.uses, { output: p.output ?? null, next_at: soon(l.every_secs / 60), waiting: false }] } : l)
-          screens = screens.map(o => !p.output || o.name === p.output ? { ...o, wallpaper: list.folders[0], paused: null } : o)
+          screens = screens.map(o => !p.output || o.name === p.output ? { ...o, wallpaper: list.folders[0], paused: null, released: null } : o)
         }
         const everywhere = lists.find(l => l.uses.some(u => u.output === null))
         screens = screens.map(o => ({ ...o, playlist: (lists.find(l => l.uses.some(u => u.output === o.name)) ?? everywhere)?.id ?? null }))
@@ -161,6 +163,15 @@ export function demo(): Backend {
         if (folder === 'cortado') return { state: 'failed', jpeg: null, width: null, height: null, bytes: 412_000, problem: 'file_damaged' } satisfies Thumbnail as T
         const [width, height] = SIZES[n % SIZES.length]
         return { state: 'ready', jpeg: drawThumb(n, width, height), width, height, bytes: (n + 1) * 7_340_000, problem: null } satisfies Thumbnail as T
+      }
+      if (method === 'wallpaper.restore') {
+        await wait(120)
+        if (new URLSearchParams(location.search).has('fail')) throw 'wallpaper_not_found'
+        const { output } = params as { output?: string }
+        screens = screens.map(o => o.released && (!output || o.name === output) ? { ...o, wallpaper: o.released.wallpaper, playlist: o.released.playlist, mode: 'fill', released: null } : o)
+        data['outputs.list'] = { items: screens, surface, surface_available: true, all }
+        send('outputs_changed', {})
+        return data['outputs.list'] as T
       }
       if (method === 'wallpaper.mode' || method === 'wallpaper.clear') {
         await wait(120)
@@ -178,7 +189,7 @@ export function demo(): Backend {
         if (new URLSearchParams(location.search).has('fail')) throw 'unknown_output'
         const { output, mode = 'fill' } = params as { output?: string; mode?: Output['mode'] }
         if (!output) all = folder
-        screens = screens.map(o => !output || o.name === output ? { ...o, wallpaper: folder, mode, playlist: null, problem: null, paused: null, copy_progress: null } : o)
+        screens = screens.map(o => !output || o.name === output ? { ...o, wallpaper: folder, mode, playlist: null, released: null, problem: null, paused: null, copy_progress: null } : o)
         data['outputs.list'] = { items: screens, surface, surface_available: scene !== 'nosurface', all }
         send('outputs_changed', {})
         return data['outputs.list'] as T

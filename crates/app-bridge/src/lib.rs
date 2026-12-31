@@ -36,6 +36,7 @@ pub const ALLOWED: &[&str] = &[
     methods::WALLPAPER_SET,
     methods::WALLPAPER_CLEAR,
     methods::WALLPAPER_MODE,
+    methods::WALLPAPER_RESTORE,
     methods::PLAYBACK_SET,
     methods::PAUSE_SET,
     methods::APPS_LIST,

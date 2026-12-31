@@ -79,6 +79,16 @@ WallpaperItem {
             console.warn("Mirai Shin: app rules need Plasma 6.2 or newer")
     }
 
+    // Avisa al servicio que está en esta pantalla, y al irse. En Plasma 6.0 y 6.1 no se puede: el
+    // servicio pregunta cuando le hace falta.
+    Loader {
+        source: "Presence.qml"
+        onLoaded: {
+            item.screenName = Qt.binding(() => Screen.name);
+            item.send(true);
+        }
+    }
+
     // En pausa por el daemon (a mano, batería…) o por una ventana encima.
     readonly property bool paused: root.configuration.Paused === "true" || covered !== ""
 

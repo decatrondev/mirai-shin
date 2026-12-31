@@ -161,6 +161,8 @@ export type Output = {
   light_app?: string | null
   /** La lista que cambia su fondo: la suya o la de todos. */
   playlist?: number | null
+  /** Alguien puso ahí otro fondo desde el escritorio: a qué se puede volver, si todavía está. */
+  released?: { wallpaper: string | null; playlist: number | null } | null
   /** Dónde está respecto de los demás; `null` si el sistema no lo dice. */
   place?: Place | null
 }

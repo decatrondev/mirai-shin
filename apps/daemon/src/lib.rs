@@ -64,6 +64,7 @@ pub const METHODS: &[&str] = &[
     methods::WALLPAPER_SET,
     methods::WALLPAPER_CLEAR,
     methods::WALLPAPER_MODE,
+    methods::WALLPAPER_RESTORE,
     methods::PLAYBACK_PAUSE,
     methods::PLAYBACK_RESUME,
     methods::PLAYBACK_SET,
@@ -868,6 +869,7 @@ impl Daemon {
             return Err(RpcError::new(codes::WALLPAPER_KIND_UNSUPPORTED));
         }
         let output = self.checked_output(p.output).await?;
+        self.display.look().await;
         self.lock()
             .assign(&output, &p.folder, mode.as_str(), Utc::now())
             .map_err(internal)?;
@@ -881,6 +883,27 @@ impl Daemon {
         self.lock()
             .unassign(&output, Utc::now())
             .map_err(internal)?;
+        self.display.apply().await;
+        self.playlists.changed();
+        to_value(self.display.outputs().await)
+    }
+
+    /// Donde pusieron otro fondo desde el escritorio, vuelve a lo que había.
+    async fn restore_wallpaper(&self, p: WallpaperClearParams) -> Result<Value, RpcError> {
+        let output = self.checked_output(p.output).await?;
+        self.display.look().await;
+        let mut found = false;
+        {
+            let mut lib = self.lock();
+            for r in lib.released().map_err(internal)? {
+                if output == ALL_OUTPUTS || r.output == output {
+                    found |= lib.take_back(&r.output, Utc::now()).map_err(internal)?;
+                }
+            }
+        }
+        if !found {
+            return Err(RpcError::new(codes::WALLPAPER_NOT_FOUND));
+        }
         self.display.apply().await;
         self.playlists.changed();
         to_value(self.display.outputs().await)
@@ -903,12 +926,14 @@ impl Daemon {
     async fn play_playlist(&self, p: PlaylistPlayParams) -> Result<Value, RpcError> {
         let mode = good_mode(p.mode.as_deref())?;
         let output = self.checked_output(p.output).await?;
+        self.display.look().await;
         self.playlists.play(p.id, &output, mode.as_str()).await?;
         to_value(self.display.outputs().await)
     }
 
     /// El fondo siguiente donde haya una lista en uso.
     async fn next_in_playlists(&self) -> Result<Value, RpcError> {
+        self.display.look().await;
         self.playlists.next().await?;
         to_value(self.display.outputs().await)
     }
@@ -1117,6 +1142,14 @@ impl Handler for Daemon {
                     self.clear_wallpaper(p).await
                 }
                 methods::WALLPAPER_MODE => self.set_mode(parse(params)?).await,
+                methods::WALLPAPER_RESTORE => {
+                    let p = if params.is_null() {
+                        WallpaperClearParams::default()
+                    } else {
+                        parse(params)?
+                    };
+                    self.restore_wallpaper(p).await
+                }
                 methods::PLAYBACK_PAUSE => self.playback(params, true).await,
                 methods::PLAYBACK_RESUME => self.playback(params, false).await,
                 methods::PLAYBACK_SET => self.set_playback(parse(params)?).await,
