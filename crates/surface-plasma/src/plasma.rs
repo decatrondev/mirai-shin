@@ -10,6 +10,7 @@ use image::{ExtendedColorType, ImageEncoder};
 use miraishin_core::fit::FitMode;
 use miraishin_core::pause::{PauseReason, PauseSettings};
 use miraishin_core::playback::PlaybackSettings;
+use miraishin_core::rules::AppWindow;
 use miraishin_core::surface::{
     check_frame, EventSink, Frame, OutputInfo, Surface, SurfaceError, SurfaceEvent, WindowSupport,
 };
@@ -38,6 +39,26 @@ impl Rules {
         let mut events = lock(&self.events);
         events(event);
     }
+
+    /// Cambia lo que se sabe de las ventanas y avisa si hay lista nueva. Avisa antes de soltar
+    /// `watch`: si no, dos avisos a la vez podrían salir al revés.
+    fn update(&self, change: impl FnOnce(&str, &mut Reports) -> Option<Vec<AppWindow>>) {
+        let mut watch = lock(&self.watch);
+        if let Some(windows) = watch.as_mut().and_then(|(t, r)| change(t, r)) {
+            self.emit(SurfaceEvent::Windows(windows));
+        }
+    }
+
+    fn expect(&self, output: &str) {
+        self.update(|_, r| {
+            r.expect(output);
+            None
+        });
+    }
+
+    fn forget(&self, output: &str) {
+        self.update(|_, r| r.forget(output));
+    }
 }
 
 /// Lo que el complemento llama por D-Bus. Solo se le hace caso a Plasma.
@@ -58,13 +79,7 @@ impl RulesInterface {
         if header.sender() != Some(&*plasma) {
             return Err(zbus::fdo::Error::AccessDenied("only Plasma".into()));
         }
-        let windows = match lock(&self.0.watch).as_mut() {
-            Some((token, reports)) => reports.take(&text, token),
-            None => None,
-        };
-        if let Some(windows) = windows {
-            self.0.emit(SurfaceEvent::Windows(windows));
-        }
+        self.0.update(|token, reports| reports.take(&text, token));
         Ok(())
     }
 }
@@ -126,8 +141,15 @@ impl PlasmaSurface {
             watch: Mutex::new(None),
         });
         let shared = rules.clone();
-        let watcher = OutputWatcher::connect(Box::new(move |e| shared.emit(e)))
-            .map_err(|e| e.as_str().to_string())?;
+        let watcher = OutputWatcher::connect(Box::new(move |e| {
+            match &e {
+                SurfaceEvent::OutputAdded(o) => shared.expect(&o.name),
+                SurfaceEvent::OutputRemoved { name } => shared.forget(name),
+                _ => {}
+            }
+            shared.emit(e);
+        }))
+        .map_err(|e| e.as_str().to_string())?;
         let mut surface = Self {
             watcher,
             dbus,
@@ -381,7 +403,7 @@ impl Surface for PlasmaSurface {
         }
         match self.no_rules {
             Some(code) => Err(code),
-            None if on && self.ours.is_empty() => Err("apps_need_wallpaper"),
+            None if on && !self.on_screen() => Err("apps_need_wallpaper"),
             None => Ok(()),
         }
     }
@@ -430,6 +452,7 @@ impl Surface for PlasmaSurface {
                 self.save_state();
             }
         }
+        self.rules.forget(output);
         if let Some(old) = self.current.remove(output) {
             let _ = std::fs::remove_file(old);
         }
@@ -438,6 +461,12 @@ impl Surface for PlasmaSurface {
 }
 
 impl PlasmaSurface {
+    /// ¿Algún monitor conectado tiene nuestro fondo? Si no, nadie avisa las ventanas.
+    fn on_screen(&self) -> bool {
+        let outputs = self.watcher.outputs();
+        outputs.iter().any(|o| self.ours.contains(&o.name))
+    }
+
     /// Escribe esas claves en todos los monitores con video.
     fn write_all(&self, entries: &[(&str, String)]) {
         self.write_to(&self.videos, entries);
@@ -461,6 +490,7 @@ impl PlasmaSurface {
     /// Pone nuestro complemento en la pantalla de `output` con esa configuración, y recuerda
     /// el tipo de fondo que había antes.
     fn put(&mut self, output: &str, entries: &[(&str, String)]) -> Result<(), SurfaceError> {
+        self.rules.expect(output);
         let entries: Vec<(&str, &str)> = entries.iter().map(|(k, v)| (*k, v.as_str())).collect();
         let reply = eval(
             &self.dbus,
