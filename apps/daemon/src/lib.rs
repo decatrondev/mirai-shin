@@ -5,6 +5,7 @@ pub mod copies;
 pub mod display;
 pub mod hours;
 pub mod import;
+pub mod look;
 pub mod open;
 pub mod playlists;
 pub mod power;
@@ -16,7 +17,7 @@ pub mod tray;
 use autostart::Autostart;
 use chrono::Utc;
 use display::{Display, SurfaceFactory};
-use import::Importer;
+use import::{Importer, Known, Shelf};
 use miraishin_core::copies::VideoSaver;
 use miraishin_core::fit::FitMode;
 use miraishin_core::pause::PauseSettings;
@@ -24,16 +25,16 @@ use miraishin_core::playback::{self, PlaybackSettings};
 use miraishin_core::rules::{self, AppRule};
 use miraishin_ipc::{
     codes, events, methods, serve, AppItem, AppRuleItem, AppsList, AutostartSetParams, BindError,
-    Endpoint, Event, FolderParams, FolderSetParams, Handler, HandlerFuture, HelloParams,
-    HelloResult, ImportParams, LibraryItem, LibraryList, Listener, PauseInfo, PauseSetParams,
-    PlaybackInfo, PlaybackParams, PlaybackSetParams, PlaylistIdParams, PlaylistNextParams,
-    PlaylistPlayParams, PlaylistStopParams, RescanResult, RpcError, SettingsInfo,
-    SettingsSetParams, ShutdownParams, StatusResult, ThumbnailResult, TrayReportResult,
-    WallpaperClearParams, WallpaperModeParams, WallpaperSetParams, Watching, WindowsInfo,
-    PROTOCOL_VERSION,
+    CancelParams, Endpoint, Event, FolderParams, FolderSetParams, Handler, HandlerFuture,
+    HelloParams, HelloResult, ImportList, ImportParams, LibraryItem, LibraryList, Listener,
+    LookParams, LookResult, MarkParams, PauseInfo, PauseSetParams, PlaybackInfo, PlaybackParams,
+    PlaybackSetParams, PlaylistIdParams, PlaylistNextParams, PlaylistPlayParams,
+    PlaylistStopParams, RescanResult, RpcError, SettingsInfo, SettingsSetParams, ShutdownParams,
+    StatusResult, ThumbnailResult, TrayReportResult, WallpaperClearParams, WallpaperModeParams,
+    WallpaperSetParams, Watching, WindowsInfo, PROTOCOL_VERSION,
 };
 use miraishin_license::LicenseProvider;
-use miraishin_store::library::{StoreError, MISSING_MANIFEST};
+use miraishin_store::library::{StoreError, WallpaperRow, MISSING_MANIFEST};
 use miraishin_store::settings::{Language, LogLevel};
 use miraishin_store::{paths::redact, Library, Paths, Settings, ALL_OUTPUTS};
 use playlists::Playlists;
@@ -59,6 +60,10 @@ pub const METHODS: &[&str] = &[
     methods::LIBRARY_LIST,
     methods::LIBRARY_RESCAN,
     methods::LIBRARY_IMPORT,
+    methods::LIBRARY_LOOK,
+    methods::LIBRARY_IMPORTS,
+    methods::LIBRARY_CANCEL,
+    methods::LIBRARY_MARK,
     methods::LIBRARY_REMOVE,
     methods::LIBRARY_THUMBNAIL,
     methods::SHUTDOWN,
@@ -313,19 +318,12 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         playlists: playlists.clone(),
     };
     let events = events_tx.clone();
-    let importer = {
-        let scanner = scanner.clone();
-        Importer::start(
-            wallpapers_dir.clone(),
-            config.program,
-            events_tx.clone(),
-            move || {
-                if let Err(e) = scanner.scan(false) {
-                    tracing::warn!(code = %e.code, "scan after an import failed");
-                }
-            },
-        )
-    };
+    let importer = Importer::start(
+        wallpapers_dir.clone(),
+        config.program,
+        events_tx.clone(),
+        scanner.clone(),
+    );
     let stats = Stats::start(
         config.stats.unwrap_or_else(|| {
             let display = screen.clone();
@@ -467,6 +465,44 @@ impl Scanner {
     }
 }
 
+impl Shelf for Scanner {
+    fn known(&self) -> Vec<(Known, PathBuf)> {
+        let dir = self.wallpapers_dir.get();
+        let lib = self.library.lock().unwrap_or_else(|p| p.into_inner());
+        let rows = lib.list().unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "could not read the library before an import");
+            Vec::new()
+        });
+        rows.into_iter()
+            .filter(|r| r.valid)
+            .filter_map(|r| {
+                let file = dir.join(&r.folder).join(r.file?);
+                let folder = r.folder;
+                Some((Known { id: r.id?, folder }, file))
+            })
+            .collect()
+    }
+
+    fn scan(&self) {
+        if let Err(e) = Scanner::scan(self, false) {
+            tracing::warn!(code = %e.code, "scan after an import failed");
+        }
+    }
+
+    fn tag(&self, id: &str, tag: &str) {
+        let mut lib = self.library.lock().unwrap_or_else(|p| p.into_inner());
+        if let Err(e) = lib.add_tag(id, tag) {
+            tracing::warn!(error = %e, "could not tag an imported wallpaper");
+        }
+    }
+
+    fn tagged(&self) {
+        let _ = self
+            .events
+            .send(Event::new(events::MARKS_CHANGED, json!({})));
+    }
+}
+
 /// Los ajustes sin otro lugar propio (fase 4.6).
 struct General {
     language: Language,
@@ -514,15 +550,84 @@ impl Daemon {
     }
 
     async fn import(&self, p: ImportParams) -> Result<Value, RpcError> {
-        let path = PathBuf::from(p.path);
-        // Relativa a la carpeta del daemon no significa nada para quien la pide.
-        if !path.is_absolute() {
-            return Err(RpcError::new(codes::INVALID_PARAMS));
-        }
-        if !self.wallpapers_dir.get().is_dir() {
+        let mut files = whole_paths(p.path.into_iter().chain(p.paths))?;
+        let wallpapers = self.wallpapers_dir.get();
+        if !wallpapers.is_dir() {
             return Err(RpcError::new(codes::WALLPAPERS_DIR_MISSING));
         }
-        to_value(self.importer.add(&path).map_err(RpcError::new)?)
+        for folder in whole_paths(p.folder)? {
+            let found = self.look_folder(folder, p.subfolders).await?;
+            let (here, below) = (found.info.here, found.info.below);
+            if here.too_many || p.subfolders && below.too_many {
+                return Err(RpcError::new(codes::IMPORT_TOO_MANY));
+            }
+            if found
+                .info
+                .free
+                .is_some_and(|f| f < here.bytes + below.bytes)
+            {
+                return Err(RpcError::new(codes::NO_SPACE));
+            }
+            files.extend(found.here);
+            files.extend(found.below);
+        }
+        to_value(self.importer.add(files, p.tag).map_err(RpcError::new)?)
+    }
+
+    async fn look_folder(&self, dir: PathBuf, deep: bool) -> Result<look::Look, RpcError> {
+        let (scanner, wallpapers) = (self.scanner.clone(), self.wallpapers_dir.get());
+        blocking(move || {
+            let mut index = import::Index::default();
+            for (known, file) in scanner.known() {
+                if let Ok(meta) = std::fs::metadata(&file) {
+                    index.add(file, meta.len(), Some(known));
+                }
+            }
+            look::look(&dir, &wallpapers, &mut index, deep).map_err(RpcError::new)
+        })
+        .await
+    }
+
+    async fn look(&self, p: LookParams) -> Result<Value, RpcError> {
+        let (folders, files): (Vec<_>, Vec<_>) =
+            whole_paths(p.paths)?.into_iter().partition(|f| f.is_dir());
+        let first = match folders.first() {
+            Some(dir) => Some(self.look_folder(dir.clone(), true).await?.info),
+            None => None,
+        };
+        let text = |list: Vec<PathBuf>| {
+            let list = list.into_iter();
+            list.map(|f| f.to_string_lossy().into_owned()).collect()
+        };
+        to_value(LookResult {
+            files: text(files),
+            folders: text(folders),
+            first,
+        })
+    }
+
+    /// Cambia si es favorito, o sus etiquetas.
+    fn mark(&self, p: MarkParams) -> Result<Value, RpcError> {
+        let mut lib = self.lock();
+        let row = lib
+            .get(&p.folder)
+            .map_err(internal)?
+            .ok_or_else(|| RpcError::new(codes::WALLPAPER_NOT_FOUND))?;
+        let Some(id) = row.id.filter(|_| row.valid) else {
+            return Err(RpcError::new(codes::WALLPAPER_INVALID));
+        };
+        if let Some(tags) = p.tags {
+            if !lib.set_tags(&id, &tags).map_err(internal)? {
+                return Err(RpcError::new(codes::OUT_OF_RANGE));
+            }
+        }
+        if let Some(on) = p.favorite {
+            lib.set_favorite(&id, on).map_err(internal)?;
+        }
+        let row = lib.get(&p.folder).map_err(internal)?;
+        drop(lib);
+        self.scanner.tagged();
+        to_value(row.map(item_of))
     }
 
     /// Quita un fondo: suelta los monitores que lo tenían, borra su carpeta y lo que se había
@@ -559,6 +664,9 @@ impl Daemon {
         }
         let copies = copies::folder_dir(&self.video_copies_dir, &p.folder);
         let _ = std::fs::remove_dir_all(copies);
+        if let Some(id) = &row.id {
+            self.lock().forget_marks(id, &p.folder).map_err(internal)?;
+        }
         // Donde se usaba una lista con ese fondo, pasa al siguiente.
         self.playlists.forget(&p.folder);
         tracing::info!(folder = %p.folder, "wallpaper removed");
@@ -993,18 +1101,7 @@ impl Daemon {
     fn list(&self) -> Result<LibraryList, RpcError> {
         let rows = self.lock().list().map_err(internal)?;
         Ok(LibraryList {
-            items: rows
-                .into_iter()
-                .map(|r| LibraryItem {
-                    folder: r.folder,
-                    id: r.id,
-                    kind: r.kind,
-                    title: r.title,
-                    valid: r.valid,
-                    newer_schema: r.newer_schema,
-                    issues: r.issues,
-                })
-                .collect(),
+            items: rows.into_iter().map(item_of).collect(),
         })
     }
 
@@ -1068,6 +1165,30 @@ fn good_rules(items: Vec<AppRuleItem>) -> Result<Vec<AppRule>, RpcError> {
 }
 
 /// Corre algo que lee o escribe el disco fuera de las tareas del IPC.
+fn item_of(r: WallpaperRow) -> LibraryItem {
+    LibraryItem {
+        folder: r.folder,
+        id: r.id,
+        kind: r.kind,
+        title: r.title,
+        valid: r.valid,
+        newer_schema: r.newer_schema,
+        issues: r.issues,
+        favorite: r.favorite,
+        tags: r.tags,
+    }
+}
+
+/// Una ruta relativa a la carpeta del daemon no significa nada para quien la pide.
+fn whole_paths(list: impl IntoIterator<Item = String>) -> Result<Vec<PathBuf>, RpcError> {
+    let paths: Vec<PathBuf> = list.into_iter().map(PathBuf::from).collect();
+    if paths.iter().all(|p| p.is_absolute()) {
+        Ok(paths)
+    } else {
+        Err(RpcError::new(codes::INVALID_PARAMS))
+    }
+}
+
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, RpcError> + Send + 'static,
 ) -> Result<T, RpcError> {
@@ -1142,6 +1263,20 @@ impl Handler for Daemon {
                 methods::LIBRARY_LIST => to_value(self.list()?),
                 methods::LIBRARY_RESCAN => to_value(self.rescan().await?),
                 methods::LIBRARY_IMPORT => self.import(parse(params)?).await,
+                methods::LIBRARY_LOOK => self.look(parse(params)?).await,
+                methods::LIBRARY_IMPORTS => to_value(ImportList {
+                    items: self.importer.list(),
+                }),
+                methods::LIBRARY_CANCEL => {
+                    let p: CancelParams = if params.is_null() {
+                        CancelParams::default()
+                    } else {
+                        parse(params)?
+                    };
+                    self.importer.cancel(p.job);
+                    Ok(json!({}))
+                }
+                methods::LIBRARY_MARK => self.mark(parse(params)?),
                 methods::LIBRARY_REMOVE => self.remove(parse(params)?).await,
                 methods::LIBRARY_THUMBNAIL => self.thumbnail(parse(params)?).await,
                 methods::OUTPUTS_LIST => to_value(self.display.outputs().await),

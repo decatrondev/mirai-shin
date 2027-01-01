@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice } from '@mirai-shin/ui'
 import { DaemonGate, LoadError, SurfaceNote } from '../DaemonGate'
@@ -6,7 +6,12 @@ import { useStore } from '../store'
 import { codeText, issueText, plain } from '../text'
 import { useThumbnail } from '../thumbnails'
 import type { Selection } from '../panel/selection'
-import type { Import, LibraryItem } from '../types'
+import { running } from '../imports'
+import { ImportRows } from '../library/ImportRows'
+import { Star, StarIcon } from '../library/Star'
+import { TagBar } from '../library/TagBar'
+import { tagsInUse } from '../library/tags'
+import type { LibraryItem } from '../types'
 import { RemoveDialog } from './RemoveDialog'
 
 const FILTERS = ['all', 'video', 'image'] as const
@@ -22,6 +27,9 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
   const { t } = useTranslation()
   const { backend, status, library, outputs, playlists, imports, reload } = useStore()
   const [filter, setFilter] = useState<Filter>('all')
+  const [favorites, setFavorites] = useState(false)
+  const [tagged, setTagged] = useState<string[]>([])
+  const [markError, setMarkError] = useState<string>()
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string>()
   const [removing, setRemoving] = useState<LibraryItem>()
@@ -34,6 +42,16 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
     reload()
   }
   const pick = async () => imports.add(await backend.pickFiles(t('import.files')))
+  const pickFolder = async () => {
+    const path = await backend.pickFolder()
+    if (path) imports.askFolder(path)
+  }
+  const importButtons = (main: string) => (
+    <>
+      <button type="button" className={main} onClick={() => void pick()}>{t('import.button')}</button>
+      <button type="button" className="ms-ghost" onClick={() => void pickFolder()}>{t('import.folder')}</button>
+    </>
+  )
 
   if (!library.data) return library.error ? <LoadError code={library.error} onRetry={reload} /> : null
   const folder = status.data?.wallpapers_dir ?? ''
@@ -50,10 +68,10 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
     return (
       <>
         <SurfaceNote />
-        <Imports />
+        <ImportRows />
         <Notice
           title={t('library.emptyTitle')}
-          actions={<><button type="button" className="ms-action" onClick={() => void pick()}>{t('import.button')}</button>{rescanButton}</>}
+          actions={<>{importButtons('ms-action')}{rescanButton}</>}
         >
           <p>{t('library.emptyText')}</p>
           <p className="wrap">{t('library.emptyFolder', { folder })}</p>
@@ -63,11 +81,17 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
   }
 
   const text = plain(search.trim())
-  const found = library.data.filter(i => plain(`${i.title ?? ''} ${i.folder}`).includes(text))
+  const tags = tagsInUse(library.data)
+  // Una etiqueta que ya no tiene nadie deja de filtrar sola.
+  const chosen = tagged.filter(tag => tags.some(([t]) => t === tag))
+  const narrowed = favorites || chosen.length > 0
+  const found = library.data.filter(i => plain(`${i.title ?? ''} ${i.folder}`).includes(text) || i.tags?.some(tag => plain(tag).includes(text)))
   const good = found.filter(i => i.valid)
-  const bad = filter === 'all' ? found.filter(i => !i.valid) : []
-  const items = filter === 'all' ? good : good.filter(i => i.kind === filter)
-  const fresh = new Set(imports.list.filter(i => i.state === 'done').map(i => i.folder))
+  const bad = filter === 'all' && !narrowed ? found.filter(i => !i.valid) : []
+  const marked = good.filter(i => (!favorites || i.favorite) && chosen.every(tag => i.tags?.includes(tag)))
+  const items = filter === 'all' ? marked : marked.filter(i => i.kind === filter)
+  const fresh = new Set(imports.list.filter(i => !running(i)).flatMap(i => i.folders ?? [i.folder]))
+  const showAll = () => { setFilter('all'); setFavorites(false); setTagged([]) }
   const screensOf = (i: LibraryItem) => (outputs.data?.items ?? []).flatMap((o, n) => o.wallpaper === i.folder ? [n + 1] : [])
 
   // Los que se quedarían sin fondo al quitarlo: con una lista, pasan al siguiente.
@@ -86,13 +110,20 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
         <div className="filters" role="group" aria-label={t('library.filters')}>
           {FILTERS.map(f => (
             <button key={f} type="button" aria-pressed={f === filter} onClick={() => setFilter(f)}>
-              {t(`library.filter_${f}`)} <small>{f === 'all' ? good.length : good.filter(i => i.kind === f).length}</small>
+              {t(`library.filter_${f}`)} <small>{f === 'all' ? marked.length : marked.filter(i => i.kind === f).length}</small>
             </button>
           ))}
+          {library.data.some(i => i.favorite !== undefined) && (
+            <button type="button" className="only-favorites" aria-pressed={favorites} onClick={() => setFavorites(!favorites)}>
+              <StarIcon />{t('marks.favorites')} <small>{good.filter(i => i.favorite).length}</small>
+            </button>
+          )}
         </div>
-        <button type="button" className="ms-ghost" onClick={() => void pick()}>{t('import.button')}</button>
+        <div className="library-actions">{importButtons('ms-ghost')}</div>
       </div>
-      <Imports />
+      {tags.length > 0 && <TagBar tags={tags} picked={chosen} onPick={setTagged} />}
+      <ImportRows />
+      {markError && <p className="is-bad" role="alert">{codeText(t, 'error', markError)}</p>}
       {error && <LoadError code={error} onRetry={() => void rescan()} />}
 
       {items.length > 0 && (
@@ -103,7 +134,7 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
           {items.map(i => (
             <Tile
               key={i.folder} item={i} screens={screensOf(i)} fresh={fresh.has(i.folder)} picked={i.folder === selection?.item.folder}
-              onPick={() => onPick(i.folder)} onRemove={() => setRemoving(i)}
+              onPick={() => onPick(i.folder)} onRemove={() => setRemoving(i)} onError={setMarkError}
             />
           ))}
         </ul>
@@ -112,6 +143,12 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
         ? (
           <Notice title={t('library.noMatchTitle', { text: search.trim() })} actions={<button type="button" className="ms-ghost" onClick={onClear}>{t('library.clearSearch')}</button>} live>
             <p>{t('library.noMatchText')}</p>
+          </Notice>
+        )
+        : favorites && chosen.length === 0 && filter === 'all' ? <Notice title={t('marks.noneTitle')} live><p>{t('marks.noneText')}</p></Notice>
+        : narrowed ? (
+          <Notice title={t('marks.noMatchTitle')} actions={<button type="button" className="ms-ghost" onClick={showAll}>{t('marks.showAll')}</button>} live>
+            <p>{t('marks.noMatchText')}</p>
           </Notice>
         )
         : <Notice title={t(`library.none_${filter}`)} live><p>{t('library.noneText')}</p></Notice>)}
@@ -123,9 +160,9 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
   )
 }
 
-type TileProps = { item: LibraryItem; screens: number[]; fresh: boolean; picked: boolean; onPick: () => void; onRemove: () => void }
+type TileProps = { item: LibraryItem; screens: number[]; fresh: boolean; picked: boolean; onPick: () => void; onRemove: () => void; onError: (code?: string) => void }
 
-function Tile({ item, screens, fresh, picked, onPick, onRemove }: TileProps) {
+function Tile({ item, screens, fresh, picked, onPick, onRemove, onError }: TileProps) {
   const { t } = useTranslation()
   const { thumbnails } = useStore()
   const [ref, thumb] = useThumbnail<HTMLLIElement>(thumbnails, item.folder)
@@ -144,6 +181,7 @@ function Tile({ item, screens, fresh, picked, onPick, onRemove }: TileProps) {
         <span className="tile-meta">{thumb?.width && thumb.height ? t('library.meta', { kind, width: thumb.width, height: thumb.height }) : kind}</span>
         {item.newer_schema && <span className="tile-meta is-warn">{t('library.newer')}</span>}
       </button>
+      <Star item={item} className="tile-star" onError={onError} />
       <button type="button" className="tile-remove" aria-label={t('remove.label', { title })} title={t('remove.button')} onClick={onRemove}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5V2.8h3v1.7M4 4.5l.7 8.7h6.6l.7-8.7M6.7 7v3.8M9.3 7v3.8" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
@@ -173,37 +211,5 @@ function Problems({ items, onRemove }: { items: LibraryItem[]; onRemove: (i: Lib
         ))}
       </ul>
     </section>
-  )
-}
-
-/** Lo que se copia y lo que falló va de a uno; lo que espera y lo que ya está se junta, para no tapar la grilla. */
-function Imports() {
-  const { t } = useTranslation()
-  const { imports: { list, dismiss } } = useStore()
-  if (list.length === 0) return null
-  const of = (state: Import['state']) => list.filter(i => i.state === state)
-  const together = (state: 'waiting' | 'done') => {
-    const items = of(state)
-    if (items.length === 0) return null
-    const close = state === 'done' ? () => items.forEach(i => dismiss(i.job)) : undefined
-    return <Row state={state} title={items.length === 1 ? t(`import.${state}`, { title: items[0].title }) : t(`import.${state}Many`, { count: items.length })} onClose={close} />
-  }
-  return (
-    <ul className="imports" role="status">
-      {of('copying').map(i => <Row key={i.job} state={i.state} title={t('import.copying', { title: i.title, percent: i.percent })}><progress max={100} value={i.percent} aria-label={i.title} /></Row>)}
-      {together('waiting')}
-      {together('done')}
-      {of('failed').map(i => <Row key={i.job} state={i.state} title={t('import.failed', { title: i.title })} onClose={() => dismiss(i.job)}><p>{codeText(t, 'error', i.problem ?? '')}</p></Row>)}
-    </ul>
-  )
-}
-
-function Row({ state, title, onClose, children }: { state: Import['state']; title: string; onClose?: () => void; children?: ReactNode }) {
-  const { t } = useTranslation()
-  return (
-    <li data-state={state}>
-      <div><b className="wrap">{title}</b>{children}</div>
-      {onClose && <button type="button" className="ms-ghost" onClick={onClose}>{t('import.close')}</button>}
-    </li>
   )
 }

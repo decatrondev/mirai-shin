@@ -1503,11 +1503,13 @@ dependencies = [
  "miraishin-surface-plasma",
  "miraishin-surface-wayland",
  "miraishin-surface-windows",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
  "tracing",
+ "windows-sys 0.61.2",
  "winresource",
  "zbus",
 ]

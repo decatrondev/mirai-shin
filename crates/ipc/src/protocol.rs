@@ -14,9 +14,18 @@ pub mod methods {
     pub const STATUS: &str = "status";
     pub const LIBRARY_LIST: &str = "library.list";
     pub const LIBRARY_RESCAN: &str = "library.rescan";
-    /// Copia un archivo a la biblioteca (fase 4.2). Responde enseguida; el avance va por
-    /// `import_changed`.
+    /// Copia archivos, o los de una carpeta, a la biblioteca (fases 4.2 y 4.13). Responde
+    /// enseguida; el avance va por `import_changed`.
     pub const LIBRARY_IMPORT: &str = "library.import";
+    /// Mira qué es lo que se quiere importar, sin copiar nada: separa los archivos de las
+    /// carpetas y cuenta lo que hay en la primera (fase 4.13).
+    pub const LIBRARY_LOOK: &str = "library.look";
+    /// Las importaciones que esperan o se están copiando (fase 4.13).
+    pub const LIBRARY_IMPORTS: &str = "library.imports";
+    /// Corta las importaciones en marcha. Lo ya copiado se queda (fase 4.13).
+    pub const LIBRARY_CANCEL: &str = "library.cancel";
+    /// Cambia si un fondo es favorito, o sus etiquetas (fase 4.13).
+    pub const LIBRARY_MARK: &str = "library.mark";
     /// Borra un fondo de la biblioteca, con su carpeta (fase 4.2).
     pub const LIBRARY_REMOVE: &str = "library.remove";
     /// La miniatura de un fondo (fase 4.2). Si todavía no está, se prepara y avisa
@@ -78,6 +87,8 @@ pub mod methods {
 
 pub mod events {
     pub const LIBRARY_CHANGED: &str = "library_changed";
+    /// Cambiaron los favoritos o las etiquetas, pero no los fondos (fase 4.13).
+    pub const MARKS_CHANGED: &str = "marks_changed";
     /// Se conectó, desconectó o cambió un monitor, o cambió lo que muestra.
     pub const OUTPUTS_CHANGED: &str = "outputs_changed";
     /// Avance o final de una importación (`ImportStatus`).
@@ -119,6 +130,12 @@ pub mod codes {
     pub const IMPORT_IS_FOLDER: &str = "import_is_folder";
     /// Al importar: no es uno de los formatos de imagen o video que se usan como fondo.
     pub const IMPORT_UNSUPPORTED: &str = "import_unsupported";
+    /// Al importar una carpeta: es la de los fondos, o está dentro.
+    pub const IMPORT_OWN_FOLDER: &str = "import_own_folder";
+    /// Al importar una carpeta: tiene más archivos de los que se importan por vez.
+    pub const IMPORT_TOO_MANY: &str = "import_too_many";
+    /// Al importar una carpeta: no entra en el disco.
+    pub const NO_SPACE: &str = "no_space";
     /// Al quitar: la carpeta no tiene `manifest.json`, así que puede no ser un fondo sino
     /// archivos de la persona. No se borra.
     pub const REMOVE_NOT_A_WALLPAPER: &str = "remove_not_a_wallpaper";
@@ -623,6 +640,21 @@ pub struct LibraryItem {
     pub newer_schema: bool,
     #[serde(default)]
     pub issues: Vec<String>,
+    #[serde(default)]
+    pub favorite: bool,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+/// Para `library.mark`. Lo que falta no cambia.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct MarkParams {
+    pub folder: String,
+    #[serde(default)]
+    pub favorite: Option<bool>,
+    /// Todas las que quedan, no solo las nuevas.
+    #[serde(default)]
+    pub tags: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -641,28 +673,146 @@ pub struct RescanResult {
     pub removed: u64,
 }
 
-/// Para `library.import`.
+/// Para `library.import`: un archivo, varios, o los de una carpeta. Rutas completas. Se copian:
+/// los originales no se tocan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ImportParams {
-    /// Ruta completa del archivo. Se copia: el original no se toca.
-    pub path: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub folder: Option<String>,
+    /// Con `folder`: también lo que hay en sus subcarpetas.
+    #[serde(default)]
+    pub subfolders: bool,
+    /// Una etiqueta para todos, también para los que ya estaban en la biblioteca.
+    #[serde(default)]
+    pub tag: Option<String>,
 }
 
-/// Una importación: respuesta de `library.import` y datos de `import_changed`.
+/// Para `library.look`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct LookParams {
+    pub paths: Vec<String>,
+}
+
+/// Respuesta de `library.look`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct LookResult {
+    /// De lo pedido, lo que no es una carpeta.
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub folders: Vec<String>,
+    /// Qué hay en la primera carpeta.
+    #[serde(default)]
+    pub first: Option<FolderLook>,
+}
+
+/// Lo que se importaría de una carpeta.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FolderLook {
+    #[serde(default)]
+    pub name: String,
+    /// El nombre de la carpeta, como etiqueta. `None` si no sirve para eso.
+    #[serde(default)]
+    pub tag: Option<String>,
+    /// Lo que está suelto en la carpeta.
+    #[serde(default)]
+    pub here: LookGroup,
+    /// Lo que suman las subcarpetas.
+    #[serde(default)]
+    pub below: LookGroup,
+    /// Cuántos archivos se importan por vez, como mucho.
+    #[serde(default)]
+    pub limit: u64,
+    /// Bytes libres donde se guardan los fondos, si se sabe.
+    #[serde(default)]
+    pub free: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct LookGroup {
+    /// Nuevos.
+    #[serde(default)]
+    pub images: u64,
+    #[serde(default)]
+    pub videos: u64,
+    /// Lo que pesan los nuevos.
+    #[serde(default)]
+    pub bytes: u64,
+    /// Ya están en la biblioteca, o se repiten en la misma carpeta.
+    #[serde(default)]
+    pub known: u64,
+    /// No son imágenes ni videos que se puedan usar.
+    #[serde(default)]
+    pub unsupported: u64,
+    /// Carpetas que ya son un fondo armado: no se importan por partes.
+    #[serde(default)]
+    pub ready: u64,
+    /// Son más de los que se importan por vez (o hay demasiado que mirar): lo demás no es exacto.
+    #[serde(default)]
+    pub too_many: bool,
+}
+
+/// Para `library.cancel`. Sin `job`, todas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct CancelParams {
+    #[serde(default)]
+    pub job: Option<u64>,
+}
+
+/// Respuesta de `library.imports`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct ImportList {
+    #[serde(default)]
+    pub items: Vec<ImportStatus>,
+}
+
+/// Un archivo que no se pudo importar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct ImportFailure {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub problem: String,
+}
+
+/// Una importación, de uno o varios archivos: respuesta de `library.import` y datos de
+/// `import_changed`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct ImportStatus {
     pub job: u64,
+    /// El archivo que se está copiando.
     #[serde(default)]
     pub title: String,
-    /// `waiting`, `copying`, `done` o `failed`.
+    /// `waiting`, `copying`, `done`, `cancelled` o `failed` (no se pudo ninguno).
     #[serde(default)]
     pub state: String,
+    /// De toda la importación.
     #[serde(default)]
     pub percent: u8,
-    /// Con `done`: la carpeta del fondo nuevo.
+    /// Cuántos archivos son, y cuántos ya se vieron.
+    #[serde(default)]
+    pub total: u64,
+    #[serde(default)]
+    pub finished: u64,
+    /// Cuántos no se copiaron porque ya estaban.
+    #[serde(default)]
+    pub known: u64,
+    /// Al terminar: las carpetas de los fondos nuevos.
+    #[serde(default)]
+    pub folders: Vec<String>,
+    /// Al terminar: los que no se pudieron.
+    #[serde(default)]
+    pub failures: Vec<ImportFailure>,
+    /// Con `done`: la carpeta del fondo nuevo (del primero, si son varios), o la del que ya
+    /// estaba.
     #[serde(default)]
     pub folder: Option<String>,
-    /// Con `failed`: `file_damaged`, `image_too_large`, `no_space` o `copy_failed`.
+    /// Con `failed`, el motivo del primero: `file_damaged`, `image_too_large`, `no_space`,
+    /// `copy_failed`, o uno de los códigos `import_…`.
     #[serde(default)]
     pub problem: Option<String>,
 }

@@ -110,6 +110,8 @@ The library also keeps what was chosen for each monitor and the playlists.
 
 Thumbnails are made when the app asks for them, one at a time and only once. Video thumbnails come from a frame that libmpv extracts, without using the graphics card, in a separate process that ends right away: an odd file cannot close the daemon. If the wallpaper brings its own image (`preview`), that one is used.
 
+Favorites and tags are kept there too, not in the wallpapers: they go with the wallpaper's `id`, so they stay if the folder is renamed or the disk is missing for a while. `miraishin-ctl list` shows them.
+
 The library is only an index: the wallpaper folders are the truth. If the library file gets damaged, it is set aside as `library.db.danada-<date>` and rebuilt from the folders.
 
 ## Settings (`settings.toml`)

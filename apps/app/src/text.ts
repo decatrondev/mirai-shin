@@ -39,6 +39,13 @@ export const usageText = (t: TFunction, language: string, u: Usage) => {
   return { cpu: percent(u.cpu), gpu: percent(u.gpu), memory: u.memory === null ? t('usage.none') : `${number(Math.max(1, u.memory / 1048576), 0)}\u00a0MB` }
 }
 
+/** Lo que pesa un archivo, como se lee. */
+export function weight(bytes: number, language: string): string {
+  const [unit, size] = bytes >= 1e9 ? ['gigabyte', 1e9] : bytes >= 1e6 ? ['megabyte', 1e6] : ['kilobyte', 1e3]
+  const value = Math.max(bytes / (size as number), .1)
+  return new Intl.NumberFormat(language, { style: 'unit', unit: unit as string, maximumFractionDigits: value < 10 ? 1 : 0 }).format(value).replace(' ', '\u00a0')
+}
+
 /** Para buscar, sin tildes ni mayúsculas: «orbita» encuentra «Órbita». */
 export const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 

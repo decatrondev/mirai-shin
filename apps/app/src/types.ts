@@ -112,6 +112,9 @@ export type LibraryItem = {
   newer_schema: boolean
   /** Qué le pasa si no es válido: `código` o `código:campo`. */
   issues: string[]
+  /** Faltan con un servicio anterior. */
+  favorite?: boolean
+  tags?: string[]
 }
 
 export type Thumbnail = {
@@ -128,11 +131,49 @@ export type Thumbnail = {
 export type Import = {
   job: number | string
   title: string
-  state: 'waiting' | 'copying' | 'done' | 'failed'
+  state: 'waiting' | 'copying' | 'done' | 'cancelled' | 'failed'
   percent: number
   folder: string | null
   problem: string | null
+  /** Lo que sigue falta con un servicio anterior, que importa de a uno. */
+  total?: number
+  finished?: number
+  /** Los que no se copiaron porque ya estaban. */
+  known?: number
+  /** Al terminar: los fondos nuevos. */
+  folders?: string[]
+  failures?: ImportFailure[]
 }
+
+export type ImportFailure = { title: string; problem: string }
+
+/** Lo que se importaría de una carpeta, sin copiar nada todavía. */
+export type FolderLook = {
+  name: string
+  /** El nombre de la carpeta, como etiqueta. `null` si no sirve para eso. */
+  tag: string | null
+  here: LookGroup
+  /** Lo que suman las subcarpetas. */
+  below: LookGroup
+  /** Cuántos archivos se importan por vez, como mucho. */
+  limit: number
+  /** Bytes libres donde se guardan los fondos, si se sabe. */
+  free: number | null
+}
+
+export type LookGroup = {
+  images: number
+  videos: number
+  bytes: number
+  /** Ya están en la biblioteca, o se repiten en la carpeta. */
+  known: number
+  unsupported: number
+  /** Carpetas que ya son un fondo armado. */
+  ready: number
+  too_many: boolean
+}
+
+export type LookResult = { files: string[]; folders: string[]; first: FolderLook | null }
 
 /** Archivos que se arrastran sobre la ventana; `paths` solo viene al soltar. */
 export type DraggedFiles = { state: 'over' | 'drop' | 'leave'; paths: string[] }

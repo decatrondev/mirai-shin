@@ -7,6 +7,7 @@ import { Panel } from './panel/Panel'
 import { useSelection } from './panel/selection'
 import { MonitorPanel } from './monitors/MonitorPanel'
 import { DropFiles } from './DropFiles'
+import { FolderDialog } from './library/FolderDialog'
 import { Guide } from './Guide'
 import { TitleBar } from './TitleBar'
 import { useLanguage } from './useLanguage'
@@ -83,6 +84,9 @@ export function App({ backend }: { backend: Backend }) {
         {monitors && <MonitorPanel aimed={aimed} onChange={toLibrary} />}
         <StatusBar />
         <DropFiles onDrop={toLibrary} />
+        {store.imports.folder && store.daemon.state === 'on' && (
+          <FolderDialog key={store.imports.folder.id} ask={store.imports.folder} onClose={store.imports.closeFolder} onAdded={store.imports.closeFolder} />
+        )}
       </div>
     </StoreContext>
   )

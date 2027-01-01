@@ -16,9 +16,11 @@ Each section says what it is for and how to use it: the "Guide" button is next t
 
 ## My library
 
-Your wallpapers, in thumbnails. They come from the files you [import](#importing-a-file), or from the [folders you make by hand](wallpaper-format.md).
+Your wallpapers, in thumbnails. They come from the files you [import](#importing-files), or from the [folders you make by hand](wallpaper-format.md).
 
-- **All, Video and Images** choose what is shown, with how many there are of each. The search box at the top looks by name.
+- **All, Video and Images** choose what is shown, with how many there are of each. The search box at the top looks by name and by tag.
+- **Favorites:** the star shows up when you point at a thumbnail, and it is also in the wallpaper's panel. "Favorites" shows only those, together with the type you choose.
+- **Tags:** you write them in each wallpaper's panel, up to 20 per wallpaper and 30 letters each. "Night" and "night" are the same one. Pick one or more above the thumbnails: you get the wallpapers that have all of them. The ones a wallpaper brings in its `manifest.json` are added on their own the first time; if you remove them, they do not come back.
 - Each thumbnail says which monitor its wallpaper is set on, and "New" if you just imported it.
 - Wallpapers with problems are at the end, each with its reason. They cannot be used, but nothing is deleted.
 - "Read the folder again" looks for what you added or changed by hand in the folder.
@@ -106,11 +108,14 @@ At the bottom: what each monitor shows, how much Mirai Shin uses, your desktop, 
 
 It is measured every 2 seconds, and only while the window is in view: closed or minimized, nothing is measured.
 
-## Importing a file
+## Importing files
 
-Use "Import file", or drag one or more files onto the window. Videos can be `mp4`, `webm` or `mkv`, and images `png`, `jpg`, `jpeg` or `webp`.
+Use "Import files" or "Import folder", or drag them onto the window. Videos can be `mp4`, `webm` or `mkv`, and images `png`, `jpg`, `jpeg` or `webp`.
 
 - The file **is copied** to your wallpapers folder: the original is not touched, and the wallpaper stays even if you delete it.
+- **A folder:** before copying, the app shows what it has, how much it takes and what cannot be used. There you choose whether to include its subfolders and whether to add its name as a tag, also to the wallpapers you already had. Up to 1000 files at a time. Hidden files and links are skipped, and a subfolder that is already a [complete wallpaper](wallpaper-format.md) is not imported in pieces.
+- **Repeated files:** a file identical to one in your library is not copied again, even if it has another name.
+- **Cancelling:** what was already copied stays, and nothing is left half done.
 - A damaged file is not imported, and the app says why. If your computer lacks what it needs to read a video, it is imported anyway, without a thumbnail.
 - The daemon makes the copy: it goes on even if you close the window.
 - On Linux the file picker is the one from your desktop, through `xdg-desktop-portal`. If it does not show up, install the portal for your desktop (for example `xdg-desktop-portal-gtk` on Sway) or drag the file.

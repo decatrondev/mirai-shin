@@ -16,9 +16,11 @@ Cada sección explica para qué sirve y cómo se usa: el botón «Guía» está 
 
 ## Mi biblioteca
 
-Tus fondos, en miniaturas. Salen de los archivos que [importas](#importar-un-archivo) o de las [carpetas que armas a mano](wallpaper-format.md).
+Tus fondos, en miniaturas. Salen de los archivos que [importas](#importar-archivos) o de las [carpetas que armas a mano](wallpaper-format.md).
 
-- **Todos, Video e Imágenes** eligen qué se muestra, con cuántos hay de cada uno. El buscador de arriba busca por nombre.
+- **Todos, Video e Imágenes** eligen qué se muestra, con cuántos hay de cada uno. El buscador de arriba busca por nombre y por etiqueta.
+- **Favoritos:** la estrella sale al pasar por la miniatura, y también está en el panel del fondo. «Favoritos» muestra solo esos, junto con el tipo que elijas.
+- **Etiquetas:** se escriben en el panel de cada fondo, hasta 20 por fondo y de 30 letras como mucho. «Noche» y «noche» son la misma. Elige una o varias sobre las miniaturas: salen los fondos que las tienen todas. Las que trae un fondo en su `manifest.json` se suman solas la primera vez; si las quitas, no vuelven.
 - Cada miniatura dice en qué monitor está puesto su fondo, y «Nuevo» si lo acabas de importar.
 - Los fondos con problemas van al final, cada uno con su motivo. No se pueden usar, pero no se borra nada.
 - «Volver a leer la carpeta» busca lo que agregaste o cambiaste a mano en la carpeta.
@@ -106,11 +108,14 @@ Abajo: qué muestra cada monitor, cuánto gasta Mirai Shin, tu escritorio y si e
 
 Se mide cada 2 segundos, y solo mientras la ventana está a la vista: cerrada o minimizada, no se mide nada.
 
-## Importar un archivo
+## Importar archivos
 
-Con «Importar archivo», o arrastrando uno o varios archivos a la ventana. Sirven videos `mp4`, `webm` y `mkv`, e imágenes `png`, `jpg`, `jpeg` y `webp`.
+Con «Importar archivos» o «Importar carpeta», o arrastrándolos a la ventana. Sirven videos `mp4`, `webm` y `mkv`, e imágenes `png`, `jpg`, `jpeg` y `webp`.
 
 - El archivo **se copia** a tu carpeta de fondos: el original no se toca, y el fondo sigue aunque lo borres.
+- **Una carpeta:** antes de copiar se muestra qué tiene, cuánto ocupa y qué no se puede usar. Ahí eliges si incluir sus subcarpetas y si poner su nombre como etiqueta, también a los fondos que ya tenías. Son hasta 1000 archivos por vez. Lo escondido y los enlaces no se miran, y una subcarpeta que ya es un [fondo armado](wallpaper-format.md) no se importa por partes.
+- **Repetidos:** un archivo idéntico a uno de tu biblioteca no se copia otra vez, aunque tenga otro nombre.
+- **Cancelar:** lo que ya se copió se queda, y no queda nada a medias.
 - Un archivo dañado no se importa, y se dice por qué. Si a tu equipo le falta con qué leer un video, se importa igual, sin miniatura.
 - La copia la hace el daemon: sigue aunque cierres la ventana.
 - En Linux el selector de archivos es el de tu escritorio, por `xdg-desktop-portal`. Si no aparece, instala el portal de tu escritorio (por ejemplo `xdg-desktop-portal-gtk` en Sway) o arrastra el archivo.

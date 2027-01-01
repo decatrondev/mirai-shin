@@ -1,25 +1,26 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced|original|notray|windows|sandbox|novm|oldstats|idle|released|releasedlist|releasedgone|hours */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|folder|folderknown|folderbig|foldermany|ended|cancelled|failed|notags|manytags|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced|original|notray|windows|sandbox|novm|oldstats|idle|released|releasedlist|releasedgone|hours */
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
-import type { DaemonState, DraggedFiles, General, Import, LibraryItem, Output, Outputs, Pauses, Playback, Playlist, Stats, Status, Thumbnail } from './types'
+import type { DaemonState, DraggedFiles, FolderLook, General, Import, LibraryItem, LookGroup, LookResult, Output, Outputs, Pauses, Playback, Playlist, Stats, Status, Thumbnail } from './types'
 
 const item = (folder: string, title: string | null, kind: string | null, extra: Partial<LibraryItem> = {}): LibraryItem =>
-  ({ folder, title, kind, valid: true, newer_schema: false, issues: [], ...extra })
+  ({ folder, title, kind, valid: true, newer_schema: false, issues: [], favorite: false, tags: [], ...extra })
 const output = (name: string, width: number, height: number, extra: Partial<Output> = {}): Output => ({
   name, width, height, description: '', scale_percent: 100, pixel_width: width, pixel_height: height,
   wallpaper: null, problem: null, copy_progress: null, paused: null, ...extra,
 })
 
 const library = [
-  item('aurora', 'Aurora nocturna', 'video'), item('lluvia', 'Lluvia en la ciudad', 'video'),
-  item('atardecer', 'Atardecer pixel art', 'image'), item('bosque', 'Bosque con niebla', 'video'),
-  item('orbita', 'Órbita lunar', 'video'), item('mar', 'Mar de invierno', 'image'),
+  item('aurora', 'Aurora nocturna', 'video', { favorite: true, tags: ['calma', 'noche'] }), item('lluvia', 'Lluvia en la ciudad', 'video', { tags: ['ciudad', 'noche'] }),
+  item('atardecer', 'Atardecer pixel art', 'image'), item('bosque', 'Bosque con niebla', 'video', { tags: ['calma', 'naturaleza'] }),
+  item('orbita', 'Órbita lunar', 'video'), item('mar', 'Mar de invierno', 'image', { favorite: true, tags: ['naturaleza'] }),
   item('largo', 'Un nombre larguísimo que alguien puso sin pensar en cuánto espacio iba a ocupar en la lista', 'image'),
   item('cortado', 'Video cortado', 'video'),
   item('roto', null, null, { valid: false, issues: ['missing_field:title', 'file_not_found:file'] }),
   item('fotos-del-viaje', null, null, { valid: false, issues: ['missing_manifest'] }),
 ]
+const TAGS = ['anime', 'atardecer', 'azul', 'bosque', 'calma', 'ciudad', 'espacio', 'invierno', 'Japón', 'lluvia', 'mar', 'minimalista', 'montaña', 'naturaleza', 'neón', 'noche', 'nubes', 'otoño', 'pixel art', 'primavera', 'retro', 'río', 'rojo', 'tren', 'una etiqueta de treinta letras', 'verano', 'viento', 'viaje']
 const SIZES = [[3840, 2160], [2560, 1440], [1920, 1080], [1080, 1920], [3440, 1440], [5120, 2880]]
 const outputs: Output[] = [
   output('DP-1', 2560, 1440, { place: { x: 1080, y: 240, width: 2560, height: 1440 }, wallpaper: 'aurora', mode: 'fill', description: 'Dell U2723QE' }),
@@ -30,7 +31,10 @@ const outputs: Output[] = [
 export function demo(): Backend {
   const scene = new URLSearchParams(location.search).get('demo') ?? 'on'
   let items = scene === 'empty' || scene === 'nofolder' ? []
-    : scene === 'many' ? Array.from({ length: 60 }, (_, i) => ({ ...library[i % 7], folder: `f${i}` })) : library
+    : scene === 'many' ? Array.from({ length: 60 }, (_, i) => ({ ...library[i % 7], folder: `f${i}` }))
+    : scene === 'old' ? library.map(i => ({ ...i, favorite: undefined, tags: undefined }))
+    : scene === 'notags' ? library.map(i => ({ ...i, favorite: false, tags: [] }))
+    : scene === 'manytags' ? library.map((i, n) => i.valid ? { ...i, tags: TAGS.slice(n, n + 18) } : i) : library
   let screens = scene === 'nosurface' ? []
     : scene === 'copy' ? [{ ...outputs[0], copy_progress: 40 }, ...outputs.slice(1)]
     : scene === 'bad' ? [{ ...outputs[0], problem: 'video_no_decoder' }, ...outputs.slice(1)]
@@ -112,8 +116,16 @@ export function demo(): Backend {
     : { service: { cpu: 0.04, gpu: 0, memory: 22.7 * MB }, desktop: { usage: { cpu: 1.2, gpu: 10.4, memory: 397 * MB }, problem: null } }
   let measuring = 0
   let jobs = 0
+  let stopped = 0
   let example = 0
   let maximized = false
+  const batch = (i: Partial<Import>) => send('import_changed', { job: ++jobs, title: 'Calle de neón', state: 'copying', percent: 0, folder: null, problem: null, total: 1, finished: 0, known: 0, folders: [], failures: [], ...i } satisfies Import)
+  const group = (g: Partial<LookGroup>): LookGroup => ({ images: 0, videos: 0, bytes: 0, known: 0, unsupported: 0, ready: 0, too_many: false, ...g })
+  const japan: FolderLook = {
+    name: 'Japón', tag: 'Japón', limit: 1000, free: scene === 'folderbig' ? 1.1e9 : 220e9,
+    here: scene === 'folderknown' ? group({ known: 3 }) : scene === 'foldermany' ? group({ too_many: true }) : group({ images: 31, videos: 7, bytes: 4.2e9, known: 3, unsupported: 5 }),
+    below: scene === 'folderbig' ? group({ too_many: true }) : scene === 'folderknown' || scene === 'foldermany' ? group({}) : group({ images: 12, bytes: 96e6, ready: 1 }),
+  }
   const onMax = new Set<(m: boolean) => void>()
   const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
   return {
@@ -123,9 +135,12 @@ export function demo(): Backend {
       onEvent.add(fn)
       clearTimeout(example)
       if (scene === 'import') example = window.setTimeout(() => {
-        const one = (i: Partial<Import>) => send('import_changed', { job: ++jobs, title: 'Calle de neón', state: 'copying', percent: 0, folder: null, problem: null, ...i })
-        one({ percent: 42 }); one({ state: 'waiting', title: 'Dunas al mediodía' }); one({ state: 'done', title: 'Bosque con niebla', folder: 'bosque' })
-        one({ state: 'failed', title: 'descarga a medias', problem: 'file_damaged' })
+        batch({ state: 'copying', percent: 30, total: 38, finished: 11 }); batch({ state: 'waiting', title: 'Dunas al mediodía' }); batch({ state: 'done', title: 'Bosque con niebla', folder: 'bosque', folders: ['bosque'] })
+        batch({ state: 'failed', title: 'descarga a medias', problem: 'file_damaged', failures: [{ title: 'descarga a medias', problem: 'file_damaged' }] })
+      }, 50)
+      if (scene === 'ended' || scene === 'cancelled' || scene === 'failed') example = window.setTimeout(() => {
+        const failures = [{ title: 'descarga a medias', problem: 'file_damaged' }, { title: 'mapa enorme', problem: 'image_too_large' }, { title: 'animado.gif', problem: 'import_unsupported' }]
+        batch({ state: scene === 'cancelled' ? 'cancelled' : scene === 'failed' ? 'failed' : 'done', percent: 100, total: 8, finished: 8, known: scene === 'failed' ? 0 : 2, folders: scene === 'failed' ? [] : ['aurora', 'mar', 'orbita'], failures })
       }, 50)
       return () => onEvent.delete(fn)
     },
@@ -136,6 +151,7 @@ export function demo(): Backend {
     onFiles: fn => {
       const show = (state: DraggedFiles['state']) => () => fn({ state, paths: [] })
       if (scene === 'drop' || scene === 'dropoff') show('over')()
+      if (scene.startsWith('folder')) window.setTimeout(() => fn({ state: 'drop', paths: ['/home/ana/Imágenes/Japón'] }), 50)
       return () => {}
     },
     call: async <T,>(method: string, params?: unknown) => {
@@ -246,16 +262,41 @@ export function demo(): Backend {
         send('library_changed', {})
         return {} as T
       }
+      if (method === 'library.imports') return { items: [] } as T
+      if (method === 'library.look') {
+        const { paths } = params as { paths: string[] }
+        await wait(200)
+        const folders = paths.filter(p => !/\.\w+$/.test(p))
+        return { files: paths.filter(p => /\.\w+$/.test(p)), folders, first: folders.length ? japan : null } satisfies LookResult as T
+      }
+      if (method === 'library.cancel') { stopped = jobs; return {} as T }
+      if (method === 'library.mark') {
+        await wait(40)
+        if (new URLSearchParams(location.search).has('fail')) throw 'daemon_timeout'
+        const { folder: _, ...change } = params as Partial<LibraryItem>
+        items = items.map(i => i.folder === folder ? { ...i, ...change, tags: [...new Set((change.tags ?? i.tags ?? []).map(x => x.trim()))].sort() } : i)
+        data['library.list'] = { items }
+        send('marks_changed', {})
+        return {} as T
+      }
       if (method === 'library.import') {
-        const title = path.split('/').pop()!.replace(/\.\w+$/, '')
-        if (path.endsWith('.gif')) throw 'import_unsupported'
-        const job: Import = { job: ++jobs, title, state: 'waiting', percent: 0, folder: null, problem: null }
+        const { paths = path ? [path] : ['/a/Kioto.jpg', '/a/Osaka.jpg', '/a/Nara.mp4'], tag } = params as { paths?: string[]; tag?: string | null }
+        const titles = paths.map(p => p.split('/').pop()!.replace(/\.\w+$/, ''))
+        const job: Import = { job: ++jobs, title: titles[0], state: 'waiting', percent: 0, folder: null, problem: null, total: paths.length, finished: 0, known: 0, folders: [], failures: [] }
+        const mine = jobs
         void (async () => {
-          for (let percent = 0; percent < 100; percent += 20) { await wait(300); send('import_changed', { ...job, state: 'copying', percent }) }
-          items = [...items, item(`nuevo-${job.job}`, title, 'video')]
+          const folders: string[] = []
+          const failures: Import['failures'] = []
+          for (const [n, title] of titles.entries()) {
+            for (let percent = 0; percent < 100 && stopped < mine; percent += 20) { await wait(150); send('import_changed', { ...job, title, state: 'copying', finished: n, percent: Math.floor((n * 100 + percent) / titles.length) }) }
+            if (stopped >= mine) break
+            if (paths[n].endsWith('.gif')) { failures.push({ title, problem: 'import_unsupported' }); continue }
+            folders.push(`nuevo-${job.job}-${n}`)
+            items = [...items, item(folders[folders.length - 1], title, 'video', { tags: tag ? [tag] : [] })]
+          }
           data['library.list'] = { items }
           send('library_changed', {})
-          send('import_changed', { ...job, state: 'done', percent: 100, folder: `nuevo-${job.job}` })
+          send('import_changed', { ...job, state: stopped >= mine ? 'cancelled' : folders.length ? 'done' : 'failed', percent: 100, finished: titles.length, folders, failures })
         })()
         return job as T
       }

@@ -1,6 +1,6 @@
 # Wallpaper format (v1)
 
-> When you [import a file](app.md#importing-a-file), the app builds this folder for you. This page is for making one by hand.
+> When you [import a file](app.md#importing-files), the app builds this folder for you. This page is for making one by hand.
 
 A wallpaper is a **folder** inside the wallpapers folder, with a `manifest.json` and its files.
 
@@ -39,7 +39,7 @@ The wallpapers folder is, by default, `~/.local/share/net.decatron.MiraiShin/wal
 | `title` | yes | Text |
 | `preview` | no | Image relative to the folder (`png`, `jpg`, `jpeg`, `webp`) |
 | `author`, `source_url` | no | Text |
-| `tags` | no | List of texts |
+| `tags` | no | List of texts. They are added to the library's tags the first time the wallpaper is read. |
 
 Rules:
 - Paths must stay inside the folder: absolute paths, drive letters and `..` are rejected (`unsafe_path`). Symbolic links are not followed.

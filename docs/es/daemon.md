@@ -110,6 +110,8 @@ La biblioteca también guarda lo elegido para cada monitor y las listas.
 
 Las miniaturas se hacen cuando la app las pide, de a una y una sola vez. Las de los videos salen de un cuadro que saca libmpv, sin usar la tarjeta gráfica, en un proceso aparte que termina enseguida: un archivo raro no puede cerrar el daemon. Si el fondo trae su propia imagen (`preview`), se usa esa.
 
+Los favoritos y las etiquetas también están ahí, no en los fondos: van con el `id` del fondo, así que siguen si la carpeta cambia de nombre o el disco no está por un rato. `miraishin-ctl list` los muestra.
+
 La biblioteca es solo un índice: la verdad son las carpetas de fondos. Si el archivo de la biblioteca se daña, se aparta como `library.db.danada-<fecha>` y se reconstruye desde las carpetas.
 
 ## Ajustes (`settings.toml`)

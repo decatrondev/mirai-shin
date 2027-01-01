@@ -1,8 +1,10 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Screen } from '@mirai-shin/ui'
 import { useStore } from '../store'
-import { codeText, stateText } from '../text'
+import { codeText, stateText, weight } from '../text'
+import { Star } from '../library/Star'
+import { TagField } from '../library/TagField'
 import { useThumbnailOf } from '../thumbnails'
 import { ApplyBar } from './ApplyBar'
 import { PauseFields, PlaybackFields, usePlayback } from './Fields'
@@ -20,6 +22,7 @@ export function Panel({ selection, onAim }: { selection: Selection; onAim: (outp
   const playback = usePlayback()
   const preview = useRef<HTMLDivElement>(null)
   const title = item.title || item.folder
+  const [error, setError] = useState<string>()
 
   return (
     <aside className="panel" aria-labelledby="panel-title">
@@ -31,7 +34,12 @@ export function Panel({ selection, onAim }: { selection: Selection; onAim: (outp
             : t('panel.previewNone')}
         </p>
         <State selection={selection} />
-        <h2 id="panel-title" className="wrap">{title}</h2>
+        <div className="panel-title">
+          <h2 id="panel-title" className="wrap">{title}</h2>
+          <Star item={item} className="star" onError={setError} />
+        </div>
+        {error && <p className="is-bad" role="alert">{codeText(t, 'error', error)}</p>}
+        <TagField key={item.folder} item={item} />
         <Facts selection={selection} />
         <PlaybackFields playback={playback} />
         <PauseFields />
@@ -90,10 +98,4 @@ function Facts({ selection: { item } }: { selection: Selection }) {
   const lists = (playlists.data ?? []).filter(l => l.folders.includes(item.folder)).map(l => l.name)
   if (lists.length) rows.push([t('lists.title'), lists.join(', ')])
   return <dl className="panel-facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-}
-
-function weight(bytes: number, language: string): string {
-  const [unit, size] = bytes >= 1e9 ? ['gigabyte', 1e9] : bytes >= 1e6 ? ['megabyte', 1e6] : ['kilobyte', 1e3]
-  const value = Math.max(bytes / (size as number), .1)
-  return new Intl.NumberFormat(language, { style: 'unit', unit: unit as string, maximumFractionDigits: value < 10 ? 1 : 0 }).format(value)
 }
