@@ -61,6 +61,11 @@ fn name_of(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// El nombre para mostrar: el título que va a llevar o, si no sirve, el del archivo.
+fn shown(path: &Path) -> String {
+    codes_for(path).map_or_else(|_| name_of(path), |s| s.title)
+}
+
 fn readable(name: &str) -> String {
     Some(title_of(name))
         .filter(|t| !t.is_empty())
@@ -323,10 +328,7 @@ impl<S: Shelf> Worker<S> {
             }
             let done = status.finished;
             let source = codes_for(file);
-            status.title = match &source {
-                Ok(s) => s.title.clone(),
-                Err(_) => name_of(file),
-            };
+            status.title = shown(file);
             let result = source.map_err(str::to_string).and_then(|source| {
                 let size = std::fs::metadata(file).map_or(0, |m| m.len());
                 if let Some(known) = index.find(file, size, &stop) {
@@ -382,6 +384,8 @@ impl<S: Shelf> Worker<S> {
                 }
                 if told.elapsed() >= TELL {
                     told = Instant::now();
+                    // El número ya es el del siguiente: que el nombre también.
+                    status.title = shown(&files[status.finished as usize]);
                     self.tell(&status);
                 }
             }
