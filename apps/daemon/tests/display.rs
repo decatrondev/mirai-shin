@@ -2415,6 +2415,34 @@ fn clock(by: i64) -> i64 {
     (i64::from(now.hour() * 60 + now.minute()) + by).rem_euclid(24 * 60)
 }
 
+/// Un fondo que ya no está en la biblioteca (un disco sin conectar) no impide pasar a horas.
+#[tokio::test]
+async fn a_horas_aunque_falte_un_fondo() {
+    let t = tempfile::tempdir().unwrap();
+    let (paths, ep, screen) = lists_setup(t.path(), |lib| {
+        save_list(lib, 3600, &["rojo", "azul", "verde"]);
+    });
+    std::fs::remove_dir_all(paths.default_wallpapers_dir().join("azul")).unwrap();
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    c.call(methods::LIBRARY_RESCAN, Value::Null).await.unwrap();
+
+    // Como lo manda la app la primera vez: las franjas ya armadas, con todos los de la lista.
+    let all = json!(["rojo", "azul", "verde"]);
+    let slots = json!([{"start": 360, "folders": all}, {"start": 720, "folders": []}]);
+    let hours = |slots| json!({"id": 1, "by_hour": true, "slots": slots});
+    let r = c.call(methods::PLAYLISTS_UPDATE, hours(slots)).await;
+    let r = r.unwrap();
+    assert_eq!(r["by_hour"], true);
+    assert_eq!(r["slots"][0]["folders"], all);
+    assert_eq!(r["folders"], all, "vuelve cuando vuelva el disco");
+    // Uno que nunca estuvo en la lista sigue sin valer.
+    let slots = json!([{"start": 360, "folders": ["no-esta"]}]);
+    let r = c.call(methods::PLAYLISTS_UPDATE, hours(slots)).await;
+    assert_eq!(code(r), codes::WALLPAPER_NOT_FOUND);
+    stop(c, task).await;
+}
+
 #[tokio::test]
 async fn listas_por_hora_y_siguiente_por_monitor() {
     let t = tempfile::tempdir().unwrap();

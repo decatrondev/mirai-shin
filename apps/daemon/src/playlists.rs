@@ -698,6 +698,9 @@ fn good_slots(
     if !(1..=playlist::MAX_SLOTS).contains(&slots.len()) {
         return Err(RpcError::new(codes::PLAYLIST_SLOTS));
     }
+    // También los de la lista: al pasar a horas todavía no están en ninguna franja.
+    let in_slots = list.slots.iter().flat_map(|b| &b.folders);
+    let known: Vec<String> = list.folders.iter().chain(in_slots).cloned().collect();
     let mut out: Vec<Slot> = Vec::with_capacity(slots.len());
     for s in slots {
         let start = u16::try_from(s.start)
@@ -708,11 +711,6 @@ fn good_slots(
             return Err(RpcError::new(codes::PLAYLIST_SAME_HOUR));
         }
         let before = list.slots.iter().find(|b| b.id == s.id && s.id != 0);
-        let known: Vec<String> = list
-            .slots
-            .iter()
-            .flat_map(|b| b.folders.iter().cloned())
-            .collect();
         out.push(Slot {
             id: before.map_or(0, |b| b.id),
             start,

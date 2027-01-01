@@ -51,6 +51,7 @@ pub const ALLOWED: &[&str] = &[
     methods::PLAYLISTS_DELETE,
     methods::PLAYLISTS_PLAY,
     methods::PLAYLISTS_STOP,
+    methods::PLAYLISTS_NEXT,
     methods::STATS_WATCH,
 ];
 
@@ -309,6 +310,41 @@ mod tests {
         known.sort();
         ours.sort();
         assert_eq!(ours, known);
+    }
+
+    /// Todo el código de la interfaz, menos los datos de ejemplo, que no pasan por aquí.
+    fn app_code(dir: &std::path::Path, out: &mut String) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let ext = path.extension().and_then(|e| e.to_str());
+            if path.is_dir() {
+                app_code(&path, out);
+            } else if matches!(ext, Some("ts" | "tsx")) && !path.ends_with("demo.ts") {
+                out.push_str(&std::fs::read_to_string(&path).unwrap());
+            }
+        }
+    }
+
+    /// Un botón que pide algo sin permiso da error en la app real, y en la de ejemplo no se nota.
+    #[test]
+    fn la_interfaz_tiene_permiso_para_todo_lo_que_pide() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut app = String::new();
+        app_code(&root.join("apps/app/src"), &mut app);
+        let protocol = std::fs::read_to_string(root.join("crates/ipc/src/protocol.rs")).unwrap();
+        let methods = protocol.split_once("pub mod methods {").unwrap().1;
+        let asked: Vec<&str> = methods
+            .split_once("\n}")
+            .unwrap()
+            .0
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("pub const ")?.split('"').nth(1))
+            .filter(|m| app.contains(&format!("'{m}'")))
+            .collect();
+        assert!(asked.contains(&methods::PLAYLISTS_NEXT), "{asked:?}");
+        assert!(asked.len() > 20, "{asked:?}");
+        let missing: Vec<_> = asked.iter().filter(|m| !ALLOWED.contains(m)).collect();
+        assert!(missing.is_empty(), "falta en ALLOWED: {missing:?}");
     }
 
     #[test]
