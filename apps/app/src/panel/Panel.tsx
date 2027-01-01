@@ -9,6 +9,7 @@ import { useThumbnailOf } from '../thumbnails'
 import { ApplyBar } from './ApplyBar'
 import { PauseFields, PlaybackFields, usePlayback } from './Fields'
 import type { Selection } from './selection'
+import type { Apply } from './useApply'
 import { FitImage } from '../monitors/FitImage'
 import { modeOf } from '../monitors/arrange'
 
@@ -16,7 +17,7 @@ import { modeOf } from '../monitors/arrange'
 export const PREVIEW: [number, number] = [16.8, 12.6]
 
 /** El fondo elegido: cómo queda en el monitor, sus datos y sus controles. «Aplicar» queda fijo al pie. */
-export function Panel({ selection, onAim }: { selection: Selection; onAim: (output: string | null) => void }) {
+export function Panel({ selection, onAim, applying }: { selection: Selection; onAim: (output: string | null) => void; applying: Apply }) {
   const { t } = useTranslation()
   const { item, output, number } = selection
   const playback = usePlayback()
@@ -44,7 +45,7 @@ export function Panel({ selection, onAim }: { selection: Selection; onAim: (outp
         <PlaybackFields playback={playback} />
         <PauseFields />
       </div>
-      <ApplyBar selection={selection} onAim={onAim} preview={preview} />
+      <ApplyBar selection={selection} onAim={onAim} applying={applying} preview={preview} />
     </aside>
   )
 }

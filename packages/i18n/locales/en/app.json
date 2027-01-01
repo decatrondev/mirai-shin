@@ -57,7 +57,7 @@
         },
         {
           "title": "Apply it",
-          "text": "Click “$t(panel.apply)”, or “$t(panel.applyAll)” if you picked all the monitors. You can close this window now: the wallpaper stays."
+          "text": "Click “$t(panel.apply)”, or “$t(panel.applyAll)” if you picked all the monitors. You can also drag the thumbnail onto a monitor under “$t(panel.applyIn)”. You can close this window now: the wallpaper stays."
         },
         {
           "title": "Make it come back on its own",

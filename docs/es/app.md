@@ -32,6 +32,8 @@ Al elegir una miniatura, el panel de la derecha muestra ese fondo dentro del mon
 1. En «Aplicar en», al pie del panel, elige el monitor, o «Todos». Las miniaturas de la biblioteca toman su forma: se recortan como va a quedar.
 2. Haz clic en «Aplicar fondo», o «Aplicar en todos» si elegiste «Todos». Si el video necesita una [copia compatible](daemon.md#copias-compatibles-de-los-videos), el botón muestra cuánto falta y mientras tanto sigue el fondo de antes.
 
+También puedes arrastrar la miniatura hasta uno de los monitores de «Aplicar en»: al soltarla, se aplica ahí. Con Escape se cancela.
+
 El fondo se acomoda como esté elegido en ese monitor; al principio, llena la pantalla y se recorta lo que sobra. Se cambia en [Monitores](#monitores). Con «Todos», un monitor que conectes después también lo recibe. Si no se pudo mostrar, el panel dice por qué y el botón pasa a «Intentar otra vez». Si en tu escritorio todavía no se pueden mostrar los fondos, lo que elijas se guarda para todos los monitores.
 
 **Velocidad y brillo** valen para los videos de todos los monitores; las imágenes no cambian. «Volver a lo normal» deja los dos como al principio.

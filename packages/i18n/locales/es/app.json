@@ -57,7 +57,7 @@
         },
         {
           "title": "Aplícalo",
-          "text": "Pulsa «$t(panel.apply)», o «$t(panel.applyAll)» si marcaste todos los monitores. Ya puedes cerrar esta ventana: el fondo sigue puesto."
+          "text": "Pulsa «$t(panel.apply)», o «$t(panel.applyAll)» si marcaste todos los monitores. También puedes arrastrar la miniatura hasta un monitor de «$t(panel.applyIn)». Ya puedes cerrar esta ventana: el fondo sigue puesto."
         },
         {
           "title": "Haz que vuelva solo",

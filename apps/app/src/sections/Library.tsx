@@ -11,19 +11,20 @@ import { ImportRows } from '../library/ImportRows'
 import { Star, StarIcon } from '../library/Star'
 import { TagBar } from '../library/TagBar'
 import { tagsInUse } from '../library/tags'
+import { useCarry } from '../library/useCarry'
 import type { LibraryItem } from '../types'
 import { RemoveDialog } from './RemoveDialog'
 
 const FILTERS = ['all', 'video', 'image'] as const
 type Filter = typeof FILTERS[number]
 
-type Props = { search: string; onClear: () => void; selection?: Selection; onPick: (folder: string) => void }
+type Props = { search: string; onClear: () => void; selection?: Selection; onPick: (folder: string) => void; onDrop: (folder: string, output: string) => void }
 
 export function Library(props: Props) {
   return <DaemonGate><Loaded {...props} /></DaemonGate>
 }
 
-function Loaded({ search, onClear, selection, onPick }: Props) {
+function Loaded({ search, onClear, selection, onPick, onDrop }: Props) {
   const { t } = useTranslation()
   const { backend, status, library, outputs, playlists, imports, reload } = useStore()
   const [filter, setFilter] = useState<Filter>('all')
@@ -33,6 +34,7 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string>()
   const [removing, setRemoving] = useState<LibraryItem>()
+  const carry = useCarry(onDrop)
 
   const rescan = async () => {
     setReading(true)
@@ -134,7 +136,7 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
           {items.map(i => (
             <Tile
               key={i.folder} item={i} screens={screensOf(i)} fresh={fresh.has(i.folder)} picked={i.folder === selection?.item.folder}
-              onPick={() => onPick(i.folder)} onRemove={() => setRemoving(i)} onError={setMarkError}
+              onPick={() => onPick(i.folder)} onRemove={() => setRemoving(i)} onError={setMarkError} carry={carry}
             />
           ))}
         </ul>
@@ -160,9 +162,9 @@ function Loaded({ search, onClear, selection, onPick }: Props) {
   )
 }
 
-type TileProps = { item: LibraryItem; screens: number[]; fresh: boolean; picked: boolean; onPick: () => void; onRemove: () => void; onError: (code?: string) => void }
+type TileProps = { item: LibraryItem; screens: number[]; fresh: boolean; picked: boolean; onPick: () => void; onRemove: () => void; onError: (code?: string) => void; carry: ReturnType<typeof useCarry> }
 
-function Tile({ item, screens, fresh, picked, onPick, onRemove, onError }: TileProps) {
+function Tile({ item, screens, fresh, picked, onPick, onRemove, onError, carry }: TileProps) {
   const { t } = useTranslation()
   const { thumbnails } = useStore()
   const [ref, thumb] = useThumbnail<HTMLLIElement>(thumbnails, item.folder)
@@ -170,7 +172,7 @@ function Tile({ item, screens, fresh, picked, onPick, onRemove, onError }: TileP
   const kind = t(`library.${item.kind === 'video' ? 'video' : 'image'}`)
   return (
     <li ref={ref} className="tile">
-      <button type="button" className="tile-pick" aria-pressed={picked} onClick={onPick}>
+      <button type="button" className="tile-pick" aria-pressed={picked} onClick={onPick} onPointerDown={carry(item.folder)}>
         <span className="thumb">
           {thumb?.jpeg && <img src={`data:image/jpeg;base64,${thumb.jpeg}`} alt="" draggable={false} />}
           {thumb?.state === 'failed' && <span className="thumb-note">{codeText(t, 'thumbnail', thumb.problem ?? '')}</span>}
