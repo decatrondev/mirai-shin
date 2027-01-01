@@ -173,7 +173,7 @@ h1 { font: 600 2rem/1.1 var(--head); font-stretch: 80%; margin: 0; }
 .apply-screens input:checked + .mini-all { box-shadow: 0 0 0 2px var(--accent); }
 .apply-screens input:focus-visible + .mini-all { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-.apply { display: grid; gap: .7rem; padding: 1rem 1.5rem 1.2rem; border-top: 1px solid var(--line); }
+.apply { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; padding: 1rem 1.5rem 1.2rem; border-top: 1px solid var(--line); }
 .apply p { margin: 0; font-size: .93rem; }
 .apply-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; white-space: nowrap; }
 .apply-head b { font-weight: 600; } .apply-head span { color: var(--muted); font-size: .88rem; overflow: hidden; text-overflow: ellipsis; }
@@ -185,7 +185,7 @@ h1 { font: 600 2rem/1.1 var(--head); font-stretch: 80%; margin: 0; }
 .mini b { position: absolute; left: .25rem; bottom: .2rem; min-width: 1.25rem; padding: 0 .3rem; text-align: center; font-size: .78rem; line-height: 1.25rem; color: #fff; background: rgba(12, 14, 18, .82); border-radius: 99rem; }
 .apply-screens input:checked + .mini { box-shadow: 0 0 0 2px var(--accent); }
 .apply-screens input:focus-visible + .mini { outline: 2px solid var(--accent); outline-offset: 3px; }
-.apply > .ms-action, .apply > .ms-ghost { width: 100%; }
+.apply > .ms-action, .apply > .ms-ghost { width: 100%; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .ms-action[aria-disabled="true"] { background: var(--hover); color: var(--muted); cursor: default; filter: none; }
 .fly { position: fixed; z-index: 4; object-fit: cover; border-radius: .25rem; transform-origin: 0 0; pointer-events: none; }
 
