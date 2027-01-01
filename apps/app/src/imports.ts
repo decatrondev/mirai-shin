@@ -25,6 +25,8 @@ export type Imports = {
   closeFolder: () => void
   addFolder: (path: string, subfolders: boolean, tag: string | null) => Promise<void>
   cancel: () => void
+  /** Ya se pidió cancelar todo lo que queda. Si entra otra importación, se puede volver a pedir. */
+  cancelling: boolean
   dismiss: (job: Import['job']) => void
   clearFailures: () => void
 }
@@ -38,6 +40,8 @@ export function useImports(backend: Backend, daemon: DaemonState): Imports {
   const [failures, setFailures] = useState<Failure[]>([])
   const [looking, setLooking] = useState(0)
   const [folders, setFolders] = useState<FolderAsk[]>([])
+  /** Las importaciones que se pidió cancelar. */
+  const [stopping, setStopping] = useState<Import['job'][]>([])
   const asks = useRef(0)
   const now = useRef(list)
   useEffect(() => { now.current = list }, [list])
@@ -70,6 +74,8 @@ export function useImports(backend: Backend, daemon: DaemonState): Imports {
     if (daemon.state !== 'off') return
     const cut = now.current.filter(running)
     setList(l => l.filter(i => !running(i)))
+    // Al volver a encenderse, el servicio numera otra vez desde el principio.
+    setStopping([])
     fail(cut.map(i => ({ title: i.title, problem: 'daemon_off', more: (i.total ?? 1) - (i.finished ?? 0) - 1 })))
   }, [backend, daemon.state, start, fail])
 
@@ -93,11 +99,16 @@ export function useImports(backend: Backend, daemon: DaemonState): Imports {
   const addFolder = useCallback(async (folder: string, subfolders: boolean, tag: string | null) => {
     start(await backend.call<Import>('library.import', { folder, subfolders, tag }))
   }, [backend, start])
-  const cancel = useCallback(() => { void backend.call('library.cancel').catch(() => {}) }, [backend])
+  const cancel = useCallback(() => {
+    setStopping(now.current.filter(running).map(i => i.job))
+    // Si el pedido no llegó, el botón vuelve a encenderse.
+    backend.call('library.cancel').catch(() => setStopping([]))
+  }, [backend])
+  const cancelling = list.filter(running).every(i => stopping.includes(i.job))
   const clearFailures = useCallback(() => setFailures([]), [])
 
   return useMemo(
-    () => ({ list, failures, looking: looking > 0, folder: folders[0], add, drop, askFolder, closeFolder, addFolder, cancel, dismiss, clearFailures }),
-    [list, failures, looking, folders, add, drop, askFolder, closeFolder, addFolder, cancel, dismiss, clearFailures],
+    () => ({ list, failures, looking: looking > 0, folder: folders[0], add, drop, askFolder, closeFolder, addFolder, cancel, cancelling, dismiss, clearFailures }),
+    [list, failures, looking, folders, add, drop, askFolder, closeFolder, addFolder, cancel, cancelling, dismiss, clearFailures],
   )
 }

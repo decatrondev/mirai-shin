@@ -27,8 +27,7 @@ function Looking() {
 
 function Going() {
   const { t } = useTranslation()
-  const { imports: { list, cancel } } = useStore()
-  const [asked, setAsked] = useState(false)
+  const { imports: { list, cancel, cancelling } } = useStore()
   const going = list.filter(running)
   const now = going.find(i => i.state === 'copying') ?? going[0]
   const total = going.reduce((n, i) => n + (i.total ?? 1), 0)
@@ -39,7 +38,7 @@ function Going() {
   return (
     <Row
       state="copying" title={title}
-      action={<button type="button" className="ms-ghost" disabled={asked} onClick={() => { setAsked(true); cancel() }}>{t(asked ? 'import.cancelling' : 'import.cancel')}</button>}
+      action={<button type="button" className="ms-ghost" disabled={cancelling} onClick={cancel}>{t(cancelling ? 'import.cancelling' : 'import.cancel')}</button>}
     >
       {total > 1 && <p className="wrap">{now.title}</p>}
       <progress max={100} value={percent} aria-label={title} />
