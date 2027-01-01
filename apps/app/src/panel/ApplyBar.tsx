@@ -4,31 +4,28 @@ import { useStore } from '../store'
 import { codeText, shownText, stateText } from '../text'
 import { useThumbnailOf } from '../thumbnails'
 import { FitImage } from '../monitors/FitImage'
-import { modeOf } from '../monitors/arrange'
 import type { Output } from '../types'
 import type { Selection } from './selection'
+import type { Apply } from './useApply'
 import { AddToList } from '../lists/AddToList'
 
 /** Alto en `rem` del monitor más alto; los demás salen a escala. */
 const TALL = 3.4
 
-type Props = { selection: Selection; onAim: (output: string | null) => void; preview: RefObject<HTMLDivElement | null> }
+type Props = { selection: Selection; onAim: (output: string | null) => void; applying: Apply; preview: RefObject<HTMLDivElement | null> }
 
 /** A qué monitor va, y el botón. Siempre a la vista. */
-export function ApplyBar({ selection: { item, output, all, number }, onAim, preview }: Props) {
+export function ApplyBar({ selection: { item, output, all, number }, onAim, applying: { busy, failed, apply: put }, preview }: Props) {
   const { t } = useTranslation()
-  const { backend, outputs, thumbnails, reloadOutputs } = useStore()
-  const [busy, setBusy] = useState(false)
-  // El error es de ese fondo en ese monitor: al elegir otro, no se muestra.
-  const [failed, setFailed] = useState<{ key: string; code: string }>()
+  const { outputs, thumbnails } = useStore()
   const [adding, setAdding] = useState(false)
   const row = useRef<HTMLDivElement>(null)
   const screens = outputs.data?.items ?? []
-  const key = `${item.folder}\n${all ? '' : output?.name ?? ''}`
 
   // Los monitores que cambiarían.
   const targets = all ? screens : output ? [output] : []
   const everywhere = all || !output
+  const to = everywhere ? null : output.name
   const here = targets.every(o => o.wallpaper === item.folder) && (!everywhere || outputs.data?.all === item.folder)
   const copying = here ? targets.find(o => o.copy_progress != null)?.copy_progress : undefined
   // Si lo puso una lista, aplicarlo lo deja fijo.
@@ -42,18 +39,9 @@ export function ApplyBar({ selection: { item, output, all, number }, onAim, prev
 
   const apply = async () => {
     if (!idle) return
-    setBusy(true)
-    setFailed(undefined)
-    try {
-      await backend.call('wallpaper.set', { folder: item.folder, output: everywhere ? undefined : output.name, mode: modeOf(targets) })
-      const target = row.current?.querySelector('input:checked + *')
-      if (preview.current && target) fly(preview.current, target, thumbnails.get(item.folder)?.jpeg)
-    } catch (e) {
-      setFailed({ key, code: String(e) })
-    }
-    // Sin escritorio donde mostrarlo no hay aviso: se pide. El botón espera a saber cómo quedó.
-    await reloadOutputs()
-    setBusy(false)
+    if (!await put(item.folder, to)) return
+    const target = row.current?.querySelector('input:checked + *')
+    if (preview.current && target) fly(preview.current, target, thumbnails.get(item.folder)?.jpeg)
   }
 
   return (
@@ -65,7 +53,8 @@ export function ApplyBar({ selection: { item, output, all, number }, onAim, prev
       {screens.length > 0
         ? <Screens labelledBy="apply-in" aimed={all ? null : output?.name} onAim={onAim} all={screens.length > 1} ref={row} />
         : outputs.data && <p className="muted">{t('panel.noScreens')}</p>}
-      {failed?.key === key && <p className="is-bad" role="alert">{codeText(t, 'error', failed.code)}</p>}
+      {/* El error es de ese fondo en ese monitor: al elegir otro, no se muestra. */}
+      {failed?.folder === item.folder && failed.output === to && <p className="is-bad" role="alert">{codeText(t, 'error', failed.code)}</p>}
       {/* `aria-disabled` y no `disabled`: así el foco no se pierde al aplicar. */}
       <button type="button" className="ms-action" aria-disabled={!idle} onClick={() => void apply()}><span role="status">{text}</span></button>
       <button type="button" className="ms-ghost" onClick={() => setAdding(true)}>{t('lists.addTo')}</button>
@@ -114,7 +103,7 @@ function Mini({ name, output: o, number, height, checked, onAim }: { name: strin
   const title = shownText(t, library.data, o)
   const label = `${t('monitors.number', { number })}: ${title}${stateText(t, o) ? `. ${stateText(t, o)}` : ''}`
   return (
-    <label title={label}>
+    <label title={label} data-output={o.name}>
       <input type="radio" name={name} checked={checked} onChange={onAim} aria-label={label} />
       <span className="mini" data-paused={o.paused ? true : undefined} style={{ width: `${height * o.width / o.height}rem`, height: `${height}rem` }}>
         <FitImage thumb={thumb} output={o} mode={o.mode} shown />

@@ -32,6 +32,8 @@ When you choose a thumbnail, the panel on the right shows that wallpaper inside 
 1. Under "Apply to", at the bottom of the panel, choose the monitor, or "All". The library thumbnails take its shape: they are cropped the way it will look.
 2. Click "Apply wallpaper", or "Apply to all" if you chose "All". If the video needs a [compatible copy](daemon.md#compatible-copies-of-videos), the button shows the progress and the previous wallpaper stays until then.
 
+You can also drag the thumbnail onto one of the monitors under "Apply to": it is applied there when you drop it. Escape cancels.
+
 The wallpaper fits the way that monitor is set to; at first, it fills the screen and what does not fit is cropped. You can change it in [Monitors](#monitors). With "All", a monitor you connect later gets it too. If it could not be shown, the panel says why and the button becomes "Try again". If wallpapers cannot be shown on your desktop yet, what you choose is saved for every monitor.
 
 **Speed and brightness** apply to the videos on every monitor; images do not change. "Back to normal" resets both.

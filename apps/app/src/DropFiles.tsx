@@ -15,6 +15,13 @@ export function DropFiles({ onDrop }: { onDrop: () => void }) {
     if (on) drop(paths)
   }), [backend, on, drop, onDrop])
 
+  // Arrastrar algo de la propia ventana (una imagen, un texto marcado) no es traer archivos.
+  useEffect(() => {
+    const own = (e: DragEvent) => e.preventDefault()
+    window.addEventListener('dragstart', own)
+    return () => window.removeEventListener('dragstart', own)
+  }, [])
+
   if (!over) return null
   return (
     <div className="drop" role="status">

@@ -5,6 +5,7 @@ import { StoreContext, useDaemon } from './store'
 import { ListPanel } from './lists/ListPanel'
 import { Panel } from './panel/Panel'
 import { useSelection } from './panel/selection'
+import { useApply } from './panel/useApply'
 import { MonitorPanel } from './monitors/MonitorPanel'
 import { DropFiles } from './DropFiles'
 import { FolderDialog } from './library/FolderDialog'
@@ -32,6 +33,9 @@ export function App({ backend }: { backend: Backend }) {
   const scrolled = useRef(0)
   const [search, setSearch] = useState('')
   const { selection, pick, aim, aimed } = useSelection(store)
+  const applying = useApply(store)
+  // Soltar una miniatura en un monitor: el panel pasa a mostrar eso, con su avance o su error.
+  const drop = (folder: string, output: string) => { pick(folder); aim(output); void applying.apply(folder, output) }
   const detail = section === 'library' && !guide ? selection : undefined
   const [listId, pickList] = useState<number>()
   // Sin elegir: la que se está usando, o la primera.
@@ -73,13 +77,13 @@ export function App({ backend }: { backend: Backend }) {
           {/* Con la guía abierta la sección sigue ahí, escondida: al volver está como se dejó. */}
           <div className="section" hidden={guide}>
             {section === 'explore' && <Explore onGo={go} />}
-            {section === 'library' && <Library search={search} onClear={() => setSearch('')} selection={selection} onPick={pick} />}
+            {section === 'library' && <Library search={search} onClear={() => setSearch('')} selection={selection} onPick={pick} onDrop={drop} />}
             {section === 'lists' && <Lists list={list} onPick={pickList} onLibrary={toLibrary} />}
             {section === 'monitors' && <Monitors aimed={aimed} onAim={aim} />}
             {section === 'settings' && <Settings {...language} />}
           </div>
         </main>
-        {detail && <Panel selection={detail} onAim={aim} />}
+        {detail && <Panel selection={detail} onAim={aim} applying={applying} />}
         {listPanel && <ListPanel key={listPanel.id} list={listPanel} />}
         {monitors && <MonitorPanel aimed={aimed} onChange={toLibrary} />}
         <StatusBar />
