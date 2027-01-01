@@ -82,6 +82,7 @@ export function useDaemon(backend: Backend): Store {
 
   useEffect(() => backend.onEvent((name, data) => {
     if (name === 'library_changed') { void loadLibrary(); void loadStatus(); thumbnails.refresh() }
+    if (name === 'marks_changed') void loadLibrary()
     if (name === 'thumbnail_ready') thumbnails.ready((data as { folder: string }).folder)
     if (name === 'outputs_changed') { void loadOutputs(); void loadStatus() }
     if (name === 'settings_changed') void loadStatus()

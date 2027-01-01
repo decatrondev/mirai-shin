@@ -380,6 +380,12 @@ fn print_human(lang: Language, method: &str, value: Value) {
             }
             for item in list.items {
                 let title = item.title.unwrap_or_else(|| item.folder.clone());
+                let star = if item.favorite { "★ " } else { "" };
+                let tags = if item.tags.is_empty() {
+                    String::new()
+                } else {
+                    format!("  ({})", item.tags.join(", "))
+                };
                 let kind = item.kind.unwrap_or_else(|| "-".into());
                 if item.valid {
                     let newer = if item.newer_schema {
@@ -387,7 +393,7 @@ fn print_human(lang: Language, method: &str, value: Value) {
                     } else {
                         String::new()
                     };
-                    println!("  {title}  [{kind}]  {}{newer}", item.folder);
+                    println!("  {star}{title}  [{kind}]  {}{tags}{newer}", item.folder);
                 } else {
                     println!(
                         "✗ {title}  [{kind}]  {} — {}: {}",

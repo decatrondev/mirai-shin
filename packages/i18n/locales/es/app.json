@@ -1,6 +1,19 @@
 {
-  "nav": { "label": "Secciones", "explore": "Explorar", "library": "Mi biblioteca", "lists": "Listas", "monitors": "Monitores", "settings": "Ajustes" },
-  "window": { "minimize": "Minimizar", "maximize": "Maximizar", "restore": "Restaurar", "close": "Cerrar", "search": "Buscar en tu biblioteca" },
+  "nav": {
+    "label": "Secciones",
+    "explore": "Explorar",
+    "library": "Mi biblioteca",
+    "lists": "Listas",
+    "monitors": "Monitores",
+    "settings": "Ajustes"
+  },
+  "window": {
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "close": "Cerrar",
+    "search": "Buscar en tu biblioteca"
+  },
   "daemon": {
     "connecting": "Conectando…",
     "on": "Servicio encendido",
@@ -31,8 +44,8 @@
       "lead": "Aquí están los videos y las imágenes que puedes poner de fondo.",
       "steps": [
         {
-          "title": "Importa un archivo",
-          "text": "Usa «$t(import.button)» o arrástralo a esta ventana. Se guarda una copia: tu original no se toca."
+          "title": "Importa tus archivos",
+          "text": "Usa «$t(import.button)» o «$t(import.folder)», o arrástralos a esta ventana. Se guarda una copia: los originales no se tocan."
         },
         {
           "title": "Elige un fondo",
@@ -59,10 +72,15 @@
         {
           "title": "Varios fondos que cambian solos",
           "text": "En el panel de cada fondo, usa «$t(lists.addTo)». Después ve a $t(nav.lists) y ponla en uso."
+        },
+        {
+          "title": "Encontrar rápido lo que te gusta",
+          "text": "Marca la estrella de tus preferidos y pulsa «$t(marks.favorites)». Para agrupar por tema, escribe etiquetas en el panel de cada fondo y elígelas sobre la grilla."
         }
       ],
       "notes": [
         "Sirven videos mp4, webm y mkv, e imágenes png, jpg, jpeg y webp.",
+        "Un archivo que ya tienes no se copia otra vez.",
         "Los videos se reproducen sin sonido.",
         "Si un video está quieto, puede estar en pausa para ahorrar energía. En $t(nav.monitors) dice por qué.",
         "La velocidad, el brillo y las pausas valen para los videos de todos los monitores.",
@@ -215,11 +233,11 @@
     "video": "Video",
     "newer": "Hecho con una versión más nueva de {{brand}}",
     "emptyTitle": "Tu biblioteca está vacía",
-    "emptyText": "Importa un video o una imagen, o arrástralo a esta ventana. Se guarda una copia: tu archivo original no se toca.",
+    "emptyText": "Importa videos e imágenes, o arrástralos a esta ventana. Se guarda una copia: tus archivos originales no se tocan.",
     "noFolderTitle": "No se encuentra tu carpeta de fondos",
     "noFolderText": "La carpeta {{folder}} no existe. Si está en un disco externo, conéctalo y vuelve a leerla.",
     "noMatchTitle": "Nada con «{{text}}»",
-    "noMatchText": "Ningún fondo de tu biblioteca tiene ese nombre.",
+    "noMatchText": "Ningún fondo de tu biblioteca tiene ese nombre ni esa etiqueta.",
     "clearSearch": "Borrar la búsqueda",
     "inUse_one": "En el monitor {{screens}}",
     "inUse_other": "En los monitores {{screens}}",
@@ -232,10 +250,30 @@
     "none_all": "Ningún fondo se puede usar",
     "none_video": "Todavía no tienes videos",
     "none_image": "Todavía no tienes imágenes",
-    "noneText": "Con «Importar archivo» agregas uno, o arrástralo a esta ventana.",
+    "noneText": "Con «$t(import.button)» agregas, o arrástralos a esta ventana.",
     "problems_one": "{{count}} fondo con problemas",
     "problems_other": "{{count}} fondos con problemas",
     "problemsText": "Están en tu carpeta, pero no se pueden usar. No se borró nada."
+  },
+  "marks": {
+    "favorites": "Favoritos",
+    "favoriteLabel": "Favorito: «{{title}}»",
+    "favoriteOn": "Agregar a favoritos",
+    "favoriteOff": "Sacar de favoritos",
+    "tags": "Etiquetas",
+    "filter": "Filtrar por etiqueta",
+    "all": "Ver todas",
+    "less": "Ver menos",
+    "placeholder": "Nueva etiqueta",
+    "add": "Añadir",
+    "ideas": "Etiquetas que ya usas",
+    "remove": "Quitar la etiqueta «{{tag}}»",
+    "full": "Un fondo lleva hasta {{count}} etiquetas.",
+    "noneTitle": "Todavía no tienes favoritos",
+    "noneText": "Marca la estrella de un fondo, en su miniatura o en su panel, y aparece aquí.",
+    "noMatchTitle": "Ningún fondo cumple con todo lo elegido",
+    "noMatchText": "Con varias etiquetas salen solo los fondos que las tienen todas.",
+    "showAll": "Mostrar todos"
   },
   "panel": {
     "preview": "Así se ve en el monitor {{number}} ({{width}}×{{height}})",
@@ -323,19 +361,63 @@
     "light_other": "No se pudo hacer la copia liviana (código: {{code}}). Con esa regla, el video se pausa."
   },
   "import": {
-    "button": "Importar archivo",
+    "button": "Importar archivos",
     "files": "Videos e imágenes",
     "dropTitle": "Suelta para importar",
-    "dropText": "Se copia a tu biblioteca. El original no se toca.",
+    "dropText": "Archivos o carpetas. Se copian a tu biblioteca: los originales no se tocan.",
     "dropOffTitle": "El servicio de fondos está apagado",
-    "dropOffText": "Enciéndelo y vuelve a arrastrar el archivo.",
+    "dropOffText": "Enciéndelo y vuelve a soltarlos.",
     "waiting": "«{{title}}» espera su turno",
-    "waitingMany": "{{count}} archivos esperan su turno",
-    "doneMany": "{{count}} fondos nuevos ya están en tu biblioteca",
     "copying": "Importando «{{title}}»: {{percent}} %",
     "done": "«{{title}}» ya está en tu biblioteca",
     "failed": "No se pudo importar «{{title}}»",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "folder": "Importar carpeta",
+    "copyingMany": "Importando {{n}} de {{total}}",
+    "cancel": "Cancelar",
+    "cancelling": "Cancelando…",
+    "cancelled": "Importación cancelada",
+    "doneMany_one": "{{count}} fondo nuevo ya está en tu biblioteca",
+    "doneMany_other": "{{count}} fondos nuevos ya están en tu biblioteca",
+    "known": "«{{title}}» ya estaba en tu biblioteca: no se copió otra vez",
+    "knownMany_one": "{{count}} ya estaba en tu biblioteca: no se copió otra vez",
+    "knownMany_other": "{{count}} ya estaban en tu biblioteca: no se copiaron otra vez",
+    "failedMore_one": "No se pudo importar «{{title}}» ni {{count}} más",
+    "failedMore_other": "No se pudo importar «{{title}}» ni {{count}} más",
+    "failedMany_one": "No se pudo importar {{count}} archivo",
+    "failedMany_other": "No se pudieron importar {{count}} archivos",
+    "show": "Ver cuáles",
+    "hide": "Ocultar"
+  },
+  "folder": {
+    "title": "Importar «{{name}}»",
+    "looking": "Viendo qué hay…",
+    "images_one": "{{count}} imagen",
+    "images_other": "{{count}} imágenes",
+    "videos_one": "{{count}} video",
+    "videos_other": "{{count}} videos",
+    "found_one": "{{count}} fondo nuevo: {{kinds}}. Ocupa {{size}}.",
+    "found_other": "{{count}} fondos nuevos: {{kinds}}. Ocupan {{size}}.",
+    "none": "No hay fondos nuevos para importar.",
+    "known_one": "{{count}} no se copia: ya está en tu biblioteca o se repite.",
+    "known_other": "{{count}} no se copian: ya están en tu biblioteca o se repiten.",
+    "unsupported_one": "{{count}} archivo no se puede usar como fondo.",
+    "unsupported_other": "{{count}} archivos no se pueden usar como fondo.",
+    "ready_one": "{{count}} carpeta ya es un fondo armado. Para usarla, cópiala entera a tu carpeta de fondos.",
+    "ready_other": "{{count}} carpetas ya son fondos armados. Para usarlas, cópialas enteras a tu carpeta de fondos.",
+    "noSpace": "No hay espacio en el disco: ocupan {{size}} y quedan {{free}} libres.",
+    "tooMany": "Tiene demasiados archivos: se importan hasta {{count}} por vez. Elige una carpeta más chica.",
+    "below": "Incluir las subcarpetas",
+    "belowMore_one": "{{count}} fondo más",
+    "belowMore_other": "{{count}} fondos más",
+    "belowKnown": "Ahí no hay fondos nuevos",
+    "belowTooMany": "Son demasiados: se importan hasta {{count}} por vez",
+    "tag": "Ponerles la etiqueta «{{tag}}»",
+    "tagKnown": "También a los que ya están en tu biblioteca",
+    "go_one": "Importar {{count}} fondo",
+    "go_other": "Importar {{count}} fondos",
+    "goNone": "Importar",
+    "onlyTag": "Poner la etiqueta"
   },
   "remove": {
     "button": "Quitar",
@@ -361,7 +443,7 @@
     "other": "Sin miniatura"
   },
   "issue": {
-    "missing_manifest": "Falta el archivo manifest.json, que dice qué fondo es. Si esta carpeta no es un fondo, muévela a otro lugar. Si es un video o una imagen tuya, usa «Importar archivo».",
+    "missing_manifest": "Falta el archivo manifest.json, que dice qué fondo es. Si esta carpeta no es un fondo, muévela a otro lugar. Si es un video o una imagen tuya, usa «Importar archivos».",
     "unreadable_manifest": "El archivo manifest.json existe, pero no se puede leer. Revisa sus permisos.",
     "invalid_json": "El archivo manifest.json está mal escrito (no es JSON válido).",
     "not_an_object": "El archivo manifest.json está mal escrito (tiene que empezar con una llave).",
@@ -587,7 +669,7 @@
     "folderBusy": "Leyendo la carpeta…",
     "folderUsual": "Volver a la de siempre",
     "folderChanged": "Listo. Los fondos de antes siguen en {{folder}}: si vuelves a esa carpeta, aparecen otra vez.",
-    "folderNone": "En esta carpeta todavía no hay fondos. Cada fondo va en su propia carpeta; con «Importar archivo» se arma sola.",
+    "folderNone": "En esta carpeta todavía no hay fondos. Cada fondo va en su propia carpeta; con «Importar archivos» se arma sola.",
     "folderLost_one": "El fondo del monitor {{screens}} no está en esta carpeta, así que ahí se ve un color liso. No es un error: elige otro en Monitores, o vuelve a la carpeta de antes.",
     "folderLost_other": "Los fondos de los monitores {{screens}} no están en esta carpeta, así que ahí se ve un color liso. No es un error: elige otros en Monitores, o vuelve a la carpeta de antes.",
     "videos": "Videos",
@@ -634,14 +716,17 @@
     "power_ac": "con cargador",
     "power_battery": "con batería"
   },
-  "status": { "label": "Estado", "noScreens": "Ningún monitor con fondo" },
+  "status": {
+    "label": "Estado",
+    "noScreens": "Ningún monitor con fondo"
+  },
   "usage": {
     "cpu": "CPU",
     "gpu": "GPU",
     "memory": "RAM",
     "none": "no disponible",
-    "percent": "{{n}}\u00a0%",
-    "under": "menos de {{n}}\u00a0%",
+    "percent": "{{n}} %",
+    "under": "menos de {{n}} %",
     "service": "Servicio",
     "plasma": "Plasma (todo el escritorio)",
     "waiting": "Midiendo el consumo…",
@@ -697,7 +782,7 @@
     "daemon_start_failed": "El sistema no dejó encender el servicio de fondos. Revisa si tu antivirus lo bloqueó, o vuelve a instalar {{brand}}.",
     "unknown_method": "El servicio de fondos es de una versión anterior y no sabe hacer esto. Reinicia el equipo para que tome su lugar el nuevo.",
     "import_not_found": "No se encuentra el archivo, o no hay permiso para leerlo.",
-    "import_is_folder": "Es una carpeta. Arrastra los archivos de a uno o varios, no la carpeta.",
+    "import_is_folder": "Es una carpeta. Usa «$t(import.folder)».",
     "import_unsupported": "Ese formato no se puede usar. Sirven videos mp4, webm y mkv, e imágenes png, jpg y webp.",
     "file_damaged": "El archivo está dañado o incompleto, o no es lo que dice su nombre. Vuelve a bajarlo o copiarlo.",
     "image_too_large": "La imagen es demasiado grande (más de 67 millones de píxeles). Achícala e impórtala otra vez.",
@@ -709,6 +794,8 @@
     "remove_failed": "El sistema no dejó borrar el fondo: puede que otro programa lo esté usando. No se borró nada. Inténtalo otra vez en un momento.",
     "other": "Algo salió mal en el servicio de fondos (código: {{code}}). Inténtalo otra vez.",
     "playlist_same_hour": "Dos franjas no pueden empezar a la misma hora.",
-    "playlist_slots": "Tiene que haber de 1 a 24 franjas."
+    "playlist_slots": "Tiene que haber de 1 a 24 franjas.",
+    "import_own_folder": "Esa es tu carpeta de fondos, o está dentro: lo que tiene ya es tu biblioteca.",
+    "import_too_many": "Son demasiados archivos para importar de una vez. Elige una carpeta más chica."
   }
 }

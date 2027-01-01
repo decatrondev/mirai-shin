@@ -8,10 +8,11 @@
 
 use chrono::{DateTime, Utc};
 use miraishin_core::manifest::{self, Issue};
+use miraishin_core::tags;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Migraciones en orden. La posición + 1 es la versión que deja la base.
@@ -21,6 +22,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0003_playlists.sql"),
     include_str!("../migrations/0004_released.sql"),
     include_str!("../migrations/0005_playlist_slots.sql"),
+    include_str!("../migrations/0006_marks.sql"),
 ];
 
 /// Nombre de monitor que significa «todos los monitores» en `assignments`.
@@ -85,6 +87,8 @@ pub struct WallpaperRow {
     pub issues: Vec<String>,
     pub added_at: String,
     pub updated_at: String,
+    pub favorite: bool,
+    pub tags: Vec<String>,
 }
 
 /// Lo elegido para un monitor (o para todos, con `ALL_OUTPUTS`).
@@ -280,6 +284,14 @@ impl Library {
                 report.invalid += 1;
             }
         }
+        for (_, e) in entries
+            .iter()
+            .filter(|(_, e)| e.valid && !e.tags.is_empty())
+        {
+            if let Some(id) = &e.id {
+                add_own_tags(&tx, id, &e.tags)?;
+            }
+        }
         let present: HashSet<&str> = folders.iter().map(String::as_str).collect();
         let stored: Vec<String> = {
             let mut stmt = tx.prepare("SELECT folder FROM wallpapers")?;
@@ -302,6 +314,19 @@ impl Library {
     }
 
     pub fn list(&self) -> Result<Vec<WallpaperRow>, StoreError> {
+        let mut favorites: HashSet<String> = self
+            .conn
+            .prepare("SELECT wallpaper_id FROM wallpaper_marks WHERE favorite = 1")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        let mut tagged: HashMap<String, Vec<String>> = HashMap::new();
+        let mut stmt = self
+            .conn
+            .prepare("SELECT wallpaper_id, tag FROM wallpaper_tags ORDER BY tag_key")?;
+        for row in stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
+            let (id, tag): (String, String) = row?;
+            tagged.entry(id).or_default().push(tag);
+        }
         let mut stmt = self.conn.prepare(
             "SELECT folder, wallpaper_id, kind, title, file, preview, valid, newer_schema, issues,
                     added_at, updated_at
@@ -321,9 +346,66 @@ impl Library {
                 issues: serde_json::from_str(&issues).unwrap_or_default(),
                 added_at: r.get(9)?,
                 updated_at: r.get(10)?,
+                favorite: false,
+                tags: Vec::new(),
             })
         })?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        let mut rows: Vec<WallpaperRow> = rows.collect::<Result<_, _>>()?;
+        // Solo en los que se pueden usar: uno con el id repetido no lleva las marcas del otro.
+        for row in rows.iter_mut().filter(|r| r.valid) {
+            if let Some(id) = &row.id {
+                row.favorite = favorites.remove(id);
+                row.tags = tagged.remove(id).unwrap_or_default();
+            }
+        }
+        Ok(rows)
+    }
+
+    // ---- Favoritos y etiquetas (fase 4.13)
+
+    pub fn set_favorite(&mut self, id: &str, on: bool) -> Result<(), StoreError> {
+        self.conn.execute(
+            "INSERT INTO wallpaper_marks (wallpaper_id, favorite) VALUES (?1, ?2)
+             ON CONFLICT(wallpaper_id) DO UPDATE SET favorite = ?2",
+            params![id, on],
+        )?;
+        Ok(())
+    }
+
+    /// Deja las etiquetas de un fondo como en `list`. Una que ya se usa en otro fondo conserva
+    /// cómo se escribió allá. `false` si son demasiadas: no cambia nada.
+    pub fn set_tags(&mut self, id: &str, list: &[String]) -> Result<bool, StoreError> {
+        let tx = self.conn.transaction()?;
+        tx.execute("DELETE FROM wallpaper_tags WHERE wallpaper_id = ?1", [id])?;
+        for tag in list {
+            if !add_tag(&tx, id, tag)? {
+                return Ok(false);
+            }
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// Suma una etiqueta a un fondo. `false` si ya tiene el máximo: queda como estaba.
+    pub fn add_tag(&mut self, id: &str, tag: &str) -> Result<bool, StoreError> {
+        Ok(add_tag(&self.conn, id, tag)?)
+    }
+
+    /// Se quitó un fondo de la biblioteca: sus marcas se van con él, salvo que otra carpeta
+    /// tenga el mismo id.
+    pub fn forget_marks(&mut self, id: &str, folder: &str) -> Result<(), StoreError> {
+        let shared: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM wallpapers WHERE wallpaper_id = ?1 AND folder <> ?2)",
+            [id, folder],
+            |r| r.get(0),
+        )?;
+        if !shared {
+            let tx = self.conn.transaction()?;
+            tx.execute("DELETE FROM wallpaper_marks WHERE wallpaper_id = ?1", [id])?;
+            tx.execute("DELETE FROM wallpaper_tags WHERE wallpaper_id = ?1", [id])?;
+            tx.commit()?;
+        }
+        Ok(())
     }
 
     /// (válidos, inválidos)
@@ -837,6 +919,46 @@ impl Library {
     }
 }
 
+/// Suma una etiqueta a un fondo. `false` si ya tiene el máximo.
+fn add_tag(conn: &Connection, id: &str, tag: &str) -> rusqlite::Result<bool> {
+    let Some(tag) = tags::clean(tag) else {
+        return Ok(true);
+    };
+    let key = tags::key(&tag);
+    let (count, has): (i64, bool) = conn.query_row(
+        "SELECT COUNT(*), COALESCE(MAX(tag_key = ?2), 0) FROM wallpaper_tags WHERE wallpaper_id = ?1",
+        [id, &key],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if has {
+        return Ok(true);
+    }
+    if count as usize >= tags::MAX_PER_WALLPAPER {
+        return Ok(false);
+    }
+    conn.execute(
+        "INSERT INTO wallpaper_tags (wallpaper_id, tag_key, tag)
+         VALUES (?1, ?2, COALESCE((SELECT tag FROM wallpaper_tags WHERE tag_key = ?2 LIMIT 1), ?3))",
+        [id, &key, &tag],
+    )?;
+    Ok(true)
+}
+
+/// Suma las etiquetas que trae el manifiesto, una sola vez: las que después se quiten no vuelven.
+fn add_own_tags(conn: &Connection, id: &str, list: &[String]) -> rusqlite::Result<()> {
+    let first = conn.execute(
+        "INSERT INTO wallpaper_marks (wallpaper_id, own_tags) VALUES (?1, 1)
+         ON CONFLICT(wallpaper_id) DO UPDATE SET own_tags = 1 WHERE own_tags = 0",
+        [id],
+    )?;
+    if first > 0 {
+        for tag in list {
+            add_tag(conn, id, tag)?;
+        }
+    }
+    Ok(())
+}
+
 /// Elige un fondo para un monitor o para todos, y suelta la lista que lo cambiaba.
 fn put(
     conn: &Connection,
@@ -1005,6 +1127,7 @@ struct FolderScan {
     title: Option<String>,
     file: Option<String>,
     preview: Option<String>,
+    tags: Vec<String>,
     hash: String,
     newer_schema: bool,
     valid: bool,
@@ -1038,6 +1161,7 @@ fn scan_folder(folder: &Path) -> FolderScan {
             title: Some(v.manifest.title),
             file: Some(v.manifest.file),
             preview: v.manifest.preview,
+            tags: v.manifest.tags,
             hash,
             newer_schema: v.newer_schema,
             valid: true,
@@ -1209,6 +1333,66 @@ mod tests {
         assert!(r.newer_db);
         assert_eq!(r.backup, None);
         assert_eq!(lib.schema_version().unwrap(), 99);
+    }
+
+    #[test]
+    fn favoritos_y_etiquetas() {
+        let t = tempfile::tempdir().unwrap();
+        let wall = t.path().join("wallpapers");
+        let own = image("a", "A").replace("}", r#","tags":["Noche","  lluvia ","noche"]}"#);
+        write_wallpaper(&wall, "a", &own, &["img/a.png"]);
+        write_wallpaper(&wall, "b", &image("b", "B"), &["img/a.png"]);
+        let open = || {
+            Library::open(&t.path().join("library.db"), &t.path().join("b"), at(1))
+                .unwrap()
+                .0
+        };
+        let mut lib = open();
+        lib.rescan(&wall, at(1)).unwrap();
+        let tags = |l: &Library, f: &str| l.get(f).unwrap().unwrap().tags;
+        // Las del manifiesto, limpias y sin repetir.
+        assert_eq!(tags(&lib, "a"), ["lluvia", "Noche"]);
+
+        // Las que se quitan no vuelven al releer, tampoco si el manifiesto suma otras.
+        assert!(lib.set_tags("a", &["Noche".into()]).unwrap());
+        write_wallpaper(&wall, "a", &own.replace("lluvia", "mar"), &[]);
+        lib.rescan(&wall, at(2)).unwrap();
+        assert_eq!(tags(&lib, "a"), ["Noche"]);
+
+        // La misma con otra mayúscula se escribe como la que ya se usa.
+        assert!(lib.add_tag("b", "NOCHE").unwrap() && lib.add_tag("b", "noché").unwrap());
+        assert_eq!(tags(&lib, "b"), ["Noche"]);
+        lib.set_favorite("b", true).unwrap();
+
+        // Demasiadas: no cambia nada.
+        let many: Vec<String> = (0..21).map(|i| format!("t{i}")).collect();
+        assert!(!lib.set_tags("b", &many).unwrap());
+        assert_eq!(tags(&lib, "b"), ["Noche"]);
+        assert!(lib.set_tags("a", &many[..20]).unwrap());
+        assert!(!lib.add_tag("a", "otra").unwrap() && lib.add_tag("a", "T3").unwrap());
+
+        // Sigue con la carpeta fuera por un rato, con otro nombre, y al abrir de nuevo.
+        std::fs::rename(wall.join("b"), t.path().join("b-afuera")).unwrap();
+        lib.rescan(&wall, at(3)).unwrap();
+        drop(lib);
+        std::fs::rename(t.path().join("b-afuera"), wall.join("c")).unwrap();
+        let mut lib = open();
+        lib.rescan(&wall, at(4)).unwrap();
+        let c = lib.get("c").unwrap().unwrap();
+        assert!(c.favorite && c.tags == ["Noche"]);
+
+        // Una copia con el mismo id no lleva marcas, y quitarla no borra las del original.
+        write_wallpaper(&wall, "d", &image("b", "B"), &["img/a.png"]);
+        lib.rescan(&wall, at(5)).unwrap();
+        let d = lib.get("d").unwrap().unwrap();
+        assert!(!d.valid && !d.favorite && d.tags.is_empty());
+        lib.forget_marks("b", "d").unwrap();
+        assert!(lib.get("c").unwrap().unwrap().favorite);
+        std::fs::remove_dir_all(wall.join("d")).unwrap();
+        lib.rescan(&wall, at(6)).unwrap();
+        lib.forget_marks("b", "c").unwrap();
+        let c = lib.get("c").unwrap().unwrap();
+        assert!(!c.favorite && c.tags.is_empty());
     }
 
     #[test]

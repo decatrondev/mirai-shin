@@ -27,6 +27,10 @@ chrono = { workspace = true }
 tracing = { workspace = true }
 anyhow = { workspace = true }
 
+[target.'cfg(unix)'.dependencies]
+# Cuánto disco queda. Ya la traían otras.
+rustix = { version = "1", features = ["fs"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 miraishin-surface-wayland = { workspace = true }
 miraishin-surface-plasma = { workspace = true }
@@ -35,6 +39,8 @@ miraishin-surface-plasma = { workspace = true }
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 
 [target.'cfg(windows)'.dependencies]
+# Cuánto disco queda.
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 miraishin-surface-windows = { workspace = true }
 
 [target.'cfg(windows)'.build-dependencies]

@@ -85,7 +85,8 @@ Más en [autoarranque](daemon.md#autoarranque).
 - **Formatos:** videos `mp4`, `webm` o `mkv`; imágenes `png`, `jpg`, `jpeg` o `webp`, de hasta 67 millones de píxeles.
 - **Dañado o incompleto:** vuelve a bajarlo o copiarlo.
 - **Sin espacio:** libera espacio en el disco. No queda nada a medias.
-- **Es una carpeta:** arrastra los archivos, no la carpeta.
+- **Ya está en tu biblioteca:** si el archivo es idéntico a otro que tienes, no se copia otra vez.
+- **Una carpeta con más de 1000 archivos:** impórtala por partes, sin sus subcarpetas o eligiendo una más chica.
 
 Los fondos con problemas de tu biblioteca se explican en [formato de fondo](wallpaper-format.md#problemas).
 

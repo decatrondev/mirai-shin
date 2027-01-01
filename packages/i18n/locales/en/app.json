@@ -1,6 +1,19 @@
 {
-  "nav": { "label": "Sections", "explore": "Explore", "library": "My library", "lists": "Playlists", "monitors": "Monitors", "settings": "Settings" },
-  "window": { "minimize": "Minimize", "maximize": "Maximize", "restore": "Restore", "close": "Close", "search": "Search your library" },
+  "nav": {
+    "label": "Sections",
+    "explore": "Explore",
+    "library": "My library",
+    "lists": "Playlists",
+    "monitors": "Monitors",
+    "settings": "Settings"
+  },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close",
+    "search": "Search your library"
+  },
   "daemon": {
     "connecting": "Connecting…",
     "on": "Service running",
@@ -31,8 +44,8 @@
       "lead": "These are the videos and images you can set as your wallpaper.",
       "steps": [
         {
-          "title": "Import a file",
-          "text": "Use “$t(import.button)” or drag it onto this window. A copy is saved: your original is not touched."
+          "title": "Import your files",
+          "text": "Use “$t(import.button)” or “$t(import.folder)”, or drag them onto this window. A copy is saved: the originals are not touched."
         },
         {
           "title": "Choose a wallpaper",
@@ -59,10 +72,15 @@
         {
           "title": "Several wallpapers that change on their own",
           "text": "In the panel of each wallpaper, use “$t(lists.addTo)”. Then go to $t(nav.lists) and use it."
+        },
+        {
+          "title": "Finding what you like quickly",
+          "text": "Mark the star of the ones you like best and press “$t(marks.favorites)”. To group them by theme, write tags in each wallpaper’s panel and pick them above the grid."
         }
       ],
       "notes": [
         "Videos can be mp4, webm or mkv, and images png, jpg, jpeg or webp.",
+        "A file you already have is not copied again.",
         "Videos play without sound.",
         "If a video is still, it may be paused to save power. $t(nav.monitors) says why.",
         "Speed, brightness and pauses apply to the videos on every monitor.",
@@ -215,11 +233,11 @@
     "video": "Video",
     "newer": "Made with a newer version of {{brand}}",
     "emptyTitle": "Your library is empty",
-    "emptyText": "Import a video or an image, or drag it onto this window. A copy is saved: your original file is not touched.",
+    "emptyText": "Import videos and images, or drag them onto this window. A copy is saved: your original files are not touched.",
     "noFolderTitle": "Your wallpapers folder is missing",
     "noFolderText": "The folder {{folder}} does not exist. If it is on an external drive, connect it and read it again.",
     "noMatchTitle": "Nothing matches “{{text}}”",
-    "noMatchText": "No wallpaper in your library has that name.",
+    "noMatchText": "No wallpaper in your library has that name or that tag.",
     "clearSearch": "Clear the search",
     "inUse_one": "On monitor {{screens}}",
     "inUse_other": "On monitors {{screens}}",
@@ -232,10 +250,30 @@
     "none_all": "No wallpaper can be used",
     "none_video": "No videos yet",
     "none_image": "No images yet",
-    "noneText": "Add one with “Import file”, or drag it onto this window.",
+    "noneText": "Add some with “$t(import.button)”, or drag them onto this window.",
     "problems_one": "{{count}} wallpaper with problems",
     "problems_other": "{{count}} wallpapers with problems",
     "problemsText": "They are in your folder but cannot be used. Nothing was deleted."
+  },
+  "marks": {
+    "favorites": "Favorites",
+    "favoriteLabel": "Favorite: “{{title}}”",
+    "favoriteOn": "Add to favorites",
+    "favoriteOff": "Remove from favorites",
+    "tags": "Tags",
+    "filter": "Filter by tag",
+    "all": "Show all",
+    "less": "Show fewer",
+    "placeholder": "New tag",
+    "add": "Add",
+    "ideas": "Tags you already use",
+    "remove": "Remove the tag “{{tag}}”",
+    "full": "A wallpaper can have up to {{count}} tags.",
+    "noneTitle": "No favorites yet",
+    "noneText": "Mark a wallpaper’s star, on its thumbnail or in its panel, and it shows up here.",
+    "noMatchTitle": "No wallpaper matches everything you chose",
+    "noMatchText": "With several tags, only wallpapers that have all of them are shown.",
+    "showAll": "Show all"
   },
   "panel": {
     "preview": "How it looks on monitor {{number}} ({{width}}×{{height}})",
@@ -323,19 +361,63 @@
     "light_other": "The light copy could not be made (code: {{code}}). With that rule, the video pauses."
   },
   "import": {
-    "button": "Import file",
+    "button": "Import files",
     "files": "Videos and images",
     "dropTitle": "Drop to import",
-    "dropText": "It is copied to your library. The original is not touched.",
+    "dropText": "Files or folders. They are copied to your library: the originals are not touched.",
     "dropOffTitle": "The wallpaper service is not running",
-    "dropOffText": "Start it and drag the file again.",
+    "dropOffText": "Start it and drop them again.",
     "waiting": "“{{title}}” is waiting its turn",
-    "waitingMany": "{{count}} files are waiting their turn",
-    "doneMany": "{{count}} new wallpapers are now in your library",
     "copying": "Importing “{{title}}”: {{percent}}%",
     "done": "“{{title}}” is now in your library",
     "failed": "Could not import “{{title}}”",
-    "close": "Close"
+    "close": "Close",
+    "folder": "Import folder",
+    "copyingMany": "Importing {{n}} of {{total}}",
+    "cancel": "Cancel",
+    "cancelling": "Cancelling…",
+    "cancelled": "Import cancelled",
+    "doneMany_one": "{{count}} new wallpaper is now in your library",
+    "doneMany_other": "{{count}} new wallpapers are now in your library",
+    "known": "“{{title}}” was already in your library: it was not copied again",
+    "knownMany_one": "{{count}} was already in your library: it was not copied again",
+    "knownMany_other": "{{count}} were already in your library: they were not copied again",
+    "failedMore_one": "Could not import “{{title}}” or {{count}} more",
+    "failedMore_other": "Could not import “{{title}}” or {{count}} more",
+    "failedMany_one": "Could not import {{count}} file",
+    "failedMany_other": "Could not import {{count}} files",
+    "show": "See which",
+    "hide": "Hide"
+  },
+  "folder": {
+    "title": "Import “{{name}}”",
+    "looking": "Looking inside…",
+    "images_one": "{{count}} image",
+    "images_other": "{{count}} images",
+    "videos_one": "{{count}} video",
+    "videos_other": "{{count}} videos",
+    "found_one": "{{count}} new wallpaper: {{kinds}}. It takes {{size}}.",
+    "found_other": "{{count}} new wallpapers: {{kinds}}. They take {{size}}.",
+    "none": "There are no new wallpapers to import.",
+    "known_one": "{{count}} will not be copied: it is already in your library or repeated.",
+    "known_other": "{{count}} will not be copied: they are already in your library or repeated.",
+    "unsupported_one": "{{count}} file cannot be used as a wallpaper.",
+    "unsupported_other": "{{count}} files cannot be used as wallpapers.",
+    "ready_one": "{{count}} folder is already a complete wallpaper. To use it, copy the whole folder into your wallpapers folder.",
+    "ready_other": "{{count}} folders are already complete wallpapers. To use them, copy the whole folders into your wallpapers folder.",
+    "noSpace": "There is not enough disk space: they take {{size}} and {{free}} is free.",
+    "tooMany": "It has too many files: up to {{count}} are imported at a time. Choose a smaller folder.",
+    "below": "Include subfolders",
+    "belowMore_one": "{{count}} more wallpaper",
+    "belowMore_other": "{{count}} more wallpapers",
+    "belowKnown": "No new wallpapers there",
+    "belowTooMany": "Too many: up to {{count}} are imported at a time",
+    "tag": "Tag them “{{tag}}”",
+    "tagKnown": "Also the ones already in your library",
+    "go_one": "Import {{count}} wallpaper",
+    "go_other": "Import {{count}} wallpapers",
+    "goNone": "Import",
+    "onlyTag": "Add the tag"
   },
   "remove": {
     "button": "Remove",
@@ -361,7 +443,7 @@
     "other": "No thumbnail"
   },
   "issue": {
-    "missing_manifest": "The manifest.json file, which says what the wallpaper is, is missing. If this folder is not a wallpaper, move it elsewhere. If it is a video or an image of yours, use “Import file”.",
+    "missing_manifest": "The manifest.json file, which says what the wallpaper is, is missing. If this folder is not a wallpaper, move it elsewhere. If it is a video or an image of yours, use “Import files”.",
     "unreadable_manifest": "The manifest.json file exists but cannot be read. Check its permissions.",
     "invalid_json": "The manifest.json file is malformed (not valid JSON).",
     "not_an_object": "The manifest.json file is malformed (it has to start with a brace).",
@@ -587,7 +669,7 @@
     "folderBusy": "Reading the folder…",
     "folderUsual": "Go back to the usual one",
     "folderChanged": "Done. Your previous wallpapers are still in {{folder}}: if you go back to that folder, they show up again.",
-    "folderNone": "There are no wallpapers in this folder yet. Each wallpaper has its own folder; “Import file” creates it for you.",
+    "folderNone": "There are no wallpapers in this folder yet. Each wallpaper has its own folder; “Import files” creates it for you.",
     "folderLost_one": "The wallpaper on monitor {{screens}} is not in this folder, so a plain color is shown there. This is not an error: choose another one in Monitors, or go back to the previous folder.",
     "folderLost_other": "The wallpapers on monitors {{screens}} are not in this folder, so a plain color is shown there. This is not an error: choose other ones in Monitors, or go back to the previous folder.",
     "videos": "Videos",
@@ -634,7 +716,10 @@
     "power_ac": "plugged in",
     "power_battery": "on battery"
   },
-  "status": { "label": "Status", "noScreens": "No monitor with a wallpaper" },
+  "status": {
+    "label": "Status",
+    "noScreens": "No monitor with a wallpaper"
+  },
   "usage": {
     "cpu": "CPU",
     "gpu": "GPU",
@@ -697,7 +782,7 @@
     "daemon_start_failed": "The system did not allow the wallpaper service to start. Check whether your antivirus blocked it, or reinstall {{brand}}.",
     "unknown_method": "The wallpaper service is from an earlier version and cannot do this. Restart the computer so the new one takes over.",
     "import_not_found": "The file is missing, or there is no permission to read it.",
-    "import_is_folder": "That is a folder. Drag one or more files, not the folder.",
+    "import_is_folder": "It is a folder. Use “$t(import.folder)”.",
     "import_unsupported": "That format cannot be used. Videos can be mp4, webm or mkv, and images png, jpg or webp.",
     "file_damaged": "The file is damaged or incomplete, or is not what its name says. Download or copy it again.",
     "image_too_large": "The image is too large (over 67 million pixels). Make it smaller and import it again.",
@@ -709,6 +794,8 @@
     "remove_failed": "The system did not allow the wallpaper to be deleted: another program may be using it. Nothing was deleted. Try again in a moment.",
     "other": "Something went wrong in the wallpaper service (code: {{code}}). Try again.",
     "playlist_same_hour": "Two parts of the day cannot start at the same time.",
-    "playlist_slots": "There have to be between 1 and 24 parts of the day."
+    "playlist_slots": "There have to be between 1 and 24 parts of the day.",
+    "import_own_folder": "That is your wallpapers folder, or it is inside it: what it holds is already your library.",
+    "import_too_many": "Too many files to import at once. Choose a smaller folder."
   }
 }

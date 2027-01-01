@@ -85,7 +85,8 @@ More in [autostart](daemon.md#autostart).
 - **Formats:** videos `mp4`, `webm` or `mkv`; images `png`, `jpg`, `jpeg` or `webp`, up to 67 million pixels.
 - **Damaged or incomplete:** download or copy it again.
 - **No space:** free some disk space. Nothing is left half done.
-- **It is a folder:** drag the files, not the folder.
+- **It is already in your library:** if the file is identical to one you have, it is not copied again.
+- **A folder with more than 1000 files:** import it in parts, without its subfolders or choosing a smaller one.
 
 Wallpapers with problems in your library are explained in [wallpaper format](wallpaper-format.md#problems).
 

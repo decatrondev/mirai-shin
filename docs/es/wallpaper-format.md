@@ -1,6 +1,6 @@
 # Formato de fondo (v1)
 
-> Al [importar un archivo](app.md#importar-un-archivo) la app arma esta carpeta sola. Esto sirve para hacerla a mano.
+> Al [importar un archivo](app.md#importar-archivos) la app arma esta carpeta sola. Esto sirve para hacerla a mano.
 
 Un fondo es una **carpeta** dentro de la carpeta de fondos, con un `manifest.json` y sus archivos.
 
@@ -39,7 +39,7 @@ La carpeta de fondos es, por defecto, `~/.local/share/net.decatron.MiraiShin/wal
 | `title` | sí | Texto |
 | `preview` | no | Imagen relativa a la carpeta (`png`, `jpg`, `jpeg`, `webp`) |
 | `author`, `source_url` | no | Texto |
-| `tags` | no | Lista de textos |
+| `tags` | no | Lista de textos. Se suman a las etiquetas de la biblioteca la primera vez que se lee el fondo. |
 
 Reglas:
 - Las rutas no pueden salir de la carpeta: se rechazan las absolutas, las letras de unidad y `..` (`unsafe_path`). No se siguen enlaces simbólicos.
