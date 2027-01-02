@@ -189,7 +189,7 @@ function First(welcome: Props) {
               {shown && <button type="button" className="ms-action" aria-disabled={!!busy} onClick={() => void use(true)}>{t(busy === 'all' ? 'welcome.applying' : many ? 'welcome.applyAll' : 'welcome.apply')}</button>}
               <button type="button" className={shown ? 'ms-ghost' : 'ms-action'} aria-disabled={!!busy} onClick={() => void use(false)}>{t(busy === 'keep' ? 'welcome.applying' : 'welcome.keep')}</button>
             </div>
-            {shown && <p className="muted">{t('welcome.replaces', { button: t(many ? 'monitors.clearAll' : 'monitors.clear') })}</p>}
+            {shown && <p className="muted">{t(many ? 'welcome.replacesAll' : 'welcome.replaces')}</p>}
             {error && <p className="is-bad" role="alert">{codeText(t, 'error', error)}</p>}
           </div>
         </section>
