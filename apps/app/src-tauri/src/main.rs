@@ -49,6 +49,12 @@ async fn daemon_retry(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
     Ok(())
 }
 
+/// Si es la primera vez que se abre en este equipo, para la bienvenida.
+#[tauri::command]
+async fn first_time() -> bool {
+    miraishin_app_bridge::first_time()
+}
+
 /// Abre el selector de archivos del sistema. Vacío si la persona lo cierra sin elegir.
 /// `label` es el nombre del filtro, ya traducido.
 #[tauri::command]
@@ -187,6 +193,7 @@ fn main() {
             daemon_call,
             daemon_start,
             daemon_retry,
+            first_time,
             pick_files,
             pick_folder,
             pick_program,

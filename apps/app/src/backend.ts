@@ -11,6 +11,8 @@ export interface Backend {
   onEvent(fn: (name: string, data: unknown) => void): () => void
   call<T>(method: string, params?: unknown): Promise<T>
   start(): Promise<void>
+  /** Todavía no hay biblioteca: nadie usó la app en este equipo. Solo mira si existe. */
+  firstTime(): Promise<boolean>
   retry(): Promise<void>
   /** El selector de archivos del sistema. Vacío si se cierra sin elegir. */
   pickFiles(label: string): Promise<string[]>
@@ -38,6 +40,7 @@ const tauri: Backend = {
   onEvent: fn => until(listen<{ event: string; data: unknown }>('daemon-event', e => fn(e.payload.event, e.payload.data))),
   call: (method, params) => invoke('daemon_call', { method, params }),
   start: () => invoke('daemon_start'),
+  firstTime: () => invoke('first_time'),
   retry: () => invoke('daemon_retry'),
   pickFiles: label => invoke('pick_files', { label }),
   pickFolder: () => invoke('pick_folder'),

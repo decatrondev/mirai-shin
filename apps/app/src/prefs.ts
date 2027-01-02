@@ -39,6 +39,11 @@ export const resolveLanguage = (l: Language): Lang =>
 
 export const saveLanguage = (l: Language) => write('lang', l)
 
+/* La bienvenida: `open` mientras se está viendo, `done` si terminó y el servicio todavía no lo sabe. Sin marca, manda el servicio. */
+export const welcomeMark = () => read('welcome')
+export const markWelcome = (mark: 'open' | 'done') => write('welcome', mark)
+export const clearWelcomeMark = () => { try { localStorage.removeItem('welcome') } catch { /* vale hasta cerrar */ } }
+
 /* El idioma también lo usa `miraishin-ctl`, así que vive en los ajustes del servicio. Aquí queda una
    copia para abrir la ventana ya en ese idioma, y si se cambió sin servicio, falta contárselo. */
 export const languageSent = () => read('lang') === null || read('lang-sent') === read('lang')

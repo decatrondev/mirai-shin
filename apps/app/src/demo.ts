@@ -3,7 +3,7 @@
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
 import { UsageHistory } from './performance/history'
-import type { DaemonState, DraggedFiles, FolderLook, General, Import, LibraryItem, LookGroup, LookResult, Output, Outputs, Pauses, Playback, Playlist, Stats, Status, Thumbnail } from './types'
+import type { DaemonState, DraggedFiles, FolderLook, General, Import, LibraryItem, LookGroup, LookResult, Output, Outputs, Pauses, Playback, Playlist, Stats, Status, SystemLook, Thumbnail } from './types'
 
 const item = (folder: string, title: string | null, kind: string | null, extra: Partial<LibraryItem> = {}): LibraryItem =>
   ({ folder, title, kind, valid: true, newer_schema: false, issues: [], favorite: false, tags: [], ...extra })
@@ -36,7 +36,11 @@ export function demo(): Backend {
     : scene === 'old' ? library.map(i => ({ ...i, favorite: undefined, tags: undefined }))
     : scene === 'notags' ? library.map(i => ({ ...i, favorite: false, tags: [] }))
     : scene === 'manytags' ? library.map((i, n) => i.valid ? { ...i, tags: TAGS.slice(n, n + 18) } : i) : library
-  let screens = scene === 'nosurface' ? []
+  // La bienvenida, encima de cualquier escena: `&welcome=off|on`, `&desk=Hyprland`, `&lack=mpv,ffmpeg,hevc,gpu,example`, `&distro=nobara`.
+  const query = new URLSearchParams(location.search)
+  const welcome = query.get('welcome')
+  const lack = (query.get('lack') ?? '').split(',')
+  let screens = scene === 'nosurface' || scene === 'relogin' ? []
     : scene === 'copy' ? [{ ...outputs[0], copy_progress: 40 }, ...outputs.slice(1)]
     : scene === 'bad' ? [{ ...outputs[0], problem: 'video_no_decoder' }, ...outputs.slice(1)]
     : scene === 'original' ? [{ ...outputs[0], copy_problem: 'copy_unavailable' }, ...outputs.slice(1)]
@@ -79,7 +83,7 @@ export function demo(): Backend {
       put.call(this, now, scene === 'measured' ? { key: 'x', side: 'paused' } : videos, at)
     }
   }
-  const surface = scene === 'nosurface' ? 'no_layer_shell' : 'plasma'
+  const surface = scene === 'nosurface' ? 'no_layer_shell' : scene === 'relogin' ? 'kde_plugin_needs_restart' : query.get('surface') ?? (scene === 'windows' ? 'windows_raised' : 'plasma')
   let all: string | null = scene === 'same' ? 'aurora' : null
   const soon = (min: number) => new Date(Date.now() + min * 60_000).toISOString()
   let lists: Playlist[] = scene === 'nolists' || scene === 'empty' ? [] : [
@@ -113,6 +117,7 @@ export function demo(): Backend {
       : scene === 'denied' ? { state: 'off', problem: 'autostart_denied', command: null }
       : scene === 'noauto' ? { state: 'unavailable', problem: 'autostart_unavailable', command: null } : { state: 'off', problem: null, command: null },
   }
+  if (welcome) general = { ...general, welcome: true }
   if (scene !== 'old') general = { ...general, tray: { on: true, problem: scene === 'notray' ? 'tray_no_host' : null } }
   let pause: Pauses = { on_fullscreen: true, on_maximized: true, on_battery: true, on_lock: true, on_screen_off: true, on_covering: false, on_active_window: false,
     rules: scene === 'rules' || scene === 'light' ? [
@@ -125,15 +130,17 @@ export function demo(): Backend {
     status: {
       version: '0.1.0', wallpapers_dir: general.default_folder ? usual : '/run/media/ana/Disco externo/Fondos', wallpapers_dir_exists: scene !== 'nofolder' && scene !== 'gone',
       valid: items.filter(i => i.valid).length, invalid: items.filter(i => !i.valid).length,
-      surface, surface_available: scene !== 'nosurface', desktop: scene === 'windows' ? 'Windows' : 'KDE', session: 'wayland', power: 'ac', lock: 'unavailable',
+      surface, surface_available: scene !== 'nosurface' && scene !== 'relogin', desktop: query.get('desk') ?? (scene === 'windows' ? 'Windows' : 'KDE'), session: 'wayland', power: 'ac', lock: 'unavailable',
       ...(scene === 'old' ? {} : { playback, pause, settings: general }),
     } satisfies Status,
     'library.list': { items },
     'library.rescan': {},
     'playlists.list': { items: lists },
-    'outputs.list': { items: screens, surface, surface_available: scene !== 'nosurface', all, all_playlist: scene === 'hours' ? 1 : null } satisfies Outputs,
+    'system.look': { no_real_gpu: lack.includes('gpu'), flatpak: query.has('flatpak'), mpv: !lack.includes('mpv'), ffmpeg: !lack.includes('ffmpeg'), hevc: lack.includes('ffmpeg') ? null : !lack.includes('hevc'),
+      distro: (query.get('distro') ?? 'other') as SystemLook['distro'], example: !lack.includes('example') } satisfies SystemLook,
+    'outputs.list': { items: screens, surface, surface_available: scene !== 'nosurface' && scene !== 'relogin', all, all_playlist: scene === 'hours' ? 1 : null } satisfies Outputs,
   }
-  let state: DaemonState = scene === 'off' || scene === 'connecting' ? { state: scene } : scene === 'dropoff' ? { state: 'off' }
+  let state: DaemonState = welcome === 'off' ? { state: 'off' } : scene === 'off' || scene === 'connecting' ? { state: scene } : scene === 'dropoff' ? { state: 'off' }
     : scene === 'incompatible' ? { state: scene, version: '2.0.0' } : { state: 'on', version: '0.1.0' }
   const listeners = new Set<(s: DaemonState) => void>()
   const onEvent = new Set<(name: string, data: unknown) => void>()
@@ -159,6 +166,7 @@ export function demo(): Backend {
   const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
   return {
     state: async () => state,
+    firstTime: async () => welcome === 'off',
     onState: fn => { listeners.add(fn); return () => listeners.delete(fn) },
     onEvent: fn => {
       onEvent.add(fn)
@@ -293,6 +301,15 @@ export function demo(): Backend {
         return {} as T
       }
       if (method === 'library.imports') return { items: [] } as T
+      if (method === 'library.example') {
+        await wait(150)
+        if (query.has('fail')) throw 'no_space'
+        const added = item('brasa', (params as { title: string }).title, 'video')
+        items = [...items.filter(i => i.folder !== 'brasa'), added]
+        data['library.list'] = { items }
+        send('library_changed', {})
+        return added as T
+      }
       if (method === 'library.look') {
         const { paths } = params as { paths: string[] }
         await wait(200)

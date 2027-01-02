@@ -37,7 +37,23 @@ export type General = {
   autostart: { state: 'on' | 'off' | 'asking' | 'unavailable'; problem: string | null; command: string | null }
   /** El icono de la bandeja. `null` o ausente con un servicio anterior. */
   tray?: { on: boolean; problem: string | null } | null
+  /** Falta mostrar la bienvenida. Ausente con un servicio anterior. */
+  welcome?: boolean
   not_saved?: boolean
+}
+
+/** Qué tiene el equipo para los videos. Lo que se instale después cuenta al reiniciar el servicio. */
+export type SystemLook = {
+  /** Tarjeta gráfica virtual o ninguna. */
+  no_real_gpu: boolean
+  flatpak: boolean
+  mpv: boolean
+  ffmpeg: boolean
+  /** Si `ffmpeg` lee HEVC. `null`: no se sabe. */
+  hevc: boolean | null
+  distro: 'nobara' | 'fedora' | 'opensuse' | 'arch' | 'other'
+  /** El fondo de ejemplo vino con la app. */
+  example: boolean
 }
 
 /** Velocidad y brillo de los videos de todos los monitores. */
