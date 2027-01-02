@@ -5,6 +5,7 @@
     "library": "es/app.md#mi-biblioteca",
     "lists": "es/app.md#listas",
     "monitors": "es/app.md#monitores",
+    "performance": "es/app.md#rendimiento",
     "settings": "es/app.md#ajustes"
   },
   "en": {
@@ -12,6 +13,7 @@
     "library": "app.md#my-library",
     "lists": "app.md#playlists",
     "monitors": "app.md#monitors",
+    "performance": "app.md#performance",
     "settings": "app.md#settings"
   }
 }

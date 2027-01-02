@@ -5,6 +5,7 @@
     "library": "My library",
     "lists": "Playlists",
     "monitors": "Monitors",
+    "performance": "Performance",
     "settings": "Settings"
   },
   "window": {
@@ -174,6 +175,40 @@
         "“$t(monitors.clear)” and “$t(monitors.clearAll)” delete nothing from your library. If a playlist was in use there, it stops being used.",
         "On KDE, if you set another wallpaper from Plasma, that monitor stays as you left it: playlists and pauses do not touch it. To go back, choose it here and set the previous wallpaper again.",
         "When you connect another monitor, it shows up here on its own."
+      ]
+    },
+    "performance": {
+      "lead": "See how much {{brand}} uses and how long your videos were paused.",
+      "steps": [
+        {
+          "title": "Check the usage",
+          "text": "“$t(performance.now)” shows the same figures as the bar below, with a line for the last 10 minutes. Clicking those figures also opens this section."
+        },
+        {
+          "title": "Check each monitor",
+          "text": "“$t(performance.screens)” says whether the video is playing or why it is paused, and for how long."
+        },
+        {
+          "title": "Compare",
+          "text": "Keep this window in view for a minute with the videos playing. Then choose “Pause” in the icon next to the clock and wait another minute. Both figures for your computer appear."
+        }
+      ],
+      "examples": [
+        {
+          "title": "After playing a game",
+          "text": "Open this section: the monitor you played on shows how long its video was paused, even if this window was closed."
+        },
+        {
+          "title": "A very heavy video",
+          "text": "Look at the GPU figure with that video and with a lighter one, a minute each."
+        }
+      ],
+      "notes": [
+        "It is measured only with this window in view. That is why the line can have gaps.",
+        "Usage is lost when you close this window. Time paused keeps counting with the window closed, and goes back to zero when the service restarts.",
+        "Watts and money are not shown: there is no way to know how much energy {{brand}} alone uses.",
+        "On KDE, the figure for the videos is for all of Plasma: the system does not say how much is only the wallpaper.",
+        "If it says “$t(usage.none)”, the reason is next to it. It is not an error and wallpapers work the same."
       ]
     },
     "settings": {
@@ -606,6 +641,43 @@
     "clear": "Remove the wallpaper",
     "clearAll": "Remove the wallpaper from all"
   },
+  "performance": {
+    "title": "Performance",
+    "now": "Now",
+    "ago": "10 min ago",
+    "nowMark": "now",
+    "summary": "Average {{average}}, highest {{most}}",
+    "measuring": "The line shows up to 10 minutes. Measuring for {{time}} so far.",
+    "gap": "Where the line breaks, nothing was measured: this window was not in view.",
+    "screens": "Each monitor",
+    "playing": "Playing",
+    "still": "Still image: no need to pause it",
+    "unsupported": "This desktop does not allow pausing videos",
+    "pausedFor": "Paused for {{time}}: {{reason}}",
+    "problem": {
+      "time_old_plasma": "Plasma 6.2 or newer is needed to know how long pauses caused by a window last. Those pauses work the same.",
+      "time_old_addon": "How long pauses caused by a window last is not known yet: Plasma is still using the previous part of {{brand}}. Log out and back in once. Meanwhile, videos still pause.",
+      "time_dbus_name": "How long pauses caused by a window last is not known: another program is using the name Plasma needs to reach {{brand}}. Videos still pause.",
+      "other": "How long pauses caused by a window last is not known ({{code}})."
+    },
+    "saved": "How much was saved",
+    "old": "Time paused: not available with this version of the service.",
+    "since": "Time each video was paused since the service started, {{time}} ago. Time with the computer asleep does not count. A still image uses nothing, so it is not added.",
+    "noPauses": "No video has been paused yet.",
+    "gone": "{{name}}, disconnected",
+    "reason": "{{reason}} {{time}}",
+    "byRule": "an app rule",
+    "compare": "Playing and paused, on this computer",
+    "rowPlaying": "Videos playing",
+    "rowPaused": "Videos paused",
+    "compareWhat": "This is the average the service used with this window in view. It starts over if you change the wallpaper, speed, brightness, frame limit or monitors.",
+    "compareKde": "This is the average all of Plasma used, panel included, with this window in view. It starts over if you change the wallpaper, speed, brightness, frame limit or monitors.",
+    "noCompare": "Not available: the usage of the desktop, which draws the videos, cannot be read.",
+    "noCompareYet": "Not available for now, for the reason given in “$t(performance.screens)”.",
+    "noVideos": "No monitor is showing a video right now, so there is nothing to compare.",
+    "needPaused": "Still to measure: videos paused. Pause the wallpapers (“Pause”, in the icon next to the clock) and keep this window in view for a minute.",
+    "needPlaying": "Still to measure: videos playing. Keep this window in view for a minute, not maximized and with nothing paused."
+  },
   "original": {
     "copy_unavailable": "The lighter copy could not be made because ffmpeg is missing (the Flatpak version already includes it; on any other Linux, install the “ffmpeg” package; on Windows it comes with the app: if ffmpeg.exe or one of the DLLs that go with it is missing, extract the whole zip again). Meanwhile, the computer works harder.",
     "copy_failed": "The lighter copy could not be made (there is not enough disk space, or it lacks what it needs to read that format). Meanwhile, the computer works harder. Choosing the wallpaper again tries once more.",
@@ -731,13 +803,11 @@
     "plasma": "Plasma (whole desktop)",
     "waiting": "Measuring usage…",
     "old": "Usage: not available with this version of the service",
-    "open": "See what the usage includes",
-    "title": "How much {{brand}} uses",
+    "open": "See performance",
     "what": "“Service” is the part of {{brand}} that shows the wallpapers and keeps working when you close this window. What the window uses is not included. Percentages are of your whole computer.",
     "plasmaWhat": "On KDE, Plasma draws the videos. Its figure also includes the panel and the rest of the desktop: the system does not say how much is only the wallpaper.",
     "noGpu": "Where it says “not available”, your computer or its driver does not report it. This is normal in a virtual machine and with some graphics cards. It is not an error, and wallpapers work the same.",
     "when": "It is measured only while this window is in view. Closed or minimized, nothing is measured.",
-    "close": "Close",
     "problem": {
       "usage_sandbox": "On KDE, Plasma draws the videos. This version of {{brand}} (Flatpak) runs isolated and cannot see how much the desktop uses. It is not an error.",
       "usage_not_found": "On KDE, Plasma draws the videos, and its usage could not be read just now. It may be restarting.",

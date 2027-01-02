@@ -5,6 +5,7 @@
     "library": "Mi biblioteca",
     "lists": "Listas",
     "monitors": "Monitores",
+    "performance": "Rendimiento",
     "settings": "Ajustes"
   },
   "window": {
@@ -174,6 +175,40 @@
         "«$t(monitors.clear)» y «$t(monitors.clearAll)» no borran nada de tu biblioteca. Si había una lista en uso ahí, deja de usarse.",
         "En KDE, si pones otro fondo desde Plasma, ese monitor queda como lo dejaste: las listas y las pausas no lo tocan. Para volver, elígelo aquí y usa «Volver a poner».",
         "Cuando conectes otro monitor, aparece aquí solo."
+      ]
+    },
+    "performance": {
+      "lead": "Aquí ves cuánto gasta {{brand}} y cuánto tiempo estuvieron en pausa tus videos.",
+      "steps": [
+        {
+          "title": "Mira el consumo",
+          "text": "«$t(performance.now)» muestra las mismas cifras de la barra de abajo, con una línea de los últimos 10 minutos. Un clic en esas cifras también abre esta sección."
+        },
+        {
+          "title": "Mira cada monitor",
+          "text": "«$t(performance.screens)» dice si el video se reproduce o por qué está en pausa, y desde cuándo."
+        },
+        {
+          "title": "Compara",
+          "text": "Deja esta ventana a la vista un minuto con los videos en marcha. Después elige «Pausar» en el icono junto al reloj y espera otro minuto. Aparecen las dos cifras de tu equipo."
+        }
+      ],
+      "examples": [
+        {
+          "title": "Después de jugar",
+          "text": "Abre esta sección: el monitor del juego muestra cuánto tiempo estuvo en pausa su video, aunque esta ventana estuviera cerrada."
+        },
+        {
+          "title": "Un video muy pesado",
+          "text": "Mira la cifra de GPU con ese video y con otro más liviano, un minuto cada uno."
+        }
+      ],
+      "notes": [
+        "Solo se mide con esta ventana a la vista. Por eso la línea puede tener huecos.",
+        "El consumo se pierde al cerrar esta ventana. El tiempo en pausa se sigue contando con la ventana cerrada, y vuelve a cero al reiniciar el servicio.",
+        "No se muestran watts ni dinero: no se puede saber cuánta energía gasta solo {{brand}}.",
+        "En KDE, la cifra de los videos es la de todo Plasma: el sistema no dice cuánto es solo del fondo.",
+        "Si dice «$t(usage.none)», al lado está el motivo. No es un error y los fondos funcionan igual."
       ]
     },
     "settings": {
@@ -606,6 +641,43 @@
     "clear": "Quitar el fondo",
     "clearAll": "Quitar el fondo de todos"
   },
+  "performance": {
+    "title": "Rendimiento",
+    "now": "Ahora",
+    "ago": "hace 10 min",
+    "nowMark": "ahora",
+    "summary": "Promedio {{average}}, máximo {{most}}",
+    "measuring": "La línea muestra hasta 10 minutos. Llevamos {{time}} midiendo.",
+    "gap": "Donde la línea se corta no se midió: esta ventana no estaba a la vista.",
+    "screens": "Cada monitor",
+    "playing": "Reproduciendo",
+    "still": "Imagen quieta: no hace falta pausarla",
+    "unsupported": "Este escritorio no deja pausar los videos",
+    "pausedFor": "En pausa desde hace {{time}}: {{reason}}",
+    "problem": {
+      "time_old_plasma": "Hace falta Plasma 6.2 o más nuevo para saber cuánto duran las pausas por una ventana encima. Esas pausas funcionan igual.",
+      "time_old_addon": "Todavía no se sabe cuánto duran las pausas por una ventana encima: Plasma sigue usando la parte de antes de {{brand}}. Cierra tu sesión y vuelve a entrar una vez. Mientras tanto, los videos se pausan igual.",
+      "time_dbus_name": "No se sabe cuánto duran las pausas por una ventana encima: otro programa usa el nombre con el que Plasma avisa a {{brand}}. Los videos se pausan igual.",
+      "other": "No se sabe cuánto duran las pausas por una ventana encima ({{code}})."
+    },
+    "saved": "Cuánto se ahorró",
+    "old": "Tiempo en pausa: no disponible con esta versión del servicio.",
+    "since": "Tiempo en pausa de cada video desde que arrancó el servicio, hace {{time}}. No cuenta el equipo suspendido. Una imagen quieta no gasta, así que no suma.",
+    "noPauses": "Ningún video estuvo en pausa todavía.",
+    "gone": "{{name}}, desconectado",
+    "reason": "{{reason}} {{time}}",
+    "byRule": "una regla por app",
+    "compare": "En marcha y en pausa, en este equipo",
+    "rowPlaying": "Videos en marcha",
+    "rowPaused": "Videos en pausa",
+    "compareWhat": "Es el promedio de lo que gastó el servicio con esta ventana a la vista. Empieza de nuevo si cambias el fondo, la velocidad, el brillo, el límite de cuadros o los monitores.",
+    "compareKde": "Es el promedio de lo que gastó todo Plasma, también el panel, con esta ventana a la vista. Empieza de nuevo si cambias el fondo, la velocidad, el brillo, el límite de cuadros o los monitores.",
+    "noCompare": "No disponible: no se puede leer cuánto gasta el escritorio, que es quien dibuja los videos.",
+    "noCompareYet": "No disponible por ahora, por lo mismo que se explica en «$t(performance.screens)».",
+    "noVideos": "Ningún monitor muestra un video ahora, así que no hay nada que comparar.",
+    "needPaused": "Falta medir con los videos en pausa. Pausa los fondos («Pausar», en el icono junto al reloj) y deja esta ventana a la vista un minuto.",
+    "needPlaying": "Falta medir con los videos en marcha. Deja esta ventana a la vista un minuto, sin maximizarla y sin pausas."
+  },
   "original": {
     "copy_unavailable": "No se pudo hacer la copia liviana porque falta ffmpeg (la versión Flatpak ya lo trae; en otro Linux, instala el paquete «ffmpeg»; en Windows va con la app: si falta ffmpeg.exe o una de las DLL que lo acompañan, descomprime otra vez el zip completo). Mientras tanto, el equipo trabaja más.",
     "copy_failed": "No se pudo hacer la copia liviana (falta espacio en el disco, o con qué leer ese formato). Mientras tanto, el equipo trabaja más. Al volver a elegir el fondo se intenta otra vez.",
@@ -731,13 +803,11 @@
     "plasma": "Plasma (todo el escritorio)",
     "waiting": "Midiendo el consumo…",
     "old": "Consumo: no disponible con esta versión del servicio",
-    "open": "Ver qué cuenta el consumo",
-    "title": "Cuánto gasta {{brand}}",
+    "open": "Ver el rendimiento",
     "what": "«Servicio» es la parte de {{brand}} que pone los fondos y sigue trabajando cuando cierras esta ventana. Lo que gasta la ventana no está en la cuenta. Los porcentajes son de todo tu equipo.",
     "plasmaWhat": "En KDE, los videos los dibuja Plasma. Su cifra incluye también el panel y el resto del escritorio: el sistema no dice cuánto es solo del fondo.",
     "noGpu": "Donde dice «no disponible», tu equipo o su controlador no da ese dato. Es normal en una máquina virtual y con algunas tarjetas gráficas. No es un error, y los fondos funcionan igual.",
     "when": "Se mide solo mientras esta ventana está a la vista. Cerrada o minimizada, no se mide nada.",
-    "close": "Cerrar",
     "problem": {
       "usage_sandbox": "En KDE, los videos los dibuja Plasma. Esta versión de {{brand}} (Flatpak) corre aislada y no puede ver cuánto gasta el escritorio. No es un error.",
       "usage_not_found": "En KDE, los videos los dibuja Plasma, y ahora no se pudo leer cuánto gasta. Puede estar reiniciándose.",

@@ -164,6 +164,19 @@ pub enum SurfaceEvent {
     /// El fondo de un monitor apareció o se fue sin que se le pidiera a la superficie: hay que
     /// preguntarle si sigue siendo el nuestro (KDE; ver `Surface::still_ours`).
     Touched,
+    /// La superficie pausó sola el video de un monitor por una ventana encima, o lo siguió (KDE,
+    /// fase 4.14). Llega también al aparecer el fondo.
+    #[serde(skip)]
+    WindowPause {
+        output: String,
+        reason: Option<crate::pause::PauseReason>,
+    },
+    /// El programa que dibuja el video se fue (`true`) o volvió, de un monitor o de todos (KDE: Plasma
+    /// se cerró). `WindowPause` también dice que volvió.
+    Away {
+        output: Option<String>,
+        away: bool,
+    },
     /// Las ventanas abiertas, para las reglas por app (fase 4.11). Llega una vez al pedirlas con
     /// `Surface::watch_apps`, y después cada vez que cambian.
     #[serde(skip)]
@@ -355,6 +368,13 @@ pub trait Surface: Send {
     /// Si el video de `output` está en pausa porque la superficie lo decidió sola (una
     /// ventana encima, en KDE), el motivo. Se pregunta solo para `outputs`.
     fn window_pause(&self, output: &str) -> Option<crate::pause::PauseReason> {
+        let _ = output;
+        None
+    }
+
+    /// Por qué no se sabe cuánto duran las pausas por ventana de `output` (fase 4.14). `None` = se
+    /// sabe: las hace el daemon, o la superficie avisa con `SurfaceEvent::WindowPause`.
+    fn window_time_problem(&self, output: &str) -> Option<&'static str> {
         let _ = output;
         None
     }

@@ -67,33 +67,39 @@ print(all.length ? \"ok:\" : \"none\");",
 }
 
 /// Configuración para mostrar un cuadro fijo (PNG ya encuadrado por el daemon).
-/// La imagen primero: el video se quita cuando la imagen ya está. `rules`: ver `Rules` en
-/// `main.qml`.
-pub fn image_entries(url: &str, rules: &str) -> Vec<(&'static str, String)> {
+/// La imagen primero: el video se quita cuando la imagen ya está. `asks`: ver `asks`.
+pub fn image_entries(url: &str, asks: [(&'static str, String); 2]) -> Vec<(&'static str, String)> {
+    let [rules, notify] = asks;
     vec![
-        ("Rules", rules.to_string()),
+        rules,
+        notify,
         ("Image", url.to_string()),
         ("Video", String::new()),
     ]
 }
 
+/// Qué se le pide avisar al complemento por D-Bus (ver `Rules` y `Notify` en `main.qml`). Vacío: nada.
+pub fn asks(rules: &str, notify: &str) -> [(&'static str, String); 2] {
+    [("Rules", rules.to_string()), ("Notify", notify.to_string())]
+}
+
 /// Configuración para reproducir un video. El modo, la pausa, la velocidad y el brillo
 /// antes que el video, para que arranque ya así; la imagen anterior la suelta el complemento
-/// cuando el video se ve. `pause_when`: ver `pause_when`.
+/// cuando el video se ve. `pause_when`: ver `pause_when`. `asks`: ver `asks`.
 pub fn video_entries(
     url: &str,
     mode: &str,
     paused: bool,
     pause_when: &str,
-    rules: &str,
+    asks: [(&'static str, String); 2],
     playback: &PlaybackSettings,
 ) -> Vec<(&'static str, String)> {
     let mut v = vec![
         ("Mode", mode.to_string()),
         ("Paused", paused_value(paused)),
         ("PauseWhen", pause_when.to_string()),
-        ("Rules", rules.to_string()),
     ];
+    v.extend(asks);
     v.extend(playback_entries(playback));
     v.push(("Video", url.to_string()));
     v.push(("Image", String::new()));
@@ -176,7 +182,11 @@ if (!d || d.wallpaperPlugin != {id}) {{ print(\"none\"); }} else {{
 
 /// De la respuesta de `read_covered`, el motivo.
 pub fn parse_covered(reply: &str) -> Option<PauseReason> {
-    let value = reply.trim().strip_prefix("covered:")?;
+    window_reason(reply.trim().strip_prefix("covered:")?)
+}
+
+/// El motivo de una pausa que decide el complemento.
+pub fn window_reason(value: &str) -> Option<PauseReason> {
     [
         PauseReason::Fullscreen,
         PauseReason::Maximized,
@@ -241,25 +251,35 @@ mod tests {
     #[test]
     fn claves_de_imagen_y_video() {
         assert_eq!(
-            image_entries("file:///a.png", "7"),
+            image_entries("file:///a.png", asks("7", "9")),
             vec![
                 ("Rules", "7".into()),
+                ("Notify", "9".into()),
                 ("Image", "file:///a.png".into()),
                 ("Video", String::new())
             ]
         );
         let normal = PlaybackSettings::default();
-        let v = video_entries("file:///v.mp4", "fit", false, "fullscreen", "", &normal);
+        let none = || asks("", "");
+        let v = video_entries(
+            "file:///v.mp4",
+            "fit",
+            false,
+            "fullscreen",
+            asks("", "9"),
+            &normal,
+        );
         assert_eq!(v[0], ("Mode", "fit".into()));
         assert_eq!(v[1], ("Paused", String::new()));
         assert_eq!(v[2], ("PauseWhen", "fullscreen".into()));
         assert_eq!(v[3], ("Rules", String::new()));
-        assert_eq!(v[4], ("Speed", "1".into()));
-        assert_eq!(v[5], ("Brightness", "0".into()));
-        assert_eq!(v[6], ("Video", "file:///v.mp4".into()));
-        assert_eq!(v[7], ("Image", String::new()));
+        assert_eq!(v[4], ("Notify", "9".into()));
+        assert_eq!(v[5], ("Speed", "1".into()));
+        assert_eq!(v[6], ("Brightness", "0".into()));
+        assert_eq!(v[7], ("Video", "file:///v.mp4".into()));
+        assert_eq!(v[8], ("Image", String::new()));
         assert_eq!(
-            video_entries("file:///v.mp4", "fill", true, "", "", &normal)[1],
+            video_entries("file:///v.mp4", "fill", true, "", none(), &normal)[1],
             ("Paused", "true".into())
         );
         let other = PlaybackSettings {

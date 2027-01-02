@@ -53,7 +53,7 @@ Si en KDE Plasma pones otro fondo a mano (una imagen, un color…), Mirai Shin s
 
 Para volver: «Volver a poner» en Monitores, elegir cualquier fondo o lista para ese monitor o para todos, `miraishin-ctl set`, o elegir Mirai Shin en la ventana de fondos de Plasma. Después de volver, «Salir» devuelve lo último que pusiste a mano. Plasma recuerda aparte los ajustes de cada tipo de fondo, así que vuelve con tu imagen.
 
-El complemento le avisa al daemon por D-Bus al aparecer y al irse; no se pregunta a cada rato. En Plasma 6.0 y 6.1 no puede avisar: el daemon lo comprueba al mirar los monitores y antes de cambiar un fondo. Pasar a otra actividad de KDE no cuenta como cambiar el fondo. Las listas y las pausas siguen donde estaba el nuestro; lo que eliges en la app queda también en la actividad que estás viendo, y «Salir» le devuelve a cada una el suyo. Si lo cambias con Mirai Shin apagado, al encenderlo vuelve a poner el que habías elegido en la app.
+El complemento le avisa al daemon por D-Bus al aparecer, al irse y cada vez que pausa el video por una ventana o lo sigue; no se pregunta a cada rato. En Plasma 6.0 y 6.1 no puede avisar: el daemon lo comprueba al mirar los monitores y antes de cambiar un fondo. Pasar a otra actividad de KDE no cuenta como cambiar el fondo. Las listas y las pausas siguen donde estaba el nuestro; lo que eliges en la app queda también en la actividad que estás viendo, y «Salir» le devuelve a cada una el suyo. Si lo cambias con Mirai Shin apagado, al encenderlo vuelve a poner el que habías elegido en la app.
 
 En Windows el daemon pone una ventana por monitor detrás de los íconos del escritorio; los clics llegan a los íconos y al escritorio como siempre. Windows tiene dos formas del escritorio y el daemon detecta cuál hay: `status` muestra `windows_raised` (Windows 11 24H2 en adelante) o `windows_classic` (Windows 10 y Windows 11 hasta 23H2). Los videos los dibuja libmpv (`libmpv-2.dll`, junto al daemon) con Direct3D 11; sin ella, un video muestra el color de respaldo y `outputs` dice por qué. Si el Explorador se reinicia, el fondo vuelve solo, también los videos. Si el fondo no se ve, la variable `MIRAISHIN_WORKERW` cambia lo que el daemon le pide al Explorador que prepare: `auto` (por defecto), `none`, o dos números como `0,0` o `0xD,1`; es solo una ayuda de diagnóstico.
 
@@ -167,7 +167,7 @@ Hacen algo con los videos mientras una app elegida está abierta o al frente. Se
 | Sway, Hyprland | Sí; no informan si la ventana está en otro espacio de trabajo, así que ahí cuenta como si se viera | Sí | No |
 | GNOME | No | No | No |
 
-En KDE el complemento de fondo le avisa al daemon por D-Bus (`net.decatron.MiraiShin`), y el daemon solo le cree a Plasma. Si el nombre está ocupado o el sistema lo rechaza, solo se quedan sin funcionar las reglas (`rules_dbus_name`).
+En KDE el complemento de fondo le avisa al daemon por D-Bus (`net.decatron.MiraiShin`), y el daemon solo le cree a Plasma. Si el nombre está ocupado o el sistema lo rechaza, solo se quedan sin funcionar las reglas (`rules_dbus_name`) y no se sabe cuánto duran las pausas por una ventana.
 
 **Privacidad:** el daemon mira qué ventanas hay solo si tienes una regla o mientras eliges la app. Esa lista no se guarda ni va al registro, y los títulos de las ventanas no se leen. Solo queda guardado lo que pones en tus reglas.
 

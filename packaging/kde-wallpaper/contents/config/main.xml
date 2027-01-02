@@ -45,6 +45,10 @@
     <entry name="Rules" type="String">
       <default></default>
     </entry>
+    <!-- Notify: si no está vacío, se le avisa al servicio cada pausa por una ventana (fase 4.14). -->
+    <entry name="Notify" type="String">
+      <default></default>
+    </entry>
     <!-- Fps: cuadros por segundo que llegan a la pantalla / los del video (p. ej. 29.8/30.0). -->
     <entry name="Fps" type="String">
       <default></default>

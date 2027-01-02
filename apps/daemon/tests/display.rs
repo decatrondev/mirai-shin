@@ -33,6 +33,8 @@ struct Screen {
     paused: HashSet<String>,
     /// Lo que la superficie pausa sola (KDE, fase 3.3) y los ajustes que recibió.
     window_pauses: HashMap<String, miraishin_core::pause::PauseReason>,
+    /// Por qué no avisa cuánto duran (fase 4.14).
+    window_time: Option<&'static str>,
     window_rules: Option<miraishin_core::pause::PauseSettings>,
     /// Sabe velocidad, brillo y límite (fase 3.5), lo último que recibió, y si el límite lo
     /// tiene que hacer el daemon con una copia (como KDE).
@@ -161,6 +163,9 @@ impl Surface for FakeSurface {
     }
     fn window_pause(&self, output: &str) -> Option<miraishin_core::pause::PauseReason> {
         self.0.lock().unwrap().window_pauses.get(output).copied()
+    }
+    fn window_time_problem(&self, _: &str) -> Option<&'static str> {
+        self.0.lock().unwrap().window_time
     }
     fn set_playback(&mut self, playback: &PlaybackSettings) -> Result<(), SurfaceError> {
         let mut s = self.0.lock().unwrap();
@@ -1362,6 +1367,238 @@ async fn pausa_por_ventanas() {
     let list = c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap();
     assert_eq!(paused(&list, "HDMI-A-1"), json!("fullscreen"));
     assert_eq!(paused(&list, "DP-1"), Value::Null);
+    stop(c, task).await;
+}
+
+/// Lo que dice el servicio de las pausas de un monitor (fase 4.14): la de ahora y el total de cada
+/// motivo, en milisegundos.
+async fn pauses(c: &mut Client, output: &str) -> (Option<u64>, HashMap<String, u64>) {
+    let list = c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap();
+    let items = list["pauses"]["items"].as_array().unwrap();
+    let Some(p) = items.iter().find(|p| p["output"] == output) else {
+        return (None, HashMap::new());
+    };
+    let reasons = p["reasons"].as_array().unwrap().iter();
+    let total = |r: &Value| {
+        (
+            r["reason"].as_str().unwrap().to_string(),
+            r["ms"].as_u64().unwrap(),
+        )
+    };
+    (p["now_ms"].as_u64(), reasons.map(total).collect())
+}
+
+async fn rest(ms: u64) {
+    tokio::time::sleep(Duration::from_millis(ms)).await;
+}
+
+/// Cuánto duró cada pausa (fase 4.14), cuando la hace el daemon.
+#[tokio::test]
+async fn cuanto_dura_cada_pausa() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    video_wallpaper(&paths.default_wallpapers_dir(), "olas");
+    image_wallpaper(&paths.default_wallpapers_dir(), "foto", RED);
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120), out("DP-2", 40, 40, 120)],
+        plays_video: true,
+        pauses: true,
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    for (output, folder) in [("DP-1", "olas"), ("DP-2", "foto")] {
+        c.call(
+            methods::WALLPAPER_SET,
+            json!({"folder": folder, "output": output}),
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(pauses(&mut c, "DP-1").await, (None, HashMap::new()));
+    c.call(methods::PLAYBACK_PAUSE, Value::Null).await.unwrap();
+    rest(60).await;
+    let (now, total) = pauses(&mut c, "DP-1").await;
+    assert!(
+        now.unwrap() >= 50 && total["manual"] >= 50,
+        "{now:?} {total:?}"
+    );
+    // Una imagen quieta no ahorra nada.
+    assert_eq!(pauses(&mut c, "DP-2").await, (None, HashMap::new()));
+    c.call(methods::PLAYBACK_RESUME, Value::Null).await.unwrap();
+    let (now, total) = pauses(&mut c, "DP-1").await;
+    assert_eq!(now, None);
+    rest(40).await;
+    assert_eq!(pauses(&mut c, "DP-1").await.1, total, "ya no corre");
+
+    // En pausa, pasa de video a imagen: termina ahí.
+    c.call(methods::PLAYBACK_PAUSE, Value::Null).await.unwrap();
+    c.call(
+        methods::WALLPAPER_SET,
+        json!({"folder": "foto", "output": "DP-1"}),
+    )
+    .await
+    .unwrap();
+    let (now, total) = pauses(&mut c, "DP-1").await;
+    assert_eq!(now, None);
+    rest(40).await;
+    assert_eq!(pauses(&mut c, "DP-1").await.1, total);
+
+    // Con un video otra vez, y el monitor se desconecta en pausa.
+    c.call(
+        methods::WALLPAPER_SET,
+        json!({"folder": "olas", "output": "DP-1"}),
+    )
+    .await
+    .unwrap();
+    assert!(pauses(&mut c, "DP-1").await.0.is_some());
+    {
+        let mut s = screen.lock().unwrap();
+        s.outputs.retain(|o| o.name != "DP-1");
+        (s.sink.as_mut().unwrap())(SurfaceEvent::OutputRemoved {
+            name: "DP-1".into(),
+        });
+    }
+    let (now, total) = pauses(&mut c, "DP-1").await;
+    assert_eq!(now, None);
+    rest(40).await;
+    assert_eq!(
+        pauses(&mut c, "DP-1").await.1,
+        total,
+        "lo que ya sumó sigue"
+    );
+    stop(c, task).await;
+}
+
+/// En KDE avisa el complemento, y Plasma se puede cerrar de golpe en medio de una pausa (A2).
+#[tokio::test]
+async fn cuanto_dura_cada_pausa_en_kde() {
+    use miraishin_core::pause::PauseReason;
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    video_wallpaper(&paths.default_wallpapers_dir(), "olas");
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120), out("DP-2", 40, 40, 120)],
+        plays_video: true,
+        pauses: true,
+        window_time: Some("time_old_addon"),
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    c.call(methods::WALLPAPER_SET, json!({"folder": "olas"}))
+        .await
+        .unwrap();
+    let emit = |e: SurfaceEvent| (screen.lock().unwrap().sink.as_mut().unwrap())(e);
+    let window = |output: &str, reason| {
+        emit(SurfaceEvent::WindowPause {
+            output: output.into(),
+            reason,
+        })
+    };
+    let away = |output: Option<&str>, away| {
+        emit(SurfaceEvent::Away {
+            output: output.map(Into::into),
+            away,
+        })
+    };
+    // Con un complemento que no avisa, se ve la pausa pero no cuánto dura, y se dice por qué.
+    let full = PauseReason::Fullscreen;
+    let set = |s: &mut Screen| s.window_pauses.insert("DP-1".into(), full);
+    set(&mut screen.lock().unwrap());
+    let list = c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(paused(&list, "DP-1"), json!("fullscreen"));
+    assert_eq!(list["items"][0]["pause_time_problem"], "time_old_addon");
+    assert_eq!(pauses(&mut c, "DP-1").await, (None, HashMap::new()));
+
+    // Avisa: cuenta, y manda su aviso sobre lo que quedó escrito.
+    screen.lock().unwrap().window_time = None;
+    window("DP-1", Some(full));
+    window("DP-2", None);
+    rest(50).await;
+    let (now, total) = pauses(&mut c, "DP-1").await;
+    assert!(now.unwrap() >= 40 && total["fullscreen"] >= 40);
+    assert_eq!(pauses(&mut c, "DP-2").await, (None, HashMap::new()));
+
+    // A mano encima: la pausa es la misma, con otro motivo.
+    c.call(methods::PLAYBACK_PAUSE, Value::Null).await.unwrap();
+    rest(30).await;
+    let (now, total) = pauses(&mut c, "DP-1").await;
+    assert!(
+        now.unwrap() >= 70 && total["manual"] >= 20,
+        "{now:?} {total:?}"
+    );
+
+    // Plasma se cae sin despedirse: se cierran las dos, la de la ventana y la hecha a mano.
+    away(None, true);
+    let (now, before) = pauses(&mut c, "DP-1").await;
+    assert_eq!(now, None);
+    assert_eq!(pauses(&mut c, "DP-2").await.0, None);
+    rest(50).await;
+    assert_eq!(pauses(&mut c, "DP-1").await.1, before, "sin Plasma no suma");
+    // Otra cosa que cambie mientras tanto no la abre.
+    c.call(methods::PLAYBACK_RESUME, Value::Null).await.unwrap();
+    assert_eq!(pauses(&mut c, "DP-1").await, (None, before.clone()));
+    // El complemento vuelve, todavía tapado: es una pausa nueva.
+    window("DP-1", Some(full));
+    rest(30).await;
+    let (now, total) = pauses(&mut c, "DP-1").await;
+    assert!(now.unwrap() < before["fullscreen"] + 500 && now.unwrap() >= 20);
+    assert!(total["fullscreen"] >= before["fullscreen"] + 20);
+    window("DP-1", None);
+    assert_eq!(pauses(&mut c, "DP-1").await.0, None);
+
+    // Donde el complemento no sabe avisar, alcanza con que Plasma vuelva.
+    c.call(methods::PLAYBACK_PAUSE, Value::Null).await.unwrap();
+    away(None, true);
+    assert_eq!(pauses(&mut c, "DP-2").await.0, None);
+    away(None, false);
+    assert!(pauses(&mut c, "DP-2").await.0.is_some());
+    // Un solo monitor se queda sin complemento.
+    away(Some("DP-2"), true);
+    assert_eq!(pauses(&mut c, "DP-2").await.0, None);
+    assert!(pauses(&mut c, "DP-1").await.0.is_some());
+    stop(c, task).await;
+}
+
+/// Quien mira se entera de las pausas del complemento sin volver a preguntar.
+#[tokio::test]
+async fn las_pausas_de_kde_llegan_solas() {
+    use miraishin_core::pause::PauseReason;
+    let t = tempfile::tempdir().unwrap();
+    let paths = Paths::under(t.path());
+    let ep = endpoint(t.path());
+    video_wallpaper(&paths.default_wallpapers_dir(), "olas");
+    let screen: Shared = Arc::new(Mutex::new(Screen {
+        outputs: vec![out("DP-1", 100, 50, 120)],
+        plays_video: true,
+        pauses: true,
+        ..Screen::default()
+    }));
+    let task = start(&paths, &ep, &screen);
+    let mut c = connect(&ep).await;
+    c.call(methods::WALLPAPER_SET, json!({"folder": "olas"}))
+        .await
+        .unwrap();
+    let mut listener = connect(&ep).await;
+    listener.call(methods::PING, Value::Null).await.unwrap();
+    for reason in [Some(PauseReason::Maximized), None] {
+        (screen.lock().unwrap().sink.as_mut().unwrap())(SurfaceEvent::WindowPause {
+            output: "DP-1".into(),
+            reason,
+        });
+        let e = tokio::time::timeout(Duration::from_secs(5), listener.next_event())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(e.event, events::OUTPUTS_CHANGED);
+        assert_eq!(
+            paused(&e.data, "DP-1"),
+            json!(reason.map(PauseReason::as_str))
+        );
+    }
     stop(c, task).await;
 }
 

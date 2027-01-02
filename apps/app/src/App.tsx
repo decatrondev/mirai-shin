@@ -17,10 +17,11 @@ import { Explore } from './sections/Explore'
 import { Library } from './sections/Library'
 import { Lists } from './sections/Lists'
 import { Monitors } from './sections/Monitors'
+import { Performance } from './sections/Performance'
 import { Settings } from './sections/Settings'
 import type { Section } from './types'
 
-const SECTIONS: Section[] = ['explore', 'library', 'lists', 'monitors', 'settings']
+const SECTIONS: Section[] = ['explore', 'library', 'lists', 'monitors', 'performance', 'settings']
 
 export function App({ backend }: { backend: Backend }) {
   const { t } = useTranslation()
@@ -45,6 +46,7 @@ export function App({ backend }: { backend: Backend }) {
   const monitors = section === 'monitors' && !guide && store.daemon.state === 'on' && aimed !== undefined
   const go = useCallback((s: Section) => { setSection(s); setGuide(false) }, [])
   const toLibrary = useCallback(() => go('library'), [go])
+  const toPerformance = useCallback(() => go('performance'), [go])
   const toggleGuide = () => {
     if (!guide) scrolled.current = main.current?.scrollTop ?? 0
     setGuide(!guide)
@@ -80,13 +82,14 @@ export function App({ backend }: { backend: Backend }) {
             {section === 'library' && <Library search={search} onClear={() => setSearch('')} selection={selection} onPick={pick} onDrop={drop} />}
             {section === 'lists' && <Lists list={list} onPick={pickList} onLibrary={toLibrary} />}
             {section === 'monitors' && <Monitors aimed={aimed} onAim={aim} />}
+            {section === 'performance' && <Performance />}
             {section === 'settings' && <Settings {...language} />}
           </div>
         </main>
         {detail && <Panel selection={detail} onAim={aim} applying={applying} />}
         {listPanel && <ListPanel key={listPanel.id} list={listPanel} />}
         {monitors && <MonitorPanel aimed={aimed} onChange={toLibrary} />}
-        <StatusBar />
+        <StatusBar onUsage={toPerformance} />
         <DropFiles onDrop={toLibrary} />
         {store.imports.folder && store.daemon.state === 'on' && (
           <FolderDialog key={store.imports.folder.id} ask={store.imports.folder} onClose={store.imports.closeFolder} onAdded={store.imports.closeFolder} />

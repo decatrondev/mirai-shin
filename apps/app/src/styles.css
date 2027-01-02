@@ -317,6 +317,23 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 .facts > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1rem; }
 .facts dt { color: var(--muted); } .facts dd { margin: 0; }
 
+/* Rendimiento */
+.group h3 { font: 600 1rem/1.2 var(--sans); margin: 0 0 .6rem; }
+.usage-set { width: 100%; max-width: 60rem; }
+.usage-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2rem 1.8rem; }
+.usage-figures .muted { font-size: .88rem; }
+.usage-figure { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; } .usage-figure span { color: var(--muted); } .usage-figure b { font-weight: 600; }
+.chart { margin: .35rem 0 .3rem; } .chart canvas { display: block; width: 100%; height: 3.5rem; color: var(--fg); border-bottom: 1px solid var(--line); }
+.chart figcaption { display: flex; justify-content: space-between; color: var(--muted); font-size: .8rem; margin-top: .15rem; }
+.usage-notes { display: grid; gap: .5rem; }
+.usage-screens, .usage-saved { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 60rem; border-top: 1px solid var(--line); }
+.usage-screens li { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 1.3fr) minmax(0, 1.6fr); gap: 1.2rem; align-items: center; padding: .6rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.usage-screens b, .usage-saved b { font-weight: 600; } .usage-screens small { display: block; font-weight: 400; font-size: .88rem; }
+.usage-screens small, .usage-screens span:last-child, .usage-saved span { color: var(--muted); }
+.usage-screens span.is-warn { color: var(--pause); } .usage-screens span.is-bad { color: var(--danger); }
+.usage-saved li { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 1.3fr) minmax(0, 1.6fr); gap: .1rem 1.2rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+.usage-compare { display: grid; gap: .5rem; width: 100%; max-width: 46rem; } .usage-compare h3 { margin: 0; } .usage-compare .usage-table { margin: 0; }
+
 .status { grid-area: status; display: flex; justify-content: space-between; align-items: center; gap: 1.2rem; background: var(--win-bar); border-top: 1px solid var(--line); padding: .5rem 1.1rem; font-size: .88rem; color: var(--muted); }
 .status-screens { flex: 1 1 auto; display: flex; gap: 1.3rem; min-width: 0; overflow: hidden; white-space: nowrap; }
 .status-screens span { overflow: hidden; text-overflow: ellipsis; } .status-screens b { color: var(--fg); }
@@ -360,6 +377,8 @@ button.status-usage:hover { background: var(--hover); color: var(--fg); }
   .status { flex-wrap: wrap; gap: .1rem 1.2rem; } .status-screens { flex-basis: 100%; } .status-usage:has(.usage-group + .usage-group) { flex: 1 0 100%; justify-content: flex-start; }
 }
 @media (max-width: 640px) {
+  .usage-screens li, .usage-saved li { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+  .usage-figures { grid-template-columns: minmax(0, 1fr); }
   .app[data-panel] { grid-template: "title" 3.2rem "nav" auto "main" minmax(0, 2fr) "panel" minmax(0, 3fr) "status" auto / minmax(0, 1fr); }
   .panel { border-left: 0; border-top: 1px solid var(--line); }
   .screen-list label { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .1rem 1rem; } .screen-list label > span:last-child { grid-column: 2; } .screen-list b + span { white-space: normal; }
@@ -367,7 +386,7 @@ button.status-usage:hover { background: var(--hover); color: var(--fg); }
 @media (max-width: 560px) {
   .title-brand > span { display: none; }
   .title-buttons button { width: 2.3rem; }
-  .nav { gap: 0; padding: .4rem .3rem; } .nav button { flex: 1 0 auto; text-align: center; padding: .5rem .3rem; font-size: .88rem; }
+  .nav { flex-wrap: wrap; gap: 0; padding: .4rem .3rem; } .nav button { flex: 1 0 auto; text-align: center; padding: .5rem .3rem; font-size: .88rem; }
   .tools { flex-direction: column; align-items: flex-start; }
   .library-bar .filters { flex-basis: 100%; gap: 0 1.3rem; } .library-actions { flex-wrap: wrap; margin: 0; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.2rem .9rem; }

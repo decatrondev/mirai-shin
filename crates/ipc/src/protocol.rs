@@ -916,6 +916,38 @@ pub struct OutputItem {
     /// `None` si el sistema no lo dice.
     #[serde(default)]
     pub place: Option<OutputPlace>,
+    /// Por qué no se sabe cuánto duran sus pausas por ventana (fase 4.14, KDE): el código.
+    #[serde(default)]
+    pub pause_time_problem: Option<String>,
+}
+
+/// Cuánto estuvieron en pausa los videos desde que arrancó el servicio (fase 4.14). En ningún
+/// tiempo cuenta el equipo suspendido.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PausesInfo {
+    /// Hace cuánto arrancó.
+    #[serde(default)]
+    pub since_ms: u64,
+    /// Solo los monitores que tuvieron alguna pausa, también los que ya no están.
+    #[serde(default)]
+    pub items: Vec<OutputPauses>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct OutputPauses {
+    pub output: String,
+    /// Cuánto lleva la pausa de ahora, si hay.
+    #[serde(default)]
+    pub now_ms: Option<u64>,
+    /// El total por motivo (los de `OutputItem::paused`), con la de ahora, del mayor al menor.
+    #[serde(default)]
+    pub reasons: Vec<PauseTotal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PauseTotal {
+    pub reason: String,
+    pub ms: u64,
 }
 
 /// Lo que `wallpaper.restore` volvería a poner. Los dos vacíos: ya no está.
@@ -943,6 +975,9 @@ pub struct OutputsList {
     /// La lista que se usa en todos los monitores (fase 4.4), si hay.
     #[serde(default)]
     pub all_playlist: Option<i64>,
+    /// `None` con un servicio anterior al 4.14.
+    #[serde(default)]
+    pub pauses: Option<PausesInfo>,
 }
 
 /// Una lista de fondos (fase 4.4).
