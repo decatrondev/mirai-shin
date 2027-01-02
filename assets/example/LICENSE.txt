@@ -1,0 +1,10 @@
+Brasa / Ember (brasa.webm, brasa.webp)
+
+Hecho por el proyecto Mirai Shin con su propio código (tools/example-wallpaper), sin material de terceros.
+Está dedicado al dominio público con CC0 1.0: se puede usar, cambiar y compartir sin pedir permiso.
+
+Made by the Mirai Shin project with its own code (tools/example-wallpaper), without third-party material.
+It is dedicated to the public domain under CC0 1.0: use it, change it and share it without asking.
+
+SPDX-License-Identifier: CC0-1.0
+https://creativecommons.org/publicdomain/zero/1.0/
