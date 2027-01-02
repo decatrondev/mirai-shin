@@ -43,6 +43,34 @@ La app dice en pantalla qué pasa y cómo arreglarlo. Esta página lo junta todo
 
 Con `copy_unavailable` y `copy_failed` se muestra el video original, que gasta más. El color de respaldo queda para cuando el original tampoco se puede ver.
 
+Después de instalar `mpv` o `ffmpeg` en Linux hay que **reiniciar el daemon**, porque los busca una sola vez, al arrancar. Lo más simple es reiniciar el equipo. También puedes usar «Salir» en el icono de la bandeja (o `miraishin-ctl shutdown`) y después «Encender el servicio» en la app.
+
+## Videos HEVC (H.265) en Linux
+
+Algunas distribuciones traen un `ffmpeg` sin lo necesario para leer HEVC. La app lo dice en la bienvenida y junto al video que no se pudo mostrar. Los demás formatos funcionan. El Flatpak ya trae todo.
+
+La app no instala nada. Después de seguir los pasos de tu distribución, reinicia el equipo.
+
+### Nobara
+
+Actualiza el sistema con su actualizador y reinicia. El `ffmpeg` completo es parte de sus paquetes normales y llega con una actualización, según la guía que viene en el sistema (`/usr/share/nobara-updater/UPDATES.md`, «Media codecs»). Todavía no lo probamos.
+
+### Fedora
+
+Activa RPM Fusion y cambia `ffmpeg-free` por `ffmpeg`, como explica [la guía de RPM Fusion](https://rpmfusion.net/Howto/Multimedia). Todavía no lo probamos.
+
+### openSUSE
+
+Instala los códecs con `opi codecs`, como explica [la documentación de openSUSE](https://doc.opensuse.org/documentation/tumbleweed/codecs/). Todavía no lo probamos.
+
+### Arch Linux, Manjaro
+
+El paquete `ffmpeg` de la distribución ya lee HEVC. Visto en Manjaro.
+
+### Otras distribuciones
+
+Busca en la documentación de tu distribución cómo instalar el `ffmpeg` completo. Otra salida es convertir el video a WebM, que se ve en todas partes.
+
 ## El video está quieto
 
 Lo más probable es que esté en pausa, para ahorrar energía. «Monitores» dice por qué: una app en pantalla completa, una ventana maximizada, la batería, la pantalla bloqueada o apagada, o una app con una [regla](daemon.md#reglas-por-app). Cuáles cuentan se elige en el panel de cualquier fondo, en «Pausar los videos».

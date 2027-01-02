@@ -163,6 +163,7 @@ modules:
       - install -Dm755 target/release/miraishin-ctl -t /app/bin
       - install -Dm755 target/release/miraishin-tray -t /app/bin
       - install -Dm755 target/release/miraishin-layer-probe -t /app/bin
+      - install -Dm644 -t /app/share/${FLATPAK_ID}/example assets/example/brasa.webm assets/example/brasa.webp assets/example/LICENSE.txt
       - install -Dm644 -t /app/share/licenses/${FLATPAK_ID} LICENSE LICENSE-EXCEPTION.md
     sources:
       - type: dir
