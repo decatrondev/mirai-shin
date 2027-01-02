@@ -5,6 +5,7 @@ pub mod fit;
 pub mod import;
 pub mod manifest;
 pub mod pause;
+pub mod pause_log;
 pub mod playback;
 pub mod playlist;
 pub mod rules;

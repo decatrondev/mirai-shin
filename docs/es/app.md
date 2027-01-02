@@ -9,6 +9,7 @@ La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue t
 - **Mi biblioteca:** una miniatura de cada fondo, con su tipo, su tamaño y en qué monitor está puesto. Se filtra por video o imágenes, y el buscador de arriba, por nombre. Los fondos con problemas van aparte, cada uno con su motivo. «Volver a leer la carpeta» busca fondos nuevos.
 - **Listas:** grupos de fondos que cambian solos cada cierto tiempo ([más abajo](#listas)).
 - **Monitores:** tus pantallas dibujadas en su lugar real, con el fondo de cada una ([más abajo](#monitores)).
+- **Rendimiento:** cuánto gasta Mirai Shin y cuánto tiempo estuvieron en pausa los videos ([más abajo](#rendimiento)).
 - **Ajustes:** tema, idioma, que los fondos aparezcan al iniciar sesión, la carpeta de fondos, cuánto gastan los videos, el registro y los datos del daemon ([más abajo](#ajustes)).
 - **Explorar:** llega en una próxima versión.
 
@@ -88,6 +89,19 @@ Al elegir una pantalla, o «Todos los monitores», el panel derecho permite:
 - **Quitar el fondo:** el monitor deja de mostrar un fondo de la app y deja su lista. No borra nada de tu biblioteca.
 - **Volver a poner «…»:** en KDE, cuando pusiste [otro fondo desde Plasma](daemon.md#otro-fondo-puesto-desde-plasma) en ese monitor. Vuelve a lo que mostraba antes, o a su lista.
 
+## Rendimiento
+
+También se abre con un clic en las cifras de la [barra de estado](#barra-de-estado).
+
+- **Ahora:** CPU, GPU y RAM, cada una con una línea de los últimos 10 minutos, su promedio y su máximo. Solo se mide con la ventana a la vista: el rato que estuvo minimizada queda como un hueco. Al cerrar la ventana se pierde.
+- **Cada monitor:** si el video se reproduce o por qué está en pausa, y desde cuándo.
+- **Cuánto se ahorró:** cuánto tiempo estuvo en pausa cada video, por motivo, desde que arrancó el daemon. Se cuenta también con la ventana cerrada, y vuelve a cero al reiniciar el daemon. No cuentan las imágenes, que no gastan al quedar quietas, ni el equipo suspendido, ni el rato en que Plasma estuvo cerrado.
+- **En marcha y en pausa:** lo que gastan los videos en tu equipo, medido de las dos formas. Hace falta un minuto de cada una con la ventana a la vista. Para la segunda, pausa los fondos con «Pausar», en el [icono de la bandeja](daemon.md#icono-de-la-bandeja), o con `miraishin-ctl pause`. Si cambias el fondo, la velocidad, el brillo, el límite de cuadros o los monitores, empieza de nuevo.
+
+No se muestran watts, dinero ni un porcentaje de ahorro: no se puede saber cuánta energía gasta un solo programa, y los porcentajes serían un invento.
+
+En KDE Plasma, las pausas por una ventana encima las decide el complemento de fondo, que le avisa al daemon cuando empiezan y terminan. Hace falta Plasma 6.2 o más nuevo y, después de actualizar Mirai Shin, cerrar la sesión y volver a entrar una vez. Hasta entonces los videos se pausan igual, pero no se sabe cuánto duran esas pausas.
+
 ## Ajustes
 
 Cada cambio vale en el momento. Menos el tema y el idioma, todo necesita el daemon encendido.
@@ -101,7 +115,7 @@ Cada cambio vale en el momento. Menos el tema y el idioma, todo necesita el daem
 
 ## Barra de estado
 
-Abajo: qué muestra cada monitor, cuánto gasta Mirai Shin, tu escritorio y si el servicio está encendido. Haz clic en las cifras para ver qué cuenta cada una.
+Abajo: qué muestra cada monitor, cuánto gasta Mirai Shin, tu escritorio y si el servicio está encendido. Un clic en las cifras abre [Rendimiento](#rendimiento).
 
 - **Servicio** es la parte que pone los fondos y sigue trabajando cuando cierras la ventana, más los programas que abre para trabajar (como `ffmpeg`). Lo que gasta la ventana no está en la cuenta.
 - **CPU** es un porcentaje de todo el equipo. **GPU** es el motor más ocupado de la tarjeta gráfica, como en el Administrador de tareas de Windows. **RAM** es la memoria que usa solo el servicio; en Linux, la que comparte con otros programas se reparte entre ellos.

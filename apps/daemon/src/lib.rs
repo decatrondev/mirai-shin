@@ -1,6 +1,7 @@
 //! Daemon: arranca, lee ajustes, mantiene la biblioteca, pone los fondos y responde por IPC.
 
 pub mod autostart;
+pub mod awake;
 pub mod copies;
 pub mod display;
 pub mod hours;

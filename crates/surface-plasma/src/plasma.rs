@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
@@ -20,7 +21,7 @@ use zbus::blocking::Connection;
 use zbus::fdo::RequestNameFlags;
 
 use crate::desks::{Desks, View};
-use crate::report::{self, Reports};
+use crate::report::{self, Drawings, Reports};
 use crate::{package, script};
 
 const STATE_FILE: &str = "state.json";
@@ -33,6 +34,9 @@ struct Rules {
     events: Mutex<EventSink>,
     /// Mientras se miran las ventanas: lo que ya se sabe y el valor de `Rules`.
     watch: Mutex<Option<(String, Reports)>>,
+    /// Qué pausó solo el complemento en cada monitor (fase 4.14), y si puede avisarlo.
+    drawings: Mutex<Drawings>,
+    told: AtomicBool,
 }
 
 impl Rules {
@@ -47,6 +51,41 @@ impl Rules {
         let mut watch = lock(&self.watch);
         if let Some(windows) = watch.as_mut().and_then(|(t, r)| change(t, r)) {
             self.emit(SurfaceEvent::Windows(windows));
+        }
+    }
+
+    /// Anota lo que dice el complemento de sus pausas. Avisa antes de soltar `drawings`, igual que
+    /// `update`.
+    fn draw(&self, drawing: report::Drawing) {
+        let mut drawings = lock(&self.drawings);
+        for (output, state) in drawings.take(drawing) {
+            self.emit(match state {
+                Some(reason) => SurfaceEvent::WindowPause { output, reason },
+                None => SurfaceEvent::Away {
+                    output: Some(output),
+                    away: true,
+                },
+            });
+        }
+    }
+
+    /// Plasma se fue o volvió. Si se cae, el complemento no alcanza a despedirse: sin esto, una
+    /// pausa quedaría abierta sumando tiempo.
+    fn plasma_changed(&self, left: bool, came: bool) {
+        let mut drawings = lock(&self.drawings);
+        if left {
+            drawings.close();
+            self.emit(SurfaceEvent::Away {
+                output: None,
+                away: true,
+            });
+        }
+        // Donde el complemento sabe avisar, se espera a que lo haga: Plasma tarda en abrir.
+        if came && !self.told.load(Ordering::Relaxed) {
+            self.emit(SurfaceEvent::Away {
+                output: None,
+                away: false,
+            });
         }
     }
 
@@ -80,12 +119,17 @@ impl RulesInterface {
         if header.sender() != Some(&*plasma) {
             return Err(zbus::fdo::Error::AccessDenied("only Plasma".into()));
         }
+        let drawing = report::drawing(&text);
+        let pause = drawing.is_some();
+        if let Some(d) = drawing {
+            self.0.draw(d);
+        }
         if let Some((output, there)) = report::presence(&text) {
             if !there {
                 self.0.update(|_, reports| reports.leave(&output));
             }
             self.0.emit(SurfaceEvent::Touched);
-        } else {
+        } else if !pause {
             self.0.update(|token, reports| reports.take(&text, token));
         }
         Ok(())
@@ -121,6 +165,8 @@ pub struct PlasmaSurface {
     rules: Arc<Rules>,
     /// Por qué no puede haber reglas por app.
     no_rules: Option<&'static str>,
+    /// Valor de `Notify`: distinto en cada arranque, para que el complemento avise todo de nuevo.
+    notify: String,
 }
 
 impl PlasmaSurface {
@@ -145,6 +191,8 @@ impl PlasmaSurface {
         let rules = Arc::new(Rules {
             events: Mutex::new(events),
             watch: Mutex::new(None),
+            drawings: Mutex::default(),
+            told: AtomicBool::new(false),
         });
         let shared = rules.clone();
         let watcher = OutputWatcher::connect(Box::new(move |e| {
@@ -171,9 +219,11 @@ impl PlasmaSurface {
             ours: HashSet::new(),
             rules,
             no_rules: None,
+            notify: stamp().to_string(),
         };
         surface.forget_old_frames();
         surface.listen();
+        surface.follow_plasma();
         Ok(surface)
     }
 
@@ -204,6 +254,38 @@ impl PlasmaSurface {
                 Some("rules_dbus_name")
             }
         };
+        let told = self.no_rules.is_none();
+        self.rules.told.store(told, Ordering::Relaxed);
+    }
+
+    /// Escucha cuándo Plasma se cierra y cuándo vuelve. No pregunta nunca: duerme hasta el aviso.
+    fn follow_plasma(&self) {
+        let bus = self.dbus.clone();
+        let rules = self.rules.clone();
+        let follow = move || -> zbus::Result<()> {
+            let dbus = DBusProxy::new(&bus)?;
+            for change in dbus.receive_name_owner_changed_with_args(&[(0, PLASMA)])? {
+                let change = change.args()?;
+                rules.plasma_changed(change.old_owner.is_some(), change.new_owner.is_some());
+            }
+            Ok(())
+        };
+        let started = std::thread::Builder::new()
+            .name("plasma".into())
+            .spawn(move || {
+                if let Err(e) = follow() {
+                    tracing::warn!(error = %e, "cannot tell when plasma closes");
+                }
+            });
+        if started.is_err() {
+            tracing::warn!("could not start the plasma thread");
+        }
+    }
+
+    /// Lo que se le pide avisar al complemento ahora.
+    fn asks(&self) -> [(&'static str, String); 2] {
+        let notify = self.no_rules.map_or(self.notify.as_str(), |_| "");
+        script::asks(&self.token(), notify)
     }
 
     /// Lo que va en `Rules` ahora.
@@ -276,7 +358,7 @@ impl Surface for PlasmaSurface {
         check_frame(&self.output(output)?, &frame)?;
         let path = self.write_png(output, &frame)?;
         drop(frame);
-        let entries = script::image_entries(&script::file_url(&path), &self.token());
+        let entries = script::image_entries(&script::file_url(&path), self.asks());
         match self.put(output, &entries) {
             Ok(()) => {
                 self.videos.remove(output);
@@ -307,7 +389,7 @@ impl Surface for PlasmaSurface {
             mode.as_str(),
             self.paused.contains(output),
             &self.pause_when,
-            &self.token(),
+            self.asks(),
             &self.playback,
         );
         self.put(output, &entries)?;
@@ -397,6 +479,9 @@ impl Surface for PlasmaSurface {
         if self.no_rules == Some("rules_dbus_name") {
             // Pudo quedar libre: por ejemplo, era del servicio anterior, que se estaba cerrando.
             self.listen();
+            if self.no_rules.is_none() {
+                self.write_to(&self.ours, &self.asks());
+            }
         }
         let on = on && self.no_rules.is_none();
         let watching = lock(&self.rules.watch).is_some();
@@ -421,6 +506,7 @@ impl Surface for PlasmaSurface {
             return;
         }
         let _ = self.watch_apps(false);
+        self.write_to(&self.ours, &[("Notify", String::new())]);
         for output in self.paused.clone() {
             let _ = self.set_paused(&output, false);
         }
@@ -434,6 +520,16 @@ impl Surface for PlasmaSurface {
         )
         .ok()?;
         script::parse_covered(&reply)
+    }
+
+    fn window_time_problem(&self, output: &str) -> Option<&'static str> {
+        match self.no_rules {
+            Some("rules_old_plasma") => Some("time_old_plasma"),
+            Some(_) => Some("time_dbus_name"),
+            // Plasma sigue usando el complemento de antes hasta que se vuelve a abrir.
+            None if !lock(&self.rules.drawings).knows(output) => Some("time_old_addon"),
+            None => None,
+        }
     }
 
     /// El complemento avisa al irse, pero también se va al cerrar la sesión o pasar a otra actividad:

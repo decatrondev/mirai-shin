@@ -190,6 +190,11 @@ export type Output = {
   /** Cómo se acomoda en la pantalla. */
   mode?: Mode | null
   problem: string | null
+  /** Tiene un video puesto. Falta con un servicio anterior, igual que lo del 4.14. */
+  video?: boolean
+  pause_unsupported?: boolean
+  /** Por qué no se sabe cuánto duran sus pausas por ventana (KDE). */
+  pause_time_problem?: string | null
   /** Si el video se ve con una copia, lo más que mide (`1280x720`). */
   copy?: string | null
   /** Se ve el original porque no se pudo hacer la copia liviana: el código. */
@@ -211,7 +216,16 @@ export type Output = {
 export type Mode = 'fill' | 'fit' | 'stretch' | 'center'
 export type Place = { x: number; y: number; width: number; height: number }
 
-export type Outputs = { items: Output[]; surface: string; surface_available: boolean; all?: string | null; all_playlist?: number | null }
+export type Outputs = { items: Output[]; surface: string; surface_available: boolean; all?: string | null; all_playlist?: number | null; pauses?: PauseTimes | null
+  /** Cuándo llegó a esta ventana. */
+  at?: number }
+
+/** Cuánto estuvieron en pausa los videos desde que arrancó el servicio, sin contar el equipo suspendido. */
+export type PauseTimes = {
+  since_ms: number
+  /** También los monitores que ya no están. `now_ms`: lo que lleva la pausa de ahora. */
+  items: { output: string; now_ms: number | null; reasons: { reason: string; ms: number }[] }[]
+}
 
 /** Una lista de fondos que cambian solos. */
 export type Playlist = {
@@ -252,4 +266,4 @@ export type PlaylistUse = {
   can_next?: boolean
 }
 
-export type Section = 'explore' | 'library' | 'lists' | 'monitors' | 'settings'
+export type Section = 'explore' | 'library' | 'lists' | 'monitors' | 'performance' | 'settings'

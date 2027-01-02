@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Backend } from './backend'
 import { useImports, type Imports } from './imports'
+import { UsageHistory } from './performance/history'
 import { rememberTitles } from './text'
 import { Thumbnails } from './thumbnails'
 import type { DaemonState, LibraryItem, Outputs, Playlist, Status } from './types'
@@ -20,6 +21,8 @@ export type Store = {
   playlists: Loaded<Playlist[]>
   thumbnails: Thumbnails
   imports: Imports
+  /** El consumo de los últimos minutos. */
+  usage: UsageHistory
   /** Vuelve a pedir todo. */
   reload: () => void
   /** Vuelve a pedir solo los monitores. */
@@ -58,11 +61,12 @@ export function useDaemon(backend: Backend): Store {
   const [daemon, setDaemon] = useState<DaemonState>({ state: 'connecting' })
   const [status, loadStatus] = useData<Status>(backend, 'status', v => v)
   const [library, loadLibrary] = useData<LibraryItem[]>(backend, 'library.list', (v: { items: LibraryItem[] }) => rememberTitles(v.items))
-  const [outputs, loadOutputs] = useData<Outputs>(backend, 'outputs.list', v => v)
+  const [outputs, loadOutputs] = useData<Outputs>(backend, 'outputs.list', (v: Outputs) => ({ ...v, at: Date.now() }))
   const [playlists, loadPlaylists] = useData<Playlist[]>(backend, 'playlists.list', (v: { items: Playlist[] }) => v.items)
 
   const thumbnails = useMemo(() => new Thumbnails(backend), [backend])
   const imports = useImports(backend, daemon)
+  const [usage] = useState(() => new UsageHistory())
 
   useEffect(() => {
     // Primero escuchar y después preguntar: así no se pierde un cambio entre las dos cosas.
@@ -89,7 +93,7 @@ export function useDaemon(backend: Backend): Store {
     if (name === 'playlists_changed') void reloadPlaylists()
   }), [backend, loadLibrary, loadOutputs, loadStatus, reloadPlaylists, thumbnails])
 
-  // En KDE la pausa por una ventana encima la decide el escritorio, sin avisar: se mira al volver
+  // En KDE la pausa por una ventana encima la decide el escritorio, y no siempre puede avisar: se mira al volver
   // a esta ventana y cuando cambia de tamaño (maximizada, también tapa el fondo).
   useEffect(() => {
     if (!on) return
@@ -112,5 +116,5 @@ export function useDaemon(backend: Backend): Store {
     return () => window.removeEventListener('focus', retry)
   }, [backend, daemon.state])
 
-  return { backend, daemon, status, library, outputs, playlists, thumbnails, imports, reload, reloadOutputs: loadOutputs, reloadPlaylists }
+  return { backend, daemon, status, library, outputs, playlists, thumbnails, imports, usage, reload, reloadOutputs: loadOutputs, reloadPlaylists }
 }

@@ -53,7 +53,7 @@ If you set another wallpaper by hand on KDE Plasma (an image, a color…), Mirai
 
 To go back: set the previous wallpaper again in Monitors, choose any wallpaper or playlist for that monitor or for all, use `miraishin-ctl set`, or choose Mirai Shin in Plasma's wallpaper window. After going back, "Quit" returns the last one you set by hand. Plasma remembers the settings of each wallpaper type separately, so it comes back with your image.
 
-The add-on tells the daemon over D-Bus when it appears and when it goes away; nothing is polled. On Plasma 6.0 and 6.1 it cannot tell: the daemon checks when the monitors are read and before changing a wallpaper. Switching to another KDE activity does not count as changing the wallpaper. Playlists and pauses stay where ours was; what you choose in the app is also set on the activity you are looking at, and "Quit" gives each one its own back. If you change it while Mirai Shin is off, it sets the one you had chosen in the app when it starts.
+The add-on tells the daemon over D-Bus when it appears, when it goes away, and each time it pauses the video because of a window or resumes it; nothing is polled. On Plasma 6.0 and 6.1 it cannot tell: the daemon checks when the monitors are read and before changing a wallpaper. Switching to another KDE activity does not count as changing the wallpaper. Playlists and pauses stay where ours was; what you choose in the app is also set on the activity you are looking at, and "Quit" gives each one its own back. If you change it while Mirai Shin is off, it sets the one you had chosen in the app when it starts.
 
 On Windows the daemon puts one window per monitor behind the desktop icons; clicks go to the icons and to the desktop as usual. Windows has two desktop layouts and the daemon detects which one is there: `status` shows `windows_raised` (Windows 11 24H2 and later) or `windows_classic` (Windows 10, Windows 11 up to 23H2). Videos are drawn by libmpv (`libmpv-2.dll`, next to the daemon) with Direct3D 11; without it, a video shows the fallback color and `outputs` says why. If File Explorer restarts, the wallpaper comes back by itself, videos included. If the wallpaper does not show, the variable `MIRAISHIN_WORKERW` changes what the daemon asks Explorer to prepare: `auto` (default), `none`, or two numbers such as `0,0` or `0xD,1`; it is only a diagnostic aid.
 
@@ -167,7 +167,7 @@ They act on the videos while a chosen app is open or in front. You create them [
 | Sway, Hyprland | Yes; they do not report whether a window is on another workspace, so there it counts as visible | Yes | No |
 | GNOME | No | No | No |
 
-On KDE the wallpaper add-on tells the daemon over D-Bus (`net.decatron.MiraiShin`), and the daemon only believes Plasma. If the name is taken or the system refuses it, only the rules stop working (`rules_dbus_name`).
+On KDE the wallpaper add-on tells the daemon over D-Bus (`net.decatron.MiraiShin`), and the daemon only believes Plasma. If the name is taken or the system refuses it, only the rules stop working (`rules_dbus_name`) and how long window pauses last is not known.
 
 **Privacy:** the daemon looks at which windows there are only if you have a rule or while you are choosing the app. That list is not saved or logged, and window titles are not read. Only what you put in your rules is saved.
 

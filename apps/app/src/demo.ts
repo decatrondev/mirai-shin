@@ -1,7 +1,8 @@
 /* Datos de ejemplo para ver la interfaz en un navegador (`npm run dev`), sin ventana ni daemon.
-   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|folder|folderknown|folderbig|foldermany|ended|cancelled|failed|notags|manytags|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced|original|notray|windows|sandbox|novm|oldstats|idle|released|releasedlist|releasedgone|hours */
+   No entra en la app: solo se carga en desarrollo. Escenas: ?demo=on|folder|folderknown|folderbig|foldermany|ended|cancelled|failed|notags|manytags|off|connecting|incompatible|empty|nofolder|nosurface|problem|many|import|drop|dropoff|old|copy|bad|tall|nolists|lists|one|mirror|stack|same|small|sway|asking|denied|noauto|moved|gone|forced|original|notray|windows|sandbox|novm|oldstats|idle|released|releasedlist|releasedgone|hours|minutes|measured|oldaddon */
 import type { Backend } from './backend'
 import { drawThumb } from './demo-thumbs'
+import { UsageHistory } from './performance/history'
 import type { DaemonState, DraggedFiles, FolderLook, General, Import, LibraryItem, LookGroup, LookResult, Output, Outputs, Pauses, Playback, Playlist, Stats, Status, Thumbnail } from './types'
 
 const item = (folder: string, title: string | null, kind: string | null, extra: Partial<LibraryItem> = {}): LibraryItem =>
@@ -50,6 +51,34 @@ export function demo(): Backend {
     : scene === 'tall' ? [{ ...outputs[2], wallpaper: 'bosque' }, outputs[0]]
     : scene === 'moved' ? [{ ...outputs[0], problem: 'wallpaper_not_found' }, { ...outputs[1], paused: null, problem: 'wallpaper_not_found' }, outputs[2]]
     : scene === 'problem' ? [{ ...outputs[0], problem: 'video_no_frames' }, { ...outputs[1], paused: null, copy_progress: 40 }] : outputs
+  screens = screens.map(o => ({ ...o, video: items.find(i => i.folder === o.wallpaper)?.kind === 'video', pause_time_problem: scene === 'oldaddon' && o.wallpaper ? 'time_old_addon' : null }))
+  const MIN = 60_000
+  // Lo que ya llevaba en pausa al abrir, y un monitor que se desconectó.
+  const pauses = () => scene === 'old' || scene === 'oldstats' ? null : {
+    since_ms: 340 * MIN + performance.now(),
+    items: scene === 'one' ? [] : [
+      { output: 'HDMI-A-1', now_ms: screens.find(o => o.name === 'HDMI-A-1')?.paused ? 12 * MIN + performance.now() : null, reasons: [{ reason: 'fullscreen', ms: 170 * MIN + performance.now() }, { reason: 'locked', ms: 22 * MIN }] },
+      { output: 'DP-1', now_ms: null, reasons: [{ reason: 'locked', ms: 22 * MIN }] },
+      { output: 'DP-9', now_ms: null, reasons: [{ reason: 'app', ms: 41_000 }] },
+    ],
+  }
+  // `minutes` y `measured`: como si la ventana llevara diez minutos abierta, con un rato minimizada.
+  if (scene === 'minutes' || scene === 'measured') {
+    const put = UsageHistory.prototype.put
+    let first = true
+    UsageHistory.prototype.put = function (now, videos, at = Date.now()) {
+      if (first && typeof now === 'object') {
+        first = false
+        for (let i = 300; i > 0; i--) {
+          if (i > 130 && i < 170) continue
+          const quiet = i < 80, wave = 1 + Math.sin(i / 9) * .25 + Math.sin(i * 2.3) * .12
+          const change = (u: Stats['service']): Stats['service'] => ({ cpu: u.cpu && u.cpu * (quiet ? .2 : wave), gpu: u.gpu && u.gpu * (quiet ? .05 : wave), memory: u.memory && u.memory * (1 + i / 9000) })
+          put.call(this, { service: change(now.service), desktop: now.desktop && { ...now.desktop, usage: change(now.desktop.usage) } }, scene === 'measured' ? { key: 'x', side: quiet ? 'paused' : 'playing' } : null, at - i * 2000)
+        }
+      }
+      put.call(this, now, scene === 'measured' ? { key: 'x', side: 'paused' } : videos, at)
+    }
+  }
   const surface = scene === 'nosurface' ? 'no_layer_shell' : 'plasma'
   let all: string | null = scene === 'same' ? 'aurora' : null
   const soon = (min: number) => new Date(Date.now() + min * 60_000).toISOString()
@@ -160,9 +189,10 @@ export function demo(): Backend {
       if (method === 'stats.watch') {
         if (scene === 'oldstats' || scene === 'old') throw 'unknown_method'
         clearTimeout(measuring)
-        if ((params as { on: boolean }).on && scene !== 'idle') measuring = window.setTimeout(() => send('stats', usage), 200)
+        if ((params as { on: boolean }).on && scene !== 'idle') measuring = window.setInterval(() => send('stats', { ...usage }), 2000, send('stats', { ...usage }))
         return params as T
       }
+      if (method === 'outputs.list') return { ...(data['outputs.list'] as Outputs), pauses: pauses() } as T
       if (method.startsWith('playlists.') && method !== 'playlists.list') {
         await wait(80)
         if (new URLSearchParams(location.search).has('fail')) throw 'playlist_not_found'

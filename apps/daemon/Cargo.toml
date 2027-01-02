@@ -39,8 +39,8 @@ miraishin-surface-plasma = { workspace = true }
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 
 [target.'cfg(windows)'.dependencies]
-# Cuánto disco queda.
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+# Cuánto disco queda, y el reloj que se detiene al suspender.
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }
 miraishin-surface-windows = { workspace = true }
 
 [target.'cfg(windows)'.build-dependencies]

@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use miraishin_core::pause::PauseReason;
 use miraishin_core::rules::AppWindow;
 
 /// Una lista de ventanas de verdad no llega ni cerca.
@@ -102,6 +103,76 @@ impl Reports {
         }
         self.told = Some(all.clone());
         Some(all)
+    }
+}
+
+/// Cómo está el complemento en una pantalla (fase 4.14), según `Presence.qml`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Drawing {
+    /// Distinto en cada complemento abierto: Plasma puede tener varios para la misma pantalla (uno por
+    /// actividad).
+    id: String,
+    screen: String,
+    there: bool,
+    covered: Option<PauseReason>,
+}
+
+/// `None` si no es eso, o si lo manda un complemento anterior.
+pub fn drawing(text: &str) -> Option<Drawing> {
+    if text.len() > MAX_LEN {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    Some(Drawing {
+        id: v["id"].as_str()?.to_string(),
+        screen: v["screen"].as_str()?.to_string(),
+        there: v["there"].as_bool().unwrap_or(true),
+        covered: crate::script::window_reason(v["covered"].as_str()?),
+    })
+}
+
+/// Qué complementos hay abiertos y cuáles están en pausa por una ventana.
+#[derive(Default)]
+pub struct Drawings {
+    open: HashMap<String, (String, Option<PauseReason>)>,
+    /// Lo último que se avisó de cada pantalla. `None`: no hay quien dibuje.
+    told: HashMap<String, Option<Option<PauseReason>>>,
+}
+
+impl Drawings {
+    /// Anota un aviso. Devuelve las pantallas que cambiaron.
+    pub fn take(&mut self, d: Drawing) -> Vec<(String, Option<Option<PauseReason>>)> {
+        let before = if d.there {
+            let now = (d.screen.clone(), d.covered);
+            self.open.insert(d.id, now).map(|(screen, _)| screen)
+        } else {
+            match self.open.remove(&d.id) {
+                Some((screen, _)) => Some(screen),
+                // No se sabía de él: nada que decir.
+                None => return Vec::new(),
+            }
+        };
+        let mut screens = vec![d.screen];
+        screens.extend(before.filter(|b| *b != screens[0]));
+        screens.into_iter().filter_map(|s| self.news(s)).collect()
+    }
+
+    fn news(&mut self, screen: String) -> Option<(String, Option<Option<PauseReason>>)> {
+        let mut here = self.open.values().filter(|(s, _)| *s == screen);
+        let first = here.next().map(|(_, c)| *c);
+        let now = first.map(|c| c.or_else(|| here.find_map(|(_, c)| *c)));
+        (self.told.insert(screen.clone(), now) != Some(now)).then_some((screen, now))
+    }
+
+    /// Plasma se cerró: no queda ninguno, y los que vuelvan avisan todo otra vez.
+    pub fn close(&mut self) {
+        self.open.clear();
+        self.told.values_mut().for_each(|t| *t = None);
+    }
+
+    /// ¿Alguna vez avisó desde esa pantalla?
+    pub fn knows(&self, screen: &str) -> bool {
+        self.told.contains_key(screen)
     }
 }
 
@@ -211,6 +282,91 @@ mod tests {
         // Una lista de ventanas no es eso.
         assert_eq!(presence(&text("1", "DP-1", "[]", "[]")), None);
         assert_eq!(presence("{"), None);
+    }
+
+    fn say(
+        d: &mut Drawings,
+        id: &str,
+        screen: &str,
+        covered: &str,
+    ) -> Vec<(String, Option<Option<PauseReason>>)> {
+        let text = format!(r#"{{"id":"{id}","screen":"{screen}","covered":"{covered}"}}"#);
+        d.take(drawing(&text).unwrap())
+    }
+
+    fn leave(
+        d: &mut Drawings,
+        id: &str,
+        screen: &str,
+    ) -> Vec<(String, Option<Option<PauseReason>>)> {
+        let text = format!(r#"{{"id":"{id}","screen":"{screen}","covered":"","there":false}}"#);
+        assert!(presence(&text).is_some());
+        d.take(drawing(&text).unwrap())
+    }
+
+    const FULL: Option<PauseReason> = Some(PauseReason::Fullscreen);
+
+    #[test]
+    fn avisa_cada_pausa_una_vez() {
+        let mut d = Drawings::default();
+        assert!(!d.knows("DP-1"));
+        assert_eq!(say(&mut d, "a", "DP-1", ""), [("DP-1".into(), Some(None))]);
+        assert!(d.knows("DP-1"));
+        assert_eq!(
+            say(&mut d, "a", "DP-1", "fullscreen"),
+            [("DP-1".into(), Some(FULL))]
+        );
+        assert!(say(&mut d, "a", "DP-1", "fullscreen").is_empty());
+        // Otra pantalla va por su cuenta.
+        assert_eq!(say(&mut d, "b", "DP-2", ""), [("DP-2".into(), Some(None))]);
+        // Algo que esta versión no conoce no es una pausa.
+        assert_eq!(
+            say(&mut d, "a", "DP-1", "luna"),
+            [("DP-1".into(), Some(None))]
+        );
+        assert_eq!(leave(&mut d, "a", "DP-1"), [("DP-1".into(), None)]);
+    }
+
+    /// Dos actividades: el que se va no se lleva lo que dice el otro.
+    #[test]
+    fn dos_en_la_misma_pantalla() {
+        let mut d = Drawings::default();
+        say(&mut d, "a", "DP-1", "fullscreen");
+        assert!(say(&mut d, "b", "DP-1", "fullscreen").is_empty());
+        assert!(leave(&mut d, "a", "DP-1").is_empty());
+        assert_eq!(leave(&mut d, "b", "DP-1"), [("DP-1".into(), None)]);
+        // Uno que no se conocía no cambia nada.
+        assert!(leave(&mut d, "z", "DP-1").is_empty());
+    }
+
+    #[test]
+    fn un_complemento_cambia_de_pantalla() {
+        let mut d = Drawings::default();
+        say(&mut d, "a", "DP-1", "fullscreen");
+        assert_eq!(
+            say(&mut d, "a", "DP-2", "fullscreen"),
+            [("DP-2".into(), Some(FULL)), ("DP-1".into(), None)]
+        );
+    }
+
+    /// Plasma se cae con una ventana en pantalla completa: al volver, la misma pausa es nueva.
+    #[test]
+    fn plasma_se_reinicia_en_pausa() {
+        let mut d = Drawings::default();
+        say(&mut d, "a", "DP-1", "fullscreen");
+        d.close();
+        assert!(d.knows("DP-1"));
+        assert_eq!(
+            say(&mut d, "b", "DP-1", "fullscreen"),
+            [("DP-1".into(), Some(FULL))]
+        );
+    }
+
+    #[test]
+    fn un_complemento_anterior_no_dice_nada_de_pausas() {
+        assert_eq!(drawing(r#"{"screen":"DP-1","there":true}"#), None);
+        assert_eq!(drawing(&text("1", "DP-1", "[]", "[]")), None);
+        assert_eq!(drawing("{"), None);
     }
 
     #[test]

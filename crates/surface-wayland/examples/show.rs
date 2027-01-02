@@ -104,6 +104,8 @@ fn main() {
             Ok(SurfaceEvent::ScreenPower { output, off }) => {
                 println!("evento: pantalla {output} apagada={off}")
             }
+            // Solo los manda KDE.
+            Ok(SurfaceEvent::WindowPause { .. } | SurfaceEvent::Away { .. }) => {}
             Err(_) => break,
         }
     }

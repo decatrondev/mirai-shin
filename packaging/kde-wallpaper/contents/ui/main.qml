@@ -11,6 +11,8 @@
 //   que se usa está aquí), varias separadas por espacio, o vacío. Las ventanas las mira
 //   Windows.qml.
 // - `Rules`: si no está vacío, Rules.qml le avisa al servicio qué apps están abiertas (fase 4.11).
+// - `Notify`: si no está vacío, Presence.qml le avisa al servicio cada pausa por una ventana, y
+//   todo de nuevo cuando cambia (fase 4.14).
 // - `Speed`: velocidad del video, "1" = normal (fase 3.5).
 // - `Brightness`: de "-1" (negro) a "1" (blanco), "0" = normal (fase 3.5). Se hace con una
 //   capa negra o blanca encima del video, que no se dibuja cuando vale 0.
@@ -79,13 +81,15 @@ WallpaperItem {
             console.warn("Mirai Shin: app rules need Plasma 6.2 or newer")
     }
 
-    // Avisa al servicio que está en esta pantalla, y al irse. En Plasma 6.0 y 6.1 no se puede: el
+    // Avisa al servicio que está en esta pantalla, sus pausas por una ventana, y al irse. En Plasma 6.0 y 6.1 no se puede: el
     // servicio pregunta cuando le hace falta.
     Loader {
         source: "Presence.qml"
         onLoaded: {
             item.screenName = Qt.binding(() => Screen.name);
+            item.covered = Qt.binding(() => root.covered);
             item.send(true);
+            item.token = Qt.binding(() => root.configuration.Notify || "");
         }
     }
 

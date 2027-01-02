@@ -9,6 +9,7 @@ The app is only a window. The wallpaper is set by the [daemon](daemon.md), which
 - **My library:** a thumbnail of each wallpaper, with its type, its size and the monitor it is set on. You can filter by video or images, and by name with the search box at the top. Wallpapers with problems are listed apart, each with its reason. "Read the folder again" looks for new wallpapers.
 - **Playlists:** groups of wallpapers that change on their own every so often ([below](#playlists)).
 - **Monitors:** your screens drawn in their real place, with the wallpaper of each one ([below](#monitors)).
+- **Performance:** how much Mirai Shin uses and how long the videos were paused ([below](#performance)).
 - **Settings:** theme, language, showing your wallpapers when you log in, the wallpapers folder, how much the videos use, the logs and the daemon details ([below](#settings)).
 - **Explore:** it comes in an upcoming version.
 
@@ -88,6 +89,19 @@ When you choose a screen, or "All monitors", the right panel lets you:
 - **Remove the wallpaper:** the monitor stops showing a wallpaper from the app and leaves its playlist. Nothing is deleted from your library.
 - **Set "…" again:** on KDE, when you set [another wallpaper from Plasma](daemon.md#another-wallpaper-set-from-plasma) on that monitor. It goes back to what it showed before, or to its playlist.
 
+## Performance
+
+It also opens when you click the figures in the [status bar](#status-bar).
+
+- **Now:** CPU, GPU and RAM, each with a line for the last 10 minutes, its average and its highest value. It is measured only with the window in view: the time it was minimized is left as a gap. It is lost when you close the window.
+- **Each monitor:** whether the video is playing or why it is paused, and for how long.
+- **How much was saved:** how long each video was paused, by reason, since the daemon started. It also counts with the window closed, and goes back to zero when the daemon restarts. Images, which use nothing while still, time with the computer asleep, and time with Plasma closed do not count.
+- **Playing and paused:** what the videos use on your computer, measured both ways. It needs a minute of each with the window in view. For the second one, pause the wallpapers with "Pause", in the [tray icon](daemon.md#tray-icon), or with `miraishin-ctl pause`. If you change the wallpaper, the speed, the brightness, the frame limit or the monitors, it starts over.
+
+Watts, money and a percentage saved are not shown: there is no way to know how much energy a single program uses, and the percentages would be made up.
+
+On KDE Plasma, pauses caused by a window on top are decided by the wallpaper add-on, which tells the daemon when they start and end. This needs Plasma 6.2 or newer and, after updating Mirai Shin, logging out and back in once. Until then videos still pause, but how long those pauses last is not known.
+
 ## Settings
 
 Every change takes effect at once. Except for the theme and the language, everything needs the daemon running.
@@ -101,7 +115,7 @@ Every change takes effect at once. Except for the theme and the language, everyt
 
 ## Status bar
 
-At the bottom: what each monitor shows, how much Mirai Shin uses, your desktop, and whether the service is running. Click the figures to see what each one includes.
+At the bottom: what each monitor shows, how much Mirai Shin uses, your desktop, and whether the service is running. Clicking the figures opens [Performance](#performance).
 
 - **Service** is the part that shows the wallpapers and keeps working when you close the window, plus the programs it opens to work (such as `ffmpeg`). What the window itself uses is not included.
 - **CPU** is a percentage of the whole computer. **GPU** is the busiest engine of the graphics card, like in the Windows Task Manager. **RAM** is the memory only the service uses; on Linux, memory shared with other programs is split between them.

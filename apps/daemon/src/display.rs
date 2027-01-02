@@ -16,19 +16,23 @@ use chrono::Utc;
 use miraishin_core::copies::{fixable_by_copy, CopyLevel, CopyTarget, VideoInfo, VideoSaver};
 use miraishin_core::fit::FitMode;
 use miraishin_core::pause::{self, OutputSignals, PauseReason, PauseSettings, SystemSignals};
+use miraishin_core::pause_log::PauseLog;
 use miraishin_core::playback::{self, PlaybackSettings};
 use miraishin_core::rules::{self, AppRule, AppWindow, Hit};
 use miraishin_core::surface::Size;
 use miraishin_core::surface::{
     EventSink, Frame, OutputInfo, Surface, SurfaceError, SurfaceEvent, WindowSupport,
 };
-use miraishin_ipc::{events, Event, OutputItem, OutputPlace, OutputsList, ReleasedInfo};
+use miraishin_ipc::{
+    events, Event, OutputItem, OutputPauses, OutputPlace, OutputsList, PauseTotal, PausesInfo,
+    ReleasedInfo,
+};
 use miraishin_render_image as render;
 use miraishin_store::{Assignment, Library, PlaylistUse, ALL_OUTPUTS};
 use serde_json::json;
 use tokio::sync::{broadcast, oneshot, watch};
 
-use crate::copies;
+use crate::{awake, copies};
 
 /// Crea la superficie. Devuelve el nombre de la forma usada (`layer_shell`, …) o el código
 /// de por qué no hay. Se vuelve a llamar si el escritorio todavía no estaba listo.
@@ -217,6 +221,10 @@ impl Display {
             signals: HashMap::new(),
             paused: HashMap::new(),
             pause_unsupported: HashSet::new(),
+            over: HashMap::new(),
+            away: HashSet::new(),
+            log: PauseLog::default(),
+            started: awake::now_ms(),
             playback,
             infos: HashMap::new(),
             fps_copy: HashMap::new(),
@@ -491,6 +499,13 @@ struct Worker {
     paused: HashMap<String, Option<PauseReason>>,
     /// Monitores donde se quiso pausar y la superficie no sabe.
     pause_unsupported: HashSet<String>,
+    /// Lo que la superficie avisó de sus propias pausas por ventana (KDE).
+    over: HashMap<String, Option<PauseReason>>,
+    /// Monitores donde ahora no hay quien dibuje el video (KDE): esas pausas no ahorran nada.
+    away: HashSet<String>,
+    /// Cuánto duró cada pausa (fase 4.14), y cuándo se empezó a contar.
+    log: PauseLog,
+    started: u64,
     // ---- Velocidad, brillo y límite de cuadros (fase 3.5)
     playback: PlaybackSettings,
     /// Cabecera de cada video (carpeta, versión), leída una vez con `ffmpeg`.
@@ -632,6 +647,31 @@ impl Worker {
                         self.windows.send_replace(Some(windows));
                         self.follow_rules();
                     }
+                }
+                Msg::Surface(SurfaceEvent::WindowPause { output, reason }) => {
+                    let back = self.away.remove(&output);
+                    let before = self.over.insert(output.clone(), reason);
+                    self.note_pauses();
+                    if (back || before != Some(reason)) && self.videos.contains(&output) {
+                        self.send_outputs();
+                    }
+                }
+                Msg::Surface(SurfaceEvent::Away { output, away }) => {
+                    tracing::info!(?output, away, "who draws the videos");
+                    let those = match output {
+                        Some(o) => vec![o],
+                        None => self.known.iter().map(|o| o.name.clone()).collect(),
+                    };
+                    for o in those {
+                        if away {
+                            self.over.remove(&o);
+                            self.away.insert(o);
+                        } else {
+                            self.away.remove(&o);
+                        }
+                    }
+                    self.note_pauses();
+                    self.send_outputs();
                 }
                 Msg::Surface(SurfaceEvent::Touched) => {
                     if self.look() {
@@ -1455,6 +1495,10 @@ impl Worker {
     }
 
     fn send_outputs(&self) {
+        // Armar la lista en KDE es preguntarle a Plasma: si nadie escucha, no hace falta.
+        if self.events.receiver_count() == 0 {
+            return;
+        }
         let _ = self
             .events
             .send(Event::new(events::OUTPUTS_CHANGED, json!(self.list())));
@@ -1538,9 +1582,32 @@ impl Worker {
         tracing::info!(all = self.system.manual_all, outputs = ?self.manual, "manual pause");
     }
 
+    /// Anota cómo quedó el video de cada monitor. Solo cuenta donde hay uno que se vería.
+    fn note_pauses(&mut self) {
+        let now = awake::now_ms();
+        let (videos, away, problems) = (&self.videos, &self.away, &self.problems);
+        let plays = |o: &str| {
+            videos.contains(o)
+                && !away.contains(o)
+                && problems.get(o).is_none_or(|p| p == "video_too_slow")
+        };
+        self.log.keep(plays, now);
+        for o in videos.iter().filter(|o| plays(o)) {
+            let ours = self.paused.get(o).copied().flatten();
+            let reason = ours.or_else(|| self.over.get(o).copied().flatten());
+            self.log.note(o, reason, now);
+        }
+    }
+
     /// Pide a la superficie la pausa que corresponde en cada monitor con video. Devuelve si
     /// cambió algo que `outputs` muestra.
     fn update_pause(&mut self) -> bool {
+        let changed = self.decide_pauses();
+        self.note_pauses();
+        changed
+    }
+
+    fn decide_pauses(&mut self) -> bool {
         let Some(surface) = self.surface.as_mut() else {
             return false;
         };
@@ -1621,7 +1688,10 @@ impl Worker {
                 Some(p) => self.problems.insert(output.clone(), p.clone()),
                 None => self.problems.remove(&output),
             };
-            changed |= before != problem;
+            if before != problem {
+                changed = true;
+                self.note_pauses();
+            }
             let Some(problem) = problem else {
                 continue;
             };
@@ -1715,26 +1785,50 @@ impl Worker {
             let s = lock(&self.state);
             (s.surface.clone(), s.available)
         };
+        let now = awake::now_ms();
+        let pauses = PausesInfo {
+            since_ms: now.saturating_sub(self.started),
+            items: self
+                .log
+                .report(now)
+                .into_iter()
+                .map(|p| OutputPauses {
+                    output: p.output,
+                    now_ms: p.now,
+                    reasons: p
+                        .reasons
+                        .into_iter()
+                        .map(|(reason, ms)| PauseTotal {
+                            reason: reason.as_str().to_string(),
+                            ms,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        };
         OutputsList {
+            pauses: Some(pauses),
             items: outputs
                 .iter()
                 .map(|o| {
                     let px = o.pixel_size();
                     let shown = self.shown.get(&o.name);
+                    let video = self.videos.contains(&o.name);
+                    // Sin quien dibuje no hay a quién preguntarle (y Plasma volvería a abrirse).
+                    let ask = video && !self.away.contains(&o.name);
                     // Un video puesto puede no verse aunque la superficie lo aceptó.
                     let problem = shown.and_then(|s| s.problem.clone()).or_else(|| {
-                        self.videos
-                            .contains(&o.name)
-                            .then(|| self.surface.as_ref()?.video_problem(&o.name))
+                        ask.then(|| self.surface.as_ref()?.video_problem(&o.name))
                             .flatten()
                     });
                     let hit = self.hits.get(&o.name);
                     let paused = self.paused.get(&o.name).copied().flatten().or_else(|| {
-                        // KDE: el complemento pausa solo con una ventana encima.
-                        self.videos
-                            .contains(&o.name)
-                            .then(|| self.surface.as_ref()?.window_pause(&o.name))
-                            .flatten()
+                        // KDE: el complemento pausa solo con una ventana encima, y lo avisa si puede.
+                        ask.then(|| match self.over.get(&o.name) {
+                            Some(told) => *told,
+                            None => self.surface.as_ref()?.window_pause(&o.name),
+                        })
+                        .flatten()
                     });
                     OutputItem {
                         name: o.name.clone(),
@@ -1749,7 +1843,7 @@ impl Worker {
                         problem,
                         copy: self.copy_label.get(&o.name).cloned(),
                         copy_problem: self.copy_skipped.get(&o.name).map(|c| c.to_string()),
-                        video: self.videos.contains(&o.name),
+                        video,
                         copy_progress: self
                             .copying
                             .get(&o.name)
@@ -1776,6 +1870,12 @@ impl Worker {
                             width: p.width,
                             height: p.height,
                         }),
+                        pause_time_problem: self
+                            .surface
+                            .as_ref()
+                            .filter(|_| ask)
+                            .and_then(|s| s.window_time_problem(&o.name))
+                            .map(Into::into),
                     }
                 })
                 .collect(),
