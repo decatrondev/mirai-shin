@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Logo, Notice } from '@mirai-shin/ui'
 import { useStore } from './store'
 import { codeText } from './text'
-
-/** Si no se conectó en este tiempo después de encenderlo, se dice y se deja intentar otra vez. */
-const SLOW_MS = 12_000
+import { useStart } from './welcome/useStart'
 
 /** Muestra la sección solo con el servicio encendido; si no, explica qué pasa y cómo arreglarlo. */
 export function DaemonGate({ children }: { children: ReactNode }) {
@@ -26,26 +24,7 @@ export function DaemonGate({ children }: { children: ReactNode }) {
 
 function DaemonOff() {
   const { t } = useTranslation()
-  const { backend } = useStore()
-  const [step, setStep] = useState<'idle' | 'starting' | 'slow'>('idle')
-  const [error, setError] = useState<string>()
-  const timer = useRef(0)
-  useEffect(() => () => clearTimeout(timer.current), [])
-
-  const start = async () => {
-    setStep('starting')
-    setError(undefined)
-    clearTimeout(timer.current)
-    try {
-      await backend.start()
-      // Al conectarse, esta pantalla se va sola.
-      timer.current = window.setTimeout(() => setStep('slow'), SLOW_MS)
-    } catch (e) {
-      setError(String(e))
-      setStep('idle')
-    }
-  }
-
+  const { step, error, start } = useStart()
   return (
     <Notice
       title={t('daemon.offTitle')} art={<Logo size="5rem" />} live

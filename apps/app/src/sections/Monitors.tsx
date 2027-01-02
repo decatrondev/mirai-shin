@@ -4,6 +4,7 @@ import { DaemonGate, LoadError, SurfaceNote } from '../DaemonGate'
 import { arrange } from '../monitors/arrange'
 import { Stage } from '../monitors/Stage'
 import { useStore } from '../store'
+import { CodecHelp } from '../welcome/system'
 import { codeText, nameOf, shownText, stateText, titleOf } from '../text'
 import type { Output } from '../types'
 
@@ -27,12 +28,14 @@ function Loaded({ aimed, onAim }: Props) {
         <div className="note" role="status" key={o.name}>
           <b>{t('monitors.problemTitle', { number: i + 1, title: titleOf(library.data, o.wallpaper) })}</b>
           <p>{codeText(t, 'problem', o.problem)}</p>
+          <CodecHelp problem={o.problem} />
         </div>
       ))}
       {items.map((o, i) => o.copy_problem && !o.problem && (
         <div className="note" role="status" key={o.name}>
           <b>{t('monitors.originalTitle', { number: i + 1, title: titleOf(library.data, o.wallpaper) })}</b>
           <p>{codeText(t, 'original', o.copy_problem)}</p>
+          <CodecHelp problem={o.copy_problem} />
         </div>
       ))}
       {items.length > 0 && <Stage outputs={items} aimed={aimed} onAim={onAim} />}

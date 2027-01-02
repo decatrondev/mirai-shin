@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Screen } from '@mirai-shin/ui'
 import { useStore } from '../store'
 import { codeText, stateText, weight } from '../text'
+import { CodecHelp } from '../welcome/system'
 import { Star } from '../library/Star'
 import { TagField } from '../library/TagField'
 import { useThumbnailOf } from '../thumbnails'
@@ -77,8 +78,8 @@ function State({ selection: { item, output, all } }: { selection: Selection }) {
   const listed = list && <p className="panel-state" data-calm>{t('lists.willStop', { name: list.name })}</p>
   if (output.wallpaper !== item.folder) return listed
   if (output.copy_progress != null) return <p className="panel-state" role="status">{t('panel.copying')}</p>
-  if (output.problem) return <p className="panel-state" data-bad role="status">{codeText(t, 'problem', output.problem)}</p>
-  if (output.copy_problem) return <p className="panel-state" role="status">{codeText(t, 'original', output.copy_problem)}</p>
+  if (output.problem) return <p className="panel-state" data-bad role="status">{codeText(t, 'problem', output.problem)} <CodecHelp problem={output.problem} /></p>
+  if (output.copy_problem) return <p className="panel-state" role="status">{codeText(t, 'original', output.copy_problem)} <CodecHelp problem={output.copy_problem} /></p>
   if (stateText(t, output)) return <p className="panel-state" data-calm={!output.paused || undefined} role="status">{stateText(t, output)}</p>
   return listed
 }

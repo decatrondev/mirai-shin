@@ -9,9 +9,9 @@ import { useStore } from '../store'
 import { codeText } from '../text'
 import type { General } from '../types'
 
-type Props = { language: Language; choose: (l: Language) => void }
+type Props = { language: Language; choose: (l: Language) => void; onWelcome: () => void }
 
-export function Settings({ language, choose }: Props) {
+export function Settings({ language, choose, onWelcome }: Props) {
   const { t } = useTranslation()
   const { daemon, status } = useStore()
   const [theme, setTheme] = useState<Theme>(savedTheme)
@@ -42,7 +42,7 @@ export function Settings({ language, choose }: Props) {
       {/* Sin servicio no hay qué cambiar: se dice en vez de esconderlo. */}
       {!on && daemon.state !== 'connecting' && <p className="note" role="status">{t('settings.needsService')}</p>}
       {on && status.data && !general && <p className="note" role="status">{codeText(t, 'error', 'unknown_method')}</p>}
-      <Service />
+      <Service onWelcome={onWelcome} />
     </>
   )
 }
@@ -80,12 +80,12 @@ function useAction() {
   return { busy, error, notSaved, run }
 }
 
-function Startup({ general: { autostart } }: { general: General }) {
+export function Startup({ general: { autostart }, text }: { general: General; text?: string }) {
   const { t } = useTranslation()
   const { busy, error, run } = useAction()
   const { state, problem, command } = autostart
   return (
-    <Group title={t('settings.startup')} text={t('settings.startupText')}>
+    <Group title={t('settings.startup')} text={text ?? t('settings.startupText')}>
       {state !== 'unavailable' && (
         <CheckField
           label={t('settings.autostart')} checked={state === 'on'}
@@ -116,7 +116,7 @@ function Tray({ tray: { on, problem } }: { tray: NonNullable<General['tray']> })
   )
 }
 
-function Folder({ general }: { general: General }) {
+export function Folder({ general, text }: { general: General; text?: string }) {
   const { t } = useTranslation()
   const { backend, status, outputs } = useStore()
   const { busy, error, notSaved, run } = useAction()
@@ -134,7 +134,7 @@ function Folder({ general }: { general: General }) {
   }
   const lost = (outputs.data?.items ?? []).flatMap((o, n) => o.problem === 'wallpaper_not_found' ? [n + 1] : [])
   return (
-    <Group title={t('settings.folder')} text={t('settings.folderText')}>
+    <Group title={t('settings.folder')} text={text ?? t('settings.folderText')}>
       <div className="settings-folder">
         <b className="wrap">{s.wallpapers_dir}</b>
         <span className={s.wallpapers_dir_exists ? 'muted' : 'is-warn'}>
@@ -221,7 +221,7 @@ function Log({ general }: { general: General }) {
   )
 }
 
-function Service() {
+function Service({ onWelcome }: { onWelcome: () => void }) {
   const { t } = useTranslation()
   const { daemon, status } = useStore()
   const s = daemon.state === 'on' ? status.data : undefined
@@ -242,6 +242,7 @@ function Service() {
   return (
     <Group title={t('settings.service')} text={t('settings.serviceText')}>
       <dl className="facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="wrap">{v}</dd></div>)}</dl>
+      <div className="settings-actions"><button type="button" className="ms-ghost" onClick={onWelcome}>{t('welcome.again')}</button></div>
     </Group>
   )
 }

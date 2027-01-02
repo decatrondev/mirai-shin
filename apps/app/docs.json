@@ -6,7 +6,12 @@
     "lists": "es/app.md#listas",
     "monitors": "es/app.md#monitores",
     "performance": "es/app.md#rendimiento",
-    "settings": "es/app.md#ajustes"
+    "settings": "es/app.md#ajustes",
+    "hevc_nobara": "es/problems.md#nobara",
+    "hevc_fedora": "es/problems.md#fedora",
+    "hevc_opensuse": "es/problems.md#opensuse",
+    "hevc_arch": "es/problems.md#arch-linux-manjaro",
+    "hevc_other": "es/problems.md#otras-distribuciones"
   },
   "en": {
     "explore": "app.md#what-it-has",
@@ -14,6 +19,11 @@
     "lists": "app.md#playlists",
     "monitors": "app.md#monitors",
     "performance": "app.md#performance",
-    "settings": "app.md#settings"
+    "settings": "app.md#settings",
+    "hevc_nobara": "problems.md#nobara",
+    "hevc_fedora": "problems.md#fedora",
+    "hevc_opensuse": "problems.md#opensuse",
+    "hevc_arch": "problems.md#arch-linux-manjaro",
+    "hevc_other": "problems.md#other-distributions"
   }
 }

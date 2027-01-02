@@ -30,6 +30,57 @@
     "outdatedText": "This window and the wallpaper service do not understand each other (the service is version {{version}}). Update {{brand}}, then restart the computer so the new service takes over.",
     "outdatedCalm": "Your wallpapers are not touched: they stay in their folder."
   },
+  "welcome": {
+    "title": "Welcome to {{brand}}",
+    "text": "It puts videos and images on your desktop background. It has two parts: this window and a service that keeps working when you close it.",
+    "startText": "To begin, the service has to be turned on. Your current wallpaper does not change.",
+    "start": "Turn on and start",
+    "skip": "Skip",
+    "next": "Continue",
+    "back": "Back",
+    "step": "Step {{now}} of {{total}}",
+    "device": "Your computer: {{desktop}}",
+    "sign_yes": "Works",
+    "sign_no": "Does not work",
+    "sign_note": "Keep in mind",
+    "works": "Image and video wallpapers",
+    "worksImages": "Image wallpapers",
+    "pauses": "Videos pause on their own with {{reasons}}",
+    "pause_maximized": "a maximized window",
+    "pause_fullscreen": "a full-screen app",
+    "pause_battery": "the battery in use",
+    "pause_lock": "the screen locked",
+    "noRules": "Per-app rules: {{reason}} Everything else works the same.",
+    "noMpv": "Videos: libmpv is missing. Install the “mpv” package of your distribution and then restart the computer, so the service finds it.",
+    "noMpvPlasma": "Video thumbnails: libmpv is missing. Install the “mpv” package of your distribution and then restart the computer, so the service finds it.",
+    "noFfmpeg": "Copies of heavy or uncommon videos: ffmpeg is missing. Install the “ffmpeg” package of your distribution and then restart the computer, so the service finds it.",
+    "noFile": "{{file}}, or one of the DLLs that go with it, is missing next to miraishin-daemon.exe. Extract the whole zip again.",
+    "noHevc": "HEVC (H.265) videos: your system is missing what it needs to read them. Other formats work.",
+    "hevcHow": "How to fix it",
+    "noGpu": "This computer has no graphics card of its own: videos use a lighter copy. If they stutter, try a 720p one.",
+    "untested": "We have not tested this desktop yet. If something fails, tell us on GitHub.",
+    "comeBack": "When you log back in, open {{brand}}: the welcome will be waiting.",
+    "prepare": "Meanwhile you can prepare your library and your playlists.",
+    "places": "Your wallpapers",
+    "folderText": "Importing saves a copy here. The originals are not touched.",
+    "startupOff": "It is off. Without it, after restarting the computer you have to open {{brand}} and turn on the service.",
+    "startupAsk": "When you turn it on, your desktop may ask for permission.",
+    "first": "Set your first wallpaper",
+    "example": "Ember",
+    "exampleText": "Example video, made by {{brand}}",
+    "applyAll": "Set it on all my monitors",
+    "apply": "Set it on my monitor",
+    "applying": "One moment…",
+    "keep": "Just add it to my library",
+    "replaces": "It replaces the wallpaper you have now. To go back to the previous one: $t(nav.monitors), “{{button}}”.",
+    "own": "Do you have your own?",
+    "without": "Finish without setting a wallpaper",
+    "done": "Done",
+    "doneBad": "The wallpaper could not be shown",
+    "doneText": "Minimize this window to see it. You can close it: the wallpaper stays.",
+    "still": "If it is not moving, it is paused to save energy: {{reason}}.",
+    "again": "See the welcome again"
+  },
   "guide": {
     "open": "Guide",
     "close": "Close the guide",
@@ -86,7 +137,8 @@
         "If a video is still, it may be paused to save power. $t(nav.monitors) says why.",
         "Speed, brightness and pauses apply to the videos on every monitor.",
         "If you play games and want to free up your computer, add the game in “$t(rules.title)”, at the end of the panel.",
-        "Removing a wallpaper deletes its copy from the library, and it cannot be undone."
+        "Removing a wallpaper deletes its copy from the library, and it cannot be undone.",
+        "To see the welcome again, use “$t(welcome.again)” in $t(nav.settings)."
       ]
     },
     "lists": {
@@ -866,6 +918,7 @@
     "playlist_same_hour": "Two parts of the day cannot start at the same time.",
     "playlist_slots": "There have to be between 1 and 24 parts of the day.",
     "import_own_folder": "That is your wallpapers folder, or it is inside it: what it holds is already your library.",
-    "import_too_many": "Too many files to import at once. Choose a smaller folder."
+    "import_too_many": "Too many files to import at once. Choose a smaller folder.",
+    "example_missing": "The example wallpaper is missing; it goes next to miraishin-daemon. Reinstall {{brand}} or extract the whole package again."
   }
 }

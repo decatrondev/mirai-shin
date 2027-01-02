@@ -30,6 +30,57 @@
     "outdatedText": "Esta ventana y el servicio de fondos no se entienden entre sí (el servicio es la versión {{version}}). Actualiza {{brand}}, y después reinicia el equipo para que el servicio nuevo tome su lugar.",
     "outdatedCalm": "Tus fondos no se tocan: siguen en su carpeta."
   },
+  "welcome": {
+    "title": "Te damos la bienvenida a {{brand}}",
+    "text": "Pone videos e imágenes de fondo en tu escritorio. Tiene dos partes: esta ventana y un servicio que sigue trabajando cuando la cierras.",
+    "startText": "Para empezar hay que encender el servicio. Tu fondo de ahora no cambia.",
+    "start": "Encender y empezar",
+    "skip": "Saltar",
+    "next": "Seguir",
+    "back": "Atrás",
+    "step": "Paso {{now}} de {{total}}",
+    "device": "Tu equipo: {{desktop}}",
+    "sign_yes": "Funciona",
+    "sign_no": "No funciona",
+    "sign_note": "Ten en cuenta",
+    "works": "Fondos de imagen y de video",
+    "worksImages": "Fondos de imagen",
+    "pauses": "Los videos se pausan solos con {{reasons}}",
+    "pause_maximized": "una ventana maximizada",
+    "pause_fullscreen": "una app en pantalla completa",
+    "pause_battery": "la batería en uso",
+    "pause_lock": "la pantalla bloqueada",
+    "noRules": "Reglas por app: {{reason}} Lo demás funciona igual.",
+    "noMpv": "Videos: falta libmpv. Instala el paquete «mpv» de tu distribución y después reinicia el equipo, para que el servicio lo encuentre.",
+    "noMpvPlasma": "Miniaturas de los videos: falta libmpv. Instala el paquete «mpv» de tu distribución y después reinicia el equipo, para que el servicio lo encuentre.",
+    "noFfmpeg": "Copias de los videos pesados o poco comunes: falta ffmpeg. Instala el paquete «ffmpeg» de tu distribución y después reinicia el equipo, para que el servicio lo encuentre.",
+    "noFile": "Falta {{file}}, o una de las DLL que lo acompañan, junto a miraishin-daemon.exe. Descomprime otra vez el zip completo.",
+    "noHevc": "Videos HEVC (H.265): a tu sistema le falta con qué leerlos. Los demás formatos funcionan.",
+    "hevcHow": "Cómo se arregla",
+    "noGpu": "Este equipo no tiene una tarjeta gráfica propia: los videos usan una copia más liviana. Si van a saltos, prueba con uno de 720p.",
+    "untested": "Todavía no lo probamos en este escritorio. Si algo falla, cuéntanos en GitHub.",
+    "comeBack": "Cuando vuelvas a entrar, abre {{brand}}: la bienvenida te espera.",
+    "prepare": "Mientras tanto puedes preparar tu biblioteca y tus listas.",
+    "places": "Tus fondos",
+    "folderText": "Al importar se guarda una copia aquí. Los originales no se tocan.",
+    "startupOff": "Está apagado. Sin esto, al reiniciar el equipo tienes que abrir {{brand}} y encender el servicio.",
+    "startupAsk": "Al activarlo, tu escritorio puede pedirte permiso.",
+    "first": "Pon tu primer fondo",
+    "example": "Brasa",
+    "exampleText": "Video de ejemplo, hecho por {{brand}}",
+    "applyAll": "Ponerlo en todos mis monitores",
+    "apply": "Ponerlo en mi monitor",
+    "applying": "Un momento…",
+    "keep": "Solo agregarlo a mi biblioteca",
+    "replaces": "Reemplaza el fondo que tienes ahora. Para volver al de antes: $t(nav.monitors), «{{button}}».",
+    "own": "¿Tienes los tuyos?",
+    "without": "Terminar sin poner un fondo",
+    "done": "Listo",
+    "doneBad": "El fondo no se pudo mostrar",
+    "doneText": "Minimiza esta ventana para verlo. Puedes cerrarla: el fondo sigue.",
+    "still": "Si está quieto, es la pausa para ahorrar energía: {{reason}}.",
+    "again": "Ver la bienvenida otra vez"
+  },
   "guide": {
     "open": "Guía",
     "close": "Cerrar la guía",
@@ -86,7 +137,8 @@
         "Si un video está quieto, puede estar en pausa para ahorrar energía. En $t(nav.monitors) dice por qué.",
         "La velocidad, el brillo y las pausas valen para los videos de todos los monitores.",
         "Si juegas y quieres liberar el equipo, agrega el juego en «$t(rules.title)», al final del panel.",
-        "Al quitar un fondo se borra su copia de la biblioteca, y no se puede deshacer."
+        "Al quitar un fondo se borra su copia de la biblioteca, y no se puede deshacer.",
+        "Para volver a ver la bienvenida, usa «$t(welcome.again)» en $t(nav.settings)."
       ]
     },
     "lists": {
@@ -866,6 +918,7 @@
     "playlist_same_hour": "Dos franjas no pueden empezar a la misma hora.",
     "playlist_slots": "Tiene que haber de 1 a 24 franjas.",
     "import_own_folder": "Esa es tu carpeta de fondos, o está dentro: lo que tiene ya es tu biblioteca.",
-    "import_too_many": "Son demasiados archivos para importar de una vez. Elige una carpeta más chica."
+    "import_too_many": "Son demasiados archivos para importar de una vez. Elige una carpeta más chica.",
+    "example_missing": "Falta el fondo de ejemplo, que va junto a miraishin-daemon. Vuelve a instalar {{brand}} o descomprime otra vez el paquete completo."
   }
 }
