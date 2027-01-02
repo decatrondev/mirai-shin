@@ -15,6 +15,19 @@ The app is only a window. The wallpaper is set by the [daemon](daemon.md), which
 
 Each section says what it is for and how to use it: the "Guide" button is next to its title, and the same button takes you back. It can also be read while the service is not running.
 
+## The first time
+
+When you open the app on a computer where it was never used, a four-screen welcome appears. You can skip it at any point, and nothing changes unless you choose it.
+
+1. **Welcome:** "Turn on and start" turns on the daemon. Your wallpaper does not change. If it was already on, this screen does not appear.
+2. **Your computer:** which desktop was found, what works on it and what does not, with the reason and what to do.
+3. **Your wallpapers:** the folder where they are kept, and whether you want them to appear when you log in. It starts turned off.
+4. **Your first wallpaper:** an example, "Ember", to set it or just add it to your library. You can also import your own, or finish without one.
+
+If you close the window halfway, the welcome comes back next time; what you already chose stays chosen. If you were already using the app before updating it, it does not appear. To see it whenever you want: "See the welcome again", at the end of [Settings](#settings).
+
+"Ember" is a 1.4 MB video made by the project, [in the public domain (CC0)](../assets/example/LICENSE.txt). It comes with the app; nothing is downloaded. You remove it like any other wallpaper.
+
 ## My library
 
 Your wallpapers, in thumbnails. They come from the files you [import](#importing-files), or from the [folders you make by hand](wallpaper-format.md).
@@ -112,6 +125,8 @@ Every change takes effect at once. Except for the theme and the language, everyt
 - **Wallpapers folder:** choosing another one does not move or delete anything. The wallpapers in the previous folder are no longer shown in the app, and come back if you return to it. If a monitor was showing a wallpaper that is not in the new folder, it shows a plain color and the app explains it. The folder cannot be changed while a file is being imported.
 - **Use a lighter copy of the video** and **frames per second, at most:** to use less power ([details](daemon.md#compatible-copies-of-videos)). On KDE Plasma the frame limit is done with a copy of each video, which takes a while the first time.
 - **Logs:** how much the daemon writes, and a button to open the folder with those files. They are not sent to anyone.
+
+- **See the welcome again:** opens the screens from [the first time](#the-first-time) again. It is also a way to check what works on your computer after updating it.
 
 ## Status bar
 

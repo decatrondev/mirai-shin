@@ -6,7 +6,9 @@ Descomprime el zip completo en una carpeta que no vayas a mover (clic derecho,
 
 EMPEZAR
 1. Abre miraishin-app.exe.
-2. Usa «{{t daemon.start}}». Tus fondos siguen puestos aunque cierres la ventana.
+2. La primera vez sale una bienvenida: usa «{{t welcome.start}}». Después, si el
+   servicio está apagado, usa «{{t daemon.start}}». Tus fondos siguen puestos
+   aunque cierres la ventana.
 3. En cada sección, el botón «{{t guide.open}}» explica cómo se usa.
 
 SI WINDOWS DICE QUE PROTEGIÓ TU PC

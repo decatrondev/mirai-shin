@@ -15,6 +15,19 @@ La app es solo una ventana. El fondo lo pone el [daemon](daemon.md), que sigue t
 
 Cada sección explica para qué sirve y cómo se usa: el botón «Guía» está junto a su título, y el mismo botón te lleva de vuelta. También se puede leer con el servicio apagado.
 
+## La primera vez
+
+Al abrir la app en un equipo donde nunca se usó, sale una bienvenida de cuatro pantallas. Se puede saltar en cualquiera, y nada cambia sin que lo elijas.
+
+1. **Bienvenida:** «Encender y empezar» enciende el daemon. Tu fondo no cambia. Si ya estaba encendido, esta pantalla no sale.
+2. **Tu equipo:** qué escritorio se encontró, qué funciona en él y qué no, con el motivo y qué hacer.
+3. **Tus fondos:** la carpeta donde se guardan, y si quieres que aparezcan al iniciar sesión. Viene apagado.
+4. **Tu primer fondo:** uno de ejemplo, «Brasa», para ponerlo o solo agregarlo a tu biblioteca. También puedes importar los tuyos, o terminar sin ninguno.
+
+Si cierras la ventana a la mitad, la bienvenida vuelve la próxima vez; lo que ya elegiste sigue elegido. Si ya usabas la app antes de actualizarla, no sale. Para verla cuando quieras: «Ver la bienvenida otra vez», al final de [Ajustes](#ajustes).
+
+«Brasa» es un video de 1,4 MB hecho por el proyecto, [de dominio público (CC0)](../../assets/example/LICENSE.txt). Viene con la app, no se descarga. Se quita como cualquier otro fondo.
+
 ## Mi biblioteca
 
 Tus fondos, en miniaturas. Salen de los archivos que [importas](#importar-archivos) o de las [carpetas que armas a mano](wallpaper-format.md).
@@ -112,6 +125,8 @@ Cada cambio vale en el momento. Menos el tema y el idioma, todo necesita el daem
 - **Carpeta de fondos:** al elegir otra no se mueve ni se borra nada. Los fondos de la carpeta anterior dejan de verse en la app y vuelven si regresas a ella. Si un monitor mostraba un fondo que no está en la carpeta nueva, muestra un color liso y se explica. No se puede cambiar mientras se importa un archivo.
 - **Usar una copia más liviana del video** y **cuadros por segundo, como mucho:** para gastar menos ([detalles](daemon.md#copias-compatibles-de-los-videos)). En KDE Plasma el límite de cuadros se hace con una copia de cada video, que la primera vez tarda un poco.
 - **Registro:** cuánto anota el daemon, y un botón para abrir la carpeta de esos archivos. No se envían a nadie.
+
+- **Ver la bienvenida otra vez:** abre de nuevo las pantallas de [la primera vez](#la-primera-vez). Sirve también para mirar qué funciona en tu equipo después de actualizarlo.
 
 ## Barra de estado
 

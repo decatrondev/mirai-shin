@@ -122,6 +122,7 @@ language = "system"                   # system, es, en
 log_level = "info"                    # error, warn, info, debug, trace
 video_saver = "auto"                  # auto, on, off (ver «Copias compatibles»)
 tray = true                           # icono de la bandeja
+welcome = "done"                      # bienvenida de la primera vez: pending o done. Sin la clave, no sale
 pause_on_fullscreen = true            # pausa el video con una app en pantalla completa en ese monitor
 pause_on_maximized = true             # … con una ventana maximizada en ese monitor
 pause_on_battery = true               # … con el equipo funcionando con batería

@@ -43,6 +43,34 @@ The app says on screen what is wrong and how to fix it. This page puts it all to
 
 With `copy_unavailable` and `copy_failed`, the original video is shown, which uses more power. The fallback color is left for when the original cannot be shown either.
 
+After installing `mpv` or `ffmpeg` on Linux you have to **restart the daemon**, because it looks for them only once, when it starts. The simplest way is to restart the computer. You can also use "Quit" on the tray icon (or `miraishin-ctl shutdown`) and then "Turn on the service" in the app.
+
+## HEVC (H.265) videos on Linux
+
+Some distributions ship an `ffmpeg` without what it takes to read HEVC. The app says so in the welcome and next to the video that could not be shown. Other formats work. The Flatpak already includes everything.
+
+The app does not install anything. After following the steps for your distribution, restart the computer.
+
+### Nobara
+
+Update the system with its updater and restart. The full `ffmpeg` is part of its normal packages and arrives with an update, according to the guide that comes with the system (`/usr/share/nobara-updater/UPDATES.md`, "Media codecs"). We have not tested it yet.
+
+### Fedora
+
+Enable RPM Fusion and swap `ffmpeg-free` for `ffmpeg`, as explained in [the RPM Fusion guide](https://rpmfusion.net/Howto/Multimedia). We have not tested it yet.
+
+### openSUSE
+
+Install the codecs with `opi codecs`, as explained in [the openSUSE documentation](https://doc.opensuse.org/documentation/tumbleweed/codecs/). We have not tested it yet.
+
+### Arch Linux, Manjaro
+
+The distribution's `ffmpeg` package already reads HEVC. Seen on Manjaro.
+
+### Other distributions
+
+Look in your distribution's documentation for how to install the full `ffmpeg`. Another way out is converting the video to WebM, which plays everywhere.
+
 ## The video is still
 
 It is probably paused, which saves power. "Monitors" says why: an app in full screen, a maximized window, battery, a locked or turned off screen, or an app with a [rule](daemon.md#app-rules). You choose which ones count in the panel of any wallpaper, under "Pause videos".

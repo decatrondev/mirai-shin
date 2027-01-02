@@ -7,7 +7,9 @@ not work.
 
 GETTING STARTED
 1. Open miraishin-app.exe.
-2. Use "{{t daemon.start}}". Your wallpapers stay on when you close the window.
+2. The first time, a welcome appears: use "{{t welcome.start}}". Later, if the
+   service is off, use "{{t daemon.start}}". Your wallpapers stay on when you
+   close the window.
 3. In every section, the "{{t guide.open}}" button explains how to use it.
 
 IF WINDOWS SAYS IT PROTECTED YOUR PC

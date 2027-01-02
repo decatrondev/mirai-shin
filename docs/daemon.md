@@ -122,6 +122,7 @@ language = "system"                       # system, es, en
 log_level = "info"                        # error, warn, info, debug, trace
 video_saver = "auto"                      # auto, on, off (see "Compatible copies")
 tray = true                               # tray icon
+welcome = "done"                      # first-time welcome: pending or done. Without the key, it does not appear
 pause_on_fullscreen = true                # pause the video when an app is in full screen on that monitor
 pause_on_maximized = true                 # … when a window is maximized on that monitor
 pause_on_battery = true                   # … when the computer runs on battery

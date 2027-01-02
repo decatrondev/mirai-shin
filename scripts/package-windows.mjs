@@ -63,6 +63,8 @@ cpSync(video, stage, { recursive: true })
 cpSync(inner, join(stage, 'licenses'), { recursive: true })
 const programs = ['miraishin-app.exe', 'miraishin-daemon.exe', 'miraishin-ctl.exe', 'miraishin-tray.exe']
 cpSync(join(root, 'apps/app/src-tauri/target/release', programs[0]), join(stage, programs[0]))
+// El fondo de ejemplo de la bienvenida, con su licencia.
+cpSync(join(root, 'assets/example'), join(stage, 'example'), { recursive: true })
 for (const p of programs.slice(1)) cpSync(join(root, 'target', target, 'release', p), join(stage, p))
 
 const own = join(stage, 'licenses', brand.slug)
