@@ -9,4 +9,4 @@ pub use library::{
     WallpaperRow, ALL_OUTPUTS,
 };
 pub use paths::Paths;
-pub use settings::{Language, LogLevel, Settings, SettingsWarning};
+pub use settings::{Language, LogLevel, Settings, SettingsWarning, Welcome};

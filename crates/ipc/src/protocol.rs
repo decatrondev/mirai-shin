@@ -58,6 +58,10 @@ pub mod methods {
     pub const FOLDER_SET: &str = "folder.set";
     /// Que el daemon arranque solo al iniciar sesión (fase 4.6), o que deje de hacerlo.
     pub const AUTOSTART_SET: &str = "autostart.set";
+    /// Qué tiene este equipo para los videos, para la bienvenida (fase 4.15). Se mira al pedirlo.
+    pub const SYSTEM_LOOK: &str = "system.look";
+    /// Copia el fondo de ejemplo a la biblioteca (fase 4.15). No lo pone en ningún monitor.
+    pub const LIBRARY_EXAMPLE: &str = "library.example";
     /// Abre la carpeta de los registros en el administrador de archivos (fase 4.6).
     pub const LOGS_OPEN: &str = "logs.open";
     /// Las listas de fondos que cambian solas (fase 4.4), y dónde se usa cada una.
@@ -134,6 +138,8 @@ pub mod codes {
     pub const IMPORT_OWN_FOLDER: &str = "import_own_folder";
     /// Al importar una carpeta: tiene más archivos de los que se importan por vez.
     pub const IMPORT_TOO_MANY: &str = "import_too_many";
+    /// El archivo del fondo de ejemplo no está junto al daemon.
+    pub const EXAMPLE_MISSING: &str = "example_missing";
     /// Al importar una carpeta: no entra en el disco.
     pub const NO_SPACE: &str = "no_space";
     /// Al quitar: la carpeta no tiene `manifest.json`, así que puede no ser un fondo sino
@@ -387,6 +393,9 @@ pub struct SettingsInfo {
     /// El icono de la bandeja (fase 4.10). `None` con un daemon anterior.
     #[serde(default)]
     pub tray: Option<TrayInfo>,
+    /// Falta mostrar la bienvenida de la primera vez (fase 4.15).
+    #[serde(default)]
+    pub welcome: bool,
     /// Solo en las respuestas: no se pudo guardar en los ajustes (vale hasta reiniciar).
     #[serde(default)]
     pub not_saved: bool,
@@ -462,6 +471,42 @@ pub struct SettingsSetParams {
     /// Mostrar el icono de la bandeja (fase 4.10).
     #[serde(default)]
     pub tray: Option<bool>,
+    /// La bienvenida (fase 4.15): `false` = ya se vio, o se saltó.
+    #[serde(default)]
+    pub welcome: Option<bool>,
+}
+
+/// Respuesta de `system.look`. Lo que falta se buscó una vez al arrancar el daemon: después de
+/// instalarlo hay que reiniciarlo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct SystemLook {
+    /// Tarjeta gráfica virtual o ninguna: los videos usan la copia liviana.
+    #[serde(default)]
+    pub no_real_gpu: bool,
+    #[serde(default)]
+    pub flatpak: bool,
+    /// Está libmpv.
+    #[serde(default)]
+    pub mpv: bool,
+    /// Está el programa `ffmpeg`.
+    #[serde(default)]
+    pub ffmpeg: bool,
+    /// Si `ffmpeg` lee HEVC. `None`: no se sabe.
+    #[serde(default)]
+    pub hevc: Option<bool>,
+    /// `nobara`, `fedora`, `opensuse`, `arch` u `other`.
+    #[serde(default)]
+    pub distro: String,
+    /// El fondo de ejemplo vino con la app.
+    #[serde(default)]
+    pub example: bool,
+}
+
+/// Para `library.example`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct ExampleParams {
+    /// Su título, en el idioma de la ventana.
+    pub title: String,
 }
 
 /// Para `folder.set`.

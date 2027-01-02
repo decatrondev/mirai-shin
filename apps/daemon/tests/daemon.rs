@@ -76,6 +76,7 @@ async fn ciclo_completo() {
         autostart: miraishin_daemon::autostart::Place::Nowhere,
         stats: None,
         tray: "no-hay-icono".into(),
+        example: "no-hay-ejemplo".into(),
     }));
     let mut c = connect(&ep).await;
 
@@ -141,6 +142,7 @@ async fn ciclo_completo() {
         autostart: miraishin_daemon::autostart::Place::Nowhere,
         stats: None,
         tray: "no-hay-icono".into(),
+        example: "no-hay-ejemplo".into(),
     })
     .await;
     assert!(matches!(second, Err(RunError::AlreadyRunning)));
@@ -192,6 +194,7 @@ async fn carpeta_elegida_que_no_existe() {
         autostart: miraishin_daemon::autostart::Place::Nowhere,
         stats: None,
         tray: "no-hay-icono".into(),
+        example: "no-hay-ejemplo".into(),
     }));
     let mut c = connect(&ep).await;
     let status = c.call(methods::STATUS, Value::Null).await.unwrap();

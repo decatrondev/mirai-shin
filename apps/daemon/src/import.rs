@@ -20,7 +20,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
-const TEMP_IMPORT: &str = ".wallpaper-import-";
+pub(crate) const TEMP_IMPORT: &str = ".wallpaper-import-";
 const TEMP_REMOVE: &str = ".wallpaper-removing-";
 
 /// Cada cuánto se avisa el avance, como mucho.
@@ -480,13 +480,18 @@ fn import(
             return CANCELLED.into();
         }
         tracing::warn!(error = %e, "could not copy the file");
-        match e.kind() {
-            ErrorKind::StorageFull | ErrorKind::QuotaExceeded | ErrorKind::FileTooLarge => {
-                codes::NO_SPACE.into()
-            }
-            _ => "copy_failed".into(),
-        }
+        problem_of(&e)
     })
+}
+
+/// El código de por qué no se pudo copiar.
+pub(crate) fn problem_of(e: &std::io::Error) -> String {
+    match e.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded | ErrorKind::FileTooLarge => {
+            codes::NO_SPACE.into()
+        }
+        _ => "copy_failed".into(),
+    }
 }
 
 /// Copia avisando el porcentaje, como mucho una vez por cada 1 % y por cada 100 ms.

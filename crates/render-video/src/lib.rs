@@ -14,3 +14,8 @@ pub mod options;
 mod player;
 
 pub use player::{Player, Polled, Still, VideoError};
+
+/// Está libmpv en este equipo. La carga, y queda cargada hasta que termine el proceso.
+pub fn available() -> bool {
+    ffi::api().is_some()
+}

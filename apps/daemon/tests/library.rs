@@ -53,6 +53,7 @@ async fn start() -> Daemon {
         autostart: miraishin_daemon::autostart::Place::Nowhere,
         stats: None,
         tray: "no-hay-icono".into(),
+        example: "no-hay-ejemplo".into(),
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     for _ in 0..200 {

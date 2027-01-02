@@ -1447,8 +1447,11 @@ dependencies = [
 name = "miraishin-app-bridge"
 version = "0.1.0"
 dependencies = [
+ "dirs",
+ "miraishin-brand",
  "miraishin-core",
  "miraishin-ipc",
+ "miraishin-store",
  "serde",
  "serde_json",
  "tempfile",
