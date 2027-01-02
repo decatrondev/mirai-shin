@@ -14,6 +14,7 @@ pub mod session;
 pub mod stats;
 pub mod thumbs;
 pub mod tray;
+pub mod welcome;
 
 use autostart::Autostart;
 use chrono::Utc;
@@ -26,18 +27,18 @@ use miraishin_core::playback::{self, PlaybackSettings};
 use miraishin_core::rules::{self, AppRule};
 use miraishin_ipc::{
     codes, events, methods, serve, AppItem, AppRuleItem, AppsList, AutostartSetParams, BindError,
-    CancelParams, Endpoint, Event, FolderParams, FolderSetParams, Handler, HandlerFuture,
-    HelloParams, HelloResult, ImportList, ImportParams, LibraryItem, LibraryList, Listener,
-    LookParams, LookResult, MarkParams, PauseInfo, PauseSetParams, PlaybackInfo, PlaybackParams,
-    PlaybackSetParams, PlaylistIdParams, PlaylistNextParams, PlaylistPlayParams,
+    CancelParams, Endpoint, Event, ExampleParams, FolderParams, FolderSetParams, Handler,
+    HandlerFuture, HelloParams, HelloResult, ImportList, ImportParams, LibraryItem, LibraryList,
+    Listener, LookParams, LookResult, MarkParams, PauseInfo, PauseSetParams, PlaybackInfo,
+    PlaybackParams, PlaybackSetParams, PlaylistIdParams, PlaylistNextParams, PlaylistPlayParams,
     PlaylistStopParams, RescanResult, RpcError, SettingsInfo, SettingsSetParams, ShutdownParams,
-    StatusResult, ThumbnailResult, TrayReportResult, WallpaperClearParams, WallpaperModeParams,
-    WallpaperSetParams, Watching, WindowsInfo, PROTOCOL_VERSION,
+    StatusResult, SystemLook, ThumbnailResult, TrayReportResult, WallpaperClearParams,
+    WallpaperModeParams, WallpaperSetParams, Watching, WindowsInfo, PROTOCOL_VERSION,
 };
 use miraishin_license::LicenseProvider;
 use miraishin_store::library::{StoreError, WallpaperRow, MISSING_MANIFEST};
 use miraishin_store::settings::{Language, LogLevel};
-use miraishin_store::{paths::redact, Library, Paths, Settings, ALL_OUTPUTS};
+use miraishin_store::{paths::redact, Library, Paths, Settings, Welcome, ALL_OUTPUTS};
 use playlists::Playlists;
 use power::PowerState;
 use serde_json::{json, Value};
@@ -45,7 +46,7 @@ use session::{LockState, SessionEvent};
 use stats::Stats;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 use thumbs::{Media, Thumbs};
 use tokio::sync::{broadcast, Notify};
@@ -82,6 +83,8 @@ pub const METHODS: &[&str] = &[
     methods::FOLDER_SET,
     methods::AUTOSTART_SET,
     methods::LOGS_OPEN,
+    methods::SYSTEM_LOOK,
+    methods::LIBRARY_EXAMPLE,
     methods::PLAYLISTS_LIST,
     methods::PLAYLISTS_CREATE,
     methods::PLAYLISTS_UPDATE,
@@ -122,6 +125,8 @@ pub struct RunConfig {
     pub stats: Option<stats::ProbeFactory>,
     /// El programa del icono de la bandeja (`tray::own_program`).
     pub tray: PathBuf,
+    /// La carpeta con el fondo de ejemplo (`welcome::example_dir`).
+    pub example: PathBuf,
 }
 
 /// La carpeta de fondos que vale ahora: se puede cambiar con el daemon andando (fase 4.6).
@@ -205,6 +210,14 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         }
     };
 
+    // Sin base, es la primera vez. Se anota antes de crearla: si se corta entre las dos cosas, la
+    // bienvenida sale igual la próxima.
+    let first_time = !config.paths.library_db().exists();
+    let settings_file = Arc::new(Mutex::new(config.paths.settings_file()));
+    if first_time {
+        save_settings(&settings_file, |s| s.welcome = Some(Welcome::Pending));
+    }
+
     let (library, report) = Library::open(
         &config.paths.library_db(),
         &config.paths.backups_dir(),
@@ -231,6 +244,17 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         );
     }
 
+    let env = config.video_env.unwrap_or_else(|| VideoEnv {
+        no_real_gpu: copies::no_real_gpu(),
+        ffmpeg: copies::find_ffmpeg(),
+        check_delays: display::VideoOptions::DEFAULT_CHECKS.to_vec(),
+        light_grace: display::VideoOptions::LIGHT_GRACE,
+    });
+    let seen = Seen {
+        no_real_gpu: env.no_real_gpu,
+        ffmpeg: env.ffmpeg.clone(),
+    };
+    let program = config.program.clone();
     let (events_tx, _) = broadcast::channel(64);
     let shutdown = Arc::new(Notify::new());
     let mut library = library;
@@ -244,21 +268,13 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         library.clone(),
         wallpapers_dir.clone(),
         events_tx.clone(),
-        {
-            let env = config.video_env.unwrap_or_else(|| VideoEnv {
-                no_real_gpu: copies::no_real_gpu(),
-                ffmpeg: copies::find_ffmpeg(),
-                check_delays: display::VideoOptions::DEFAULT_CHECKS.to_vec(),
-                light_grace: display::VideoOptions::LIGHT_GRACE,
-            });
-            display::VideoOptions {
-                copies_dir: config.paths.video_copies_dir(),
-                saver: settings.video_saver,
-                no_real_gpu: env.no_real_gpu,
-                ffmpeg: env.ffmpeg,
-                check_delays: env.check_delays,
-                light_grace: env.light_grace,
-            }
+        display::VideoOptions {
+            copies_dir: config.paths.video_copies_dir(),
+            saver: settings.video_saver,
+            no_real_gpu: env.no_real_gpu,
+            ffmpeg: env.ffmpeg,
+            check_delays: env.check_delays,
+            light_grace: env.light_grace,
         },
         (settings.pause, settings.app_rules.clone()),
         settings.playback,
@@ -351,13 +367,18 @@ pub async fn run(config: RunConfig) -> Result<(), RunError> {
         playback: Mutex::new(settings.playback),
         pause: Mutex::new(settings.pause),
         rules: Mutex::new(settings.app_rules),
-        settings_file: Arc::new(Mutex::new(config.paths.settings_file())),
+        settings_file,
         general: Mutex::new(General {
             language: settings.language,
             video_saver: settings.video_saver,
             log_level: settings.log_level,
             default_folder: settings.wallpapers_dir.is_none(),
+            welcome: first_time || settings.welcome == Some(Welcome::Pending),
         }),
+        video_env: seen,
+        example: config.example,
+        program,
+        system: OnceLock::new(),
         log_level,
         autostart: Autostart::new(config.autostart, desktop_name(), settings.autostart),
         paths: config.paths,
@@ -510,9 +531,23 @@ struct General {
     video_saver: VideoSaver,
     log_level: LogLevel,
     default_folder: bool,
+    /// Falta mostrar la bienvenida.
+    welcome: bool,
+}
+
+/// Lo que se averigua una sola vez para la bienvenida. `ffmpeg` se buscó al arrancar y lo demás
+/// la primera vez que se pide: lo que se instale después vale al reiniciar el daemon.
+#[derive(Clone)]
+struct Seen {
+    no_real_gpu: bool,
+    ffmpeg: Option<PathBuf>,
 }
 
 struct Daemon {
+    video_env: Seen,
+    example: PathBuf,
+    program: PathBuf,
+    system: OnceLock<SystemLook>,
     tray: Tray,
     /// «Salir»: al apagarse, quitar los fondos.
     clear_on_exit: Arc<AtomicBool>,
@@ -852,12 +887,13 @@ impl Daemon {
             default_folder: g.default_folder,
             autostart: self.autostart.info(),
             tray: Some(self.tray.info()),
+            welcome: g.welcome,
             not_saved,
         }
     }
 
-    /// Cambia el idioma, la copia de ahorro, el nivel del registro o el icono de la bandeja (lo
-    /// que venga), lo guarda y lo aplica. Si algo no vale, no cambia nada.
+    /// Cambia el idioma, la copia de ahorro, el nivel del registro, el icono de la bandeja o si falta
+    /// la bienvenida (lo que venga), lo guarda y lo aplica. Si algo no vale, no cambia nada.
     async fn set_settings(&self, p: SettingsSetParams) -> Result<Value, RpcError> {
         fn read<T>(v: Option<String>, parse: fn(&str) -> Option<T>) -> Result<Option<T>, RpcError> {
             v.map(|v| parse(&v).ok_or_else(|| RpcError::new(codes::OUT_OF_RANGE)))
@@ -872,6 +908,7 @@ impl Daemon {
             g.language = language.unwrap_or(g.language);
             g.video_saver = saver.unwrap_or(g.video_saver);
             g.log_level = level.unwrap_or(g.log_level);
+            g.welcome = p.welcome.unwrap_or(g.welcome);
             (
                 (g.video_saver != before).then_some(g.video_saver),
                 (g.language, g.video_saver, g.log_level),
@@ -882,6 +919,13 @@ impl Daemon {
         let saved = self.save_settings(|s| {
             (s.language, s.video_saver, s.log_level) = now;
             s.tray = tray;
+            if let Some(pending) = p.welcome {
+                s.welcome = Some(if pending {
+                    Welcome::Pending
+                } else {
+                    Welcome::Done
+                });
+            }
         });
         if let Some(level) = level {
             self.log_level.set(level.as_str());
@@ -947,6 +991,63 @@ impl Daemon {
             .map_err(RpcError::new)?;
         self.settings_changed();
         to_value(self.settings_info(false))
+    }
+
+    /// Qué tiene el equipo. Se averigua la primera vez que se pide.
+    async fn look_system(&self) -> Result<Value, RpcError> {
+        if let Some(found) = self.system.get() {
+            return to_value(found);
+        }
+        let (seen, program, example) = (
+            self.video_env.clone(),
+            self.program.clone(),
+            self.example.clone(),
+        );
+        let found = blocking(move || {
+            Ok(SystemLook {
+                no_real_gpu: seen.no_real_gpu,
+                flatpak: std::path::Path::new("/.flatpak-info").exists(),
+                mpv: welcome::has_mpv(&program),
+                ffmpeg: seen.ffmpeg.is_some(),
+                hevc: seen.ffmpeg.as_deref().and_then(welcome::reads_hevc),
+                distro: welcome::distro().into(),
+                example: welcome::has_example(&example),
+            })
+        })
+        .await?;
+        to_value(self.system.get_or_init(|| found))
+    }
+
+    /// El fondo de ejemplo, en la biblioteca. Si ya estaba, ese mismo.
+    async fn add_example(&self, p: ExampleParams) -> Result<Value, RpcError> {
+        let title = p.title.trim().to_string();
+        if title.is_empty() || title.chars().count() > 60 || title.chars().any(char::is_control) {
+            return Err(RpcError::new(codes::INVALID_PARAMS));
+        }
+        let (scanner, library) = (self.scanner.clone(), self.library.clone());
+        let (from, wallpapers) = (self.example.clone(), self.wallpapers_dir.get());
+        let item = blocking(move || {
+            // De a uno: dos clics seguidos no dejan dos copias.
+            static TURN: Mutex<()> = Mutex::new(());
+            let _turn = TURN.lock().unwrap_or_else(|p| p.into_inner());
+            let find = || -> Result<Option<WallpaperRow>, RpcError> {
+                let lib = library.lock().unwrap_or_else(|p| p.into_inner());
+                let rows = lib.list().map_err(internal)?;
+                Ok(rows.into_iter().find(|r| {
+                    let id = r.id.as_deref().unwrap_or_default();
+                    r.valid && id.starts_with(welcome::EXAMPLE_ID)
+                }))
+            };
+            if let Some(row) = find()? {
+                return Ok(row);
+            }
+            welcome::add_example(&from, &wallpapers, &title)
+                .map_err(|code| RpcError::new(&code))?;
+            scanner.scan(false)?;
+            find()?.ok_or_else(|| RpcError::new(codes::WALLPAPER_NOT_FOUND))
+        })
+        .await?;
+        to_value(item_of(item))
     }
 
     async fn open_logs(&self) -> Result<Value, RpcError> {
@@ -1308,6 +1409,8 @@ impl Handler for Daemon {
                 methods::FOLDER_SET => self.set_folder(parse(params)?).await,
                 methods::AUTOSTART_SET => self.set_autostart(parse(params)?),
                 methods::LOGS_OPEN => self.open_logs().await,
+                methods::SYSTEM_LOOK => self.look_system().await,
+                methods::LIBRARY_EXAMPLE => self.add_example(parse(params)?).await,
                 methods::PLAYLISTS_LIST => to_value(self.playlists.list()?),
                 methods::PLAYLISTS_CREATE => to_value(self.playlists.create(parse(params)?)?),
                 methods::PLAYLISTS_UPDATE => to_value(self.playlists.update(parse(params)?)?),

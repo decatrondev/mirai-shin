@@ -2,7 +2,7 @@
 // su archivo.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use miraishin_daemon::{autostart, run, thumbs, RunConfig, RunError};
+use miraishin_daemon::{autostart, run, thumbs, welcome, RunConfig, RunError};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -17,6 +17,13 @@ fn main() -> ExitCode {
         return match thumbs::still_command(file.as_ref()) {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => ExitCode::FAILURE,
+        };
+    }
+    if first.as_ref().is_some_and(|a| a == welcome::FIND_MPV_ARG) {
+        return if miraishin_render_video::available() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
         };
     }
     let Some(paths) = miraishin_store::Paths::system() else {
@@ -56,6 +63,7 @@ fn main() -> ExitCode {
         autostart: autostart::system(),
         stats: None,
         tray: miraishin_daemon::tray::own_program(),
+        example: welcome::example_dir(),
     };
     match runtime.block_on(run(config)) {
         Ok(()) => ExitCode::SUCCESS,

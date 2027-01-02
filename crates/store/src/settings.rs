@@ -105,6 +105,32 @@ pub struct Settings {
     pub autostart: Option<bool>,
     /// Mostrar el icono de la bandeja del sistema (fase 4.10).
     pub tray: bool,
+    /// La bienvenida de la primera vez (fase 4.15): `pending` o `done`. `None` = esta persona ya
+    /// usaba la app antes de que existiera: no se le muestra.
+    pub welcome: Option<Welcome>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Welcome {
+    Pending,
+    Done,
+}
+
+impl Welcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Done => "done",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "pending" => Some(Self::Pending),
+            "done" => Some(Self::Done),
+            _ => None,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -119,6 +145,7 @@ impl Default for Settings {
             playback: PlaybackSettings::default(),
             autostart: None,
             tray: true,
+            welcome: None,
         }
     }
 }
@@ -182,6 +209,12 @@ impl Settings {
             match item.as_bool() {
                 Some(b) => s.tray = b,
                 None => warnings.push(SettingsWarning::InvalidValue("tray")),
+            }
+        }
+        if let Some(item) = doc.get("welcome") {
+            match item.as_str().and_then(Welcome::parse) {
+                Some(w) => s.welcome = Some(w),
+                None => warnings.push(SettingsWarning::InvalidValue("welcome")),
             }
         }
         let p = &mut s.pause;
@@ -269,6 +302,9 @@ impl Settings {
             doc["autostart"] = value(b);
         }
         doc["tray"] = value(self.tray);
+        if let Some(w) = self.welcome {
+            doc["welcome"] = value(w.as_str());
+        }
         let p = &self.pause;
         for (key, v) in [
             ("pause_on_fullscreen", p.on_fullscreen),
@@ -422,6 +458,14 @@ mod tests {
         let (s, w) = Settings::parse("tray = 1\n");
         assert!(s.tray);
         assert_eq!(w, vec![SettingsWarning::InvalidValue("tray")]);
+        let (s, w) = Settings::parse("welcome = \"pending\"\n");
+        assert!(s.welcome == Some(Welcome::Pending) && w.is_empty());
+        assert!(s.merge_into("").contains("welcome = \"pending\""));
+        // Quien ya usaba la app no tiene la clave, y guardar otra cosa no la agrega.
+        assert!(!Settings::default().merge_into("").contains("welcome"));
+        let (s, w) = Settings::parse("welcome = true\n");
+        assert_eq!(s.welcome, None);
+        assert_eq!(w, vec![SettingsWarning::InvalidValue("welcome")]);
         let (s, w) = Settings::parse("speed = 9.0\n");
         assert_eq!(s.playback.speed, 1.0);
         assert_eq!(w, vec![SettingsWarning::InvalidValue("speed")]);

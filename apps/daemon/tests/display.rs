@@ -330,6 +330,7 @@ fn start_full(
         autostart: miraishin_daemon::autostart::Place::Nowhere,
         stats: None,
         tray: "no-hay-icono".into(),
+        example: "no-hay-ejemplo".into(),
     };
     tokio::spawn(async move {
         run(config).await.unwrap();
@@ -574,6 +575,7 @@ async fn sin_superficie_se_guarda_igual() {
         autostart: miraishin_daemon::autostart::Place::Nowhere,
         stats: None,
         tray: "no-hay-icono".into(),
+        example: "no-hay-ejemplo".into(),
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     let mut c = connect(&ep).await;
@@ -3292,6 +3294,7 @@ async fn contesta_mientras_espera_al_escritorio() {
         autostart: miraishin_daemon::autostart::Place::Nowhere,
         stats: None,
         tray: "no-hay-icono".into(),
+        example: "no-hay-ejemplo".into(),
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     let mut c = connect(&ep).await;

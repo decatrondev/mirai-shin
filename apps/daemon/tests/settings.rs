@@ -42,6 +42,7 @@ async fn start(root: &Path, autostart: Place) -> (Client, tokio::task::JoinHandl
         autostart,
         stats: None,
         tray: "no-hay-icono".into(),
+        example: root.join("example"),
     };
     let task = tokio::spawn(async move { run(config).await.unwrap() });
     for _ in 0..200 {
@@ -477,5 +478,148 @@ async fn consumo_solo_mientras_se_mira() {
         .await
         .unwrap();
     while next(&mut c, 3000).await.is_some() {}
+    stop(c, task).await;
+}
+
+/// La bienvenida: a quién le toca, y que nada más cambie por verla.
+#[tokio::test(flavor = "multi_thread")]
+async fn bienvenida_solo_la_primera_vez() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = Paths::under(dir.path()).settings_file();
+    let (mut c, task) = start(dir.path(), Place::Nowhere).await;
+    let first = now(&mut c).await;
+    assert_eq!(first["welcome"], true);
+    assert_eq!(first["autostart"]["state"], "unavailable");
+    assert!(std::fs::read_to_string(&file)
+        .unwrap()
+        .contains("welcome = \"pending\""));
+    stop(c, task).await;
+
+    // Cerró a la mitad: sigue pendiente.
+    let (mut c, task) = start(dir.path(), Place::Nowhere).await;
+    assert_eq!(now(&mut c).await["welcome"], true);
+    let r = c
+        .call(methods::SETTINGS_SET, json!({ "welcome": false }))
+        .await
+        .unwrap();
+    assert_eq!(
+        (&r["welcome"], &r["not_saved"]),
+        (&json!(false), &json!(false))
+    );
+    stop(c, task).await;
+
+    let (mut c, task) = start(dir.path(), Place::Nowhere).await;
+    assert_eq!(now(&mut c).await["welcome"], false);
+    // Otro ajuste no la trae de vuelta.
+    c.call(methods::SETTINGS_SET, json!({ "language": "es" }))
+        .await
+        .unwrap();
+    assert_eq!(now(&mut c).await["welcome"], false);
+    stop(c, task).await;
+
+    // Una base dañada se rehace, y no es alguien nuevo.
+    std::fs::write(
+        Paths::under(dir.path()).library_db(),
+        b"esto no es una base",
+    )
+    .unwrap();
+    let (mut c, task) = start(dir.path(), Place::Nowhere).await;
+    assert_eq!(now(&mut c).await["welcome"], false);
+    stop(c, task).await;
+
+    // Borró la carpeta de datos, pero los ajustes están en otra: empieza de cero.
+    std::fs::remove_dir_all(dir.path().join("data")).unwrap();
+    let (mut c, task) = start(dir.path(), Place::Nowhere).await;
+    assert_eq!(now(&mut c).await["welcome"], true);
+    stop(c, task).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quien_actualiza_no_ve_la_bienvenida() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::under(dir.path());
+    // Como lo deja una versión anterior: hay base y los ajustes no tienen la clave.
+    miraishin_store::Library::open(
+        &paths.library_db(),
+        &paths.backups_dir(),
+        chrono::Utc::now(),
+    )
+    .unwrap();
+    Settings::default().save(&paths.settings_file()).unwrap();
+    let (mut c, task) = start(dir.path(), Place::Nowhere).await;
+    assert_eq!(now(&mut c).await["welcome"], false);
+    assert!(!std::fs::read_to_string(paths.settings_file())
+        .unwrap()
+        .contains("welcome"));
+    stop(c, task).await;
+}
+
+/// Con los ajustes rotos no se pisa nada, y la bienvenida sale igual.
+#[tokio::test(flavor = "multi_thread")]
+async fn bienvenida_sin_poder_guardar() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = Paths::under(dir.path()).settings_file();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "= roto").unwrap();
+    let (mut c, task) = start(dir.path(), Place::Nowhere).await;
+    assert_eq!(now(&mut c).await["welcome"], true);
+    let r = c
+        .call(methods::SETTINGS_SET, json!({ "welcome": false }))
+        .await
+        .unwrap();
+    assert_eq!(
+        (&r["welcome"], &r["not_saved"]),
+        (&json!(false), &json!(true))
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "= roto");
+    stop(c, task).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn el_ejemplo_solo_si_se_pide() {
+    let dir = tempfile::tempdir().unwrap();
+    let example = dir.path().join("example");
+    std::fs::create_dir_all(&example).unwrap();
+    std::fs::write(example.join("brasa.webm"), b"video").unwrap();
+    let (mut c, task) = start(dir.path(), Place::Nowhere).await;
+    let look = c.call(methods::SYSTEM_LOOK, Value::Null).await.unwrap();
+    assert_eq!(
+        (&look["example"], &look["ffmpeg"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(look["hevc"], Value::Null);
+    let list = c.call(methods::LIBRARY_LIST, Value::Null).await.unwrap();
+    assert_eq!(list["items"], json!([]), "no aparece solo");
+
+    let add = json!({ "title": "Brasa" });
+    let one = c.call(methods::LIBRARY_EXAMPLE, add.clone()).await.unwrap();
+    assert_eq!(
+        (&one["folder"], &one["title"]),
+        (&json!("brasa"), &json!("Brasa"))
+    );
+    // Pedirlo otra vez no deja dos.
+    let two = c.call(methods::LIBRARY_EXAMPLE, add.clone()).await.unwrap();
+    assert_eq!(one, two);
+    let outputs = c.call(methods::OUTPUTS_LIST, Value::Null).await.unwrap();
+    assert_eq!(outputs["all"], Value::Null, "no se pone solo");
+
+    c.call(methods::LIBRARY_REMOVE, json!({ "folder": "brasa" }))
+        .await
+        .unwrap();
+    c.call(methods::LIBRARY_RESCAN, Value::Null).await.unwrap();
+    let list = c.call(methods::LIBRARY_LIST, Value::Null).await.unwrap();
+    assert_eq!(list["items"], json!([]), "no vuelve");
+    std::fs::remove_dir_all(&example).unwrap();
+    assert_eq!(
+        code(c.call(methods::LIBRARY_EXAMPLE, add).await),
+        codes::EXAMPLE_MISSING
+    );
+    assert_eq!(
+        code(
+            c.call(methods::LIBRARY_EXAMPLE, json!({ "title": " " }))
+                .await
+        ),
+        codes::INVALID_PARAMS
+    );
     stop(c, task).await;
 }

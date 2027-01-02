@@ -24,6 +24,17 @@ pub const DAEMON_TIMEOUT: &str = "daemon_timeout";
 /// La interfaz pidió algo que no está en `ALLOWED`.
 pub const NOT_ALLOWED: &str = "not_allowed";
 
+/// La base de la biblioteca: la misma ruta que `miraishin_store::Paths`, sin traer SQLite a la app.
+fn library_file() -> Option<std::path::PathBuf> {
+    let app = &miraishin_brand::get().app_id;
+    Some(dirs::data_dir()?.join(app).join("library.db"))
+}
+
+/// Nadie usó la app en este equipo: no hay biblioteca. No se abre, solo se mira si está.
+pub fn first_time() -> bool {
+    library_file().is_some_and(|f| !f.exists())
+}
+
 /// Lo que la interfaz puede pedir. Cada paso de la fase 4 agrega lo suyo.
 pub const ALLOWED: &[&str] = &[
     methods::STATUS,
@@ -48,6 +59,8 @@ pub const ALLOWED: &[&str] = &[
     methods::FOLDER_SET,
     methods::AUTOSTART_SET,
     methods::LOGS_OPEN,
+    methods::SYSTEM_LOOK,
+    methods::LIBRARY_EXAMPLE,
     methods::PLAYLISTS_LIST,
     methods::PLAYLISTS_CREATE,
     methods::PLAYLISTS_UPDATE,
@@ -305,6 +318,12 @@ impl Link {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mira_la_misma_biblioteca_que_el_daemon() {
+        let theirs = miraishin_store::Paths::system().map(|p| p.library_db());
+        assert_eq!(library_file(), theirs);
+    }
 
     #[test]
     fn se_puede_importar_lo_mismo_que_acepta_el_daemon() {
